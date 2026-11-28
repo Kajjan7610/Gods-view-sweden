@@ -21,8 +21,6 @@ import { describeEntity } from '../data/entityContext.js';
 import { LAYER_PROVENANCE } from '../ui/layerProvenance.js';
 import { createSurfaceServices } from '../app/surfaceServices.js';
 import { createApplicationTransit } from '../app/layers/transit.js';
-import { createAirQualityLayer } from './airQuality/index.js';
-import { normalizeSmhiReadings } from './airQuality/model.js';
 import { createCctvLayer, createCctvSource } from './cctv/index.js';
 import { createCompanyStoresLayer } from './companyStores/index.js';
 import {
@@ -88,14 +86,13 @@ const ADDED_WITHOUT_PICKS = Object.freeze({
   earthquakes: 'named through the context store, not by a pick id',
   'weather-radar': 'imagery, nothing to click',
   'weather-lightning': 'imagery, nothing to click',
+  // Its stations select through the layer's own card, which is headed by
+  // the station's name (airQuality/smhi.test.mjs); Context names none of
+  // its picks (src/data/pickedContext.js).
+  'air-quality': 'selects through its own card; Context names no pick',
 });
 /** Original layers with Swedish data that own picks: each is checked here. */
-const ADDED_WITH_PICKS = Object.freeze([
-  'air-quality',
-  'cctv',
-  'rail',
-  'transit',
-]);
+const ADDED_WITH_PICKS = Object.freeze(['cctv', 'rail', 'transit']);
 
 /** A closed square ring of 0.01°, encoded as the polygon layers keep it. */
 const squareOf = (lon, lat) =>
@@ -122,33 +119,12 @@ const TRAIL_LINE = [
   [18.28, 59.175],
 ];
 
-/** An SMHI air quality station that measured an hour ago. */
-const SMHI_STATION = normalizeSmhiReadings(
-  [
-    {
-      id: '59.3400,18.0570',
-      name: 'Stockholm Hornsgatan',
-      lat: 59.34,
-      lon: 18.057,
-      pollutants: { NO2: { value: 59.3, at: Date.now() - 60 * MINUTE } },
-    },
-  ],
-  Date.now(),
-);
-
 /**
  * One fixture per layer: `make` builds it on the common doubles, `source`
  * answers as its own source does, `at` is where the view looks, and
  * `heading` is what the card of its fixture says.
  */
 const CASES = [
-  {
-    id: 'air-quality',
-    make: createAirQualityLayer,
-    source: { getSnapshot: async () => SMHI_STATION },
-    at: [18.057, 59.34],
-    heading: 'Stockholm Hornsgatan',
-  },
   {
     id: 'road-ferries',
     make: (o) => createRoadFerriesLayer({ ...o, now: () => NOW }),

@@ -14,6 +14,14 @@ const CC0 = 'CC0 1.0';
 const CC_BY = 'CC BY 4.0';
 const CREDIT = msg('Open data, source credited');
 const NO_LICENCE = msg('No licence stated; source credited');
+/**
+ * Air quality's two parts: SMHI's licence, and OpenAQ's terms with each
+ * originating network's licence and the credit they ask for. The US AQI is
+ * the app's own calculation from the stations' readings.
+ */
+const AIR_QUALITY_LICENCE = msg(
+  'CC BY 4.0 (SMHI) · OpenAQ’s terms and each network’s licence, credited “OpenAQ and the originating network” · the US AQI is calculated by the app',
+);
 
 const own = (entry) => Object.freeze({ mark: 'se', ...entry });
 const added = (entry) => Object.freeze({ mark: 'plus-se', ...entry });
@@ -272,13 +280,19 @@ export const LAYER_PROVENANCE = Object.freeze({
     licence: `${CC_BY} (EMSC)`,
   }),
   // Weather
+  // Swedish fork: SMHI's stations are a network of the original's layer,
+  // rated as its other stations are (src/layers/airQuality/source.js). The
+  // original's OpenAQ stations need the user's own free key.
   'air-quality': added({
     source: 'SMHI',
-    sweden: msg('About 75 measuring stations on the European EAQI scale'),
-    original: msg('Canadian stations (ECCC AQHI)'),
+    sweden: msg(
+      'About 75 measuring stations, no key needed, rated on the US AQI and the EEA bands',
+    ),
+    original: msg(
+      'Stations worldwide from OpenAQ, with your own free key (one per person, never shared)',
+    ),
     updates: msg('Hourly'),
-    // The EAQI index is the app's own calculation from SMHI's readings.
-    licence: msg('CC BY 4.0 (SMHI); the EAQI index is calculated by the app'),
+    licence: AIR_QUALITY_LICENCE,
   }),
   'weather-radar': added({
     source: 'SMHI · EUMETNET OPERA',
@@ -374,6 +388,7 @@ export function presentProvenanceDetails(id) {
 const PHRASES = new Set([
   CREDIT,
   NO_LICENCE,
+  AIR_QUALITY_LICENCE,
   msg('EU high-value dataset, source credited'),
   msg('Public domain (US government)'),
   msg('Free to use, source credited'),

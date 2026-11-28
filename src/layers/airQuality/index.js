@@ -349,6 +349,9 @@ export function createAirQualityLayer({
    * Providers that answered that they have no key (`'no-key'`), or that this
    * server leaves them switched off (`'disabled'`), by provider id: the
    * answer and when it came. Either is guidance, never a failure.
+   * Swedish fork: also one still starting up (`'warming'`, its source's
+   * `warming_up`, SMHI's route gathering its stations), left alone `until`
+   * the time it asked to be read again, with what it said (`notice`).
    */
   const parked = new Map();
   /**
@@ -400,6 +403,8 @@ export function createAirQualityLayer({
     keyRejected: false,
     /** Whether its last failure was the network's request budget. */
     rateLimited: false,
+    /** Swedish fork: what a network starting up said, English data. */
+    notice: null,
   });
   /** Per-provider acquisition state, keyed by provider id. */
   let states = new Map();
@@ -507,15 +512,28 @@ export function createAirQualityLayer({
   };
   /**
    * A provider's "no key" or "disabled" answer while it still stands (asked
-   * less than `NO_KEY_RETRY_MS` ago), else null.
+   * less than `NO_KEY_RETRY_MS` ago), else null. Swedish fork: a "starting
+   * up" answer stands until the time it gave.
    */
   const parkedStatus = (entry) => {
     const item = parked.get(entry.id);
-    return item && Date.now() - item.at < NO_KEY_RETRY_MS ? item.status : null;
+    return item && Date.now() < (item.until ?? item.at + NO_KEY_RETRY_MS)
+      ? item.status
+      : null;
   };
-  /** Whether a provider's state is a "no key" or "disabled" answer. */
+  /**
+   * Whether a provider's state is a "no key" or "disabled" answer (Swedish
+   * fork: or "starting up").
+   */
   const isParked = (state) =>
-    state.status === 'no-key' || state.status === 'disabled';
+    state.status === 'no-key' ||
+    state.status === 'disabled' ||
+    state.status === 'warming';
+  /** Swedish fork: the states of the asked networks still starting up. */
+  const warming = () =>
+    asked()
+      .map(stateOf)
+      .filter((state) => state.status === 'warming');
   /**
    * Whether the source offers a view that asks other providers than this
    * one does (the US AQI asks every network, a pollutant view those
@@ -546,9 +564,16 @@ export function createAirQualityLayer({
         .map((entry) => entry.requiresKeyId),
     ),
   ];
-  /** Whether a key is all that stands between the layer and its stations. */
+  /**
+   * Whether a key is all that stands between the layer and its stations.
+   * Swedish fork: not while a keyless network is starting up; its stations
+   * are on their way.
+   */
   const keyRequired = () =>
-    _enabled && missingKeys().length > 0 && !asked().some(answered);
+    _enabled &&
+    missingKeys().length > 0 &&
+    !asked().some(answered) &&
+    !warming().length;
   const nextRetryAt = () => {
     const at = Math.min(
       ...asked().map((entry) => stateOf(entry).retryAt ?? Infinity),
@@ -791,6 +816,13 @@ export function createAirQualityLayer({
       ...(names.size > 3 ? [`+${names.size - 3}`] : []),
     ].join(', ');
   };
+  /**
+   * Who runs a station, for its tooltips: its source's owner, never a
+   * low-cost sensor's (Swedish fork: that can be a private person, at their
+   * home). Its network and licences are named either way.
+   */
+  const ownerText = (reading) =>
+    reading?.monitor === false ? '' : reading?.owner || '';
   const originText = (reading, network) => {
     const licences = licenceText(reading);
     return licences
@@ -1441,6 +1473,7 @@ export function createAirQualityLayer({
       state.keyRejected = false;
       state.rateLimited = false;
       state.error = null;
+      state.notice = null;
       parked.delete(entry.id);
       state.readings = usable;
       // Answered for the hour asked only when the source says so: one that
@@ -1471,12 +1504,35 @@ export function createAirQualityLayer({
           ? 'no-key'
           : error?.code === 'not_configured'
             ? 'disabled'
-            : 'failed';
+            : error?.code === 'warming_up'
+              ? 'warming'
+              : 'failed';
+      // Swedish fork: a network starting up says so, as English data, and
+      // is read again once the time it gave has come (five minutes at most).
+      state.notice =
+        state.status === 'warming'
+          ? error?.message || msg('Air quality request failed')
+          : null;
       if (isParked(state))
-        parked.set(entry.id, { status: state.status, at: Date.now() });
-      // A network this server leaves off says nothing on the card.
+        parked.set(entry.id, {
+          status: state.status,
+          at: Date.now(),
+          ...(state.status === 'warming'
+            ? {
+                until: Math.min(
+                  Date.now() + 5 * 60_000,
+                  Number.isFinite(error?.retryAt)
+                    ? error.retryAt
+                    : Date.now() + 2 * 60_000,
+                ),
+                notice: state.notice,
+              }
+            : {}),
+        });
+      // A network this server leaves off says nothing on the card; one
+      // starting up says so in its own line.
       state.error =
-        state.status === 'disabled'
+        state.status === 'disabled' || state.status === 'warming'
           ? null
           : (error?.code === 'no_key'
               ? keyRequirementText(entry.requiresKeyId)
@@ -1489,8 +1545,9 @@ export function createAirQualityLayer({
           `[Data:AirQuality] Refresh failed (${entry.id}):`,
           state.error,
         );
-      // "No key" and "disabled" are guidance, not a failure: the layer stays
-      // on and says so (`firstAnswer`).
+      // "No key" and "disabled" (Swedish fork: and "starting up") are
+      // guidance, not a failure: the layer stays on and says so
+      // (`firstAnswer`).
       if (isParked(state)) return 'parked';
       return state.retryAt !== null;
     } finally {
@@ -2464,6 +2521,7 @@ export function createAirQualityLayer({
       syncField();
       // A provider that said it has no key, or that this server leaves it
       // off, is left alone for a while; the card keeps saying what it needs.
+      // Swedish fork: so is one starting up, until the time it gave.
       const entries = asked().filter((entry) => {
         const status = parkedStatus(entry);
         if (!status) return true;
@@ -2474,6 +2532,8 @@ export function createAirQualityLayer({
             status === 'no-key'
               ? keyRequirementText(entry.requiresKeyId) || null
               : null;
+          state.notice =
+            status === 'warming' ? parked.get(entry.id).notice : null;
         }
         return false;
       });
@@ -2685,8 +2745,9 @@ export function createAirQualityLayer({
         newestOf(drawing.flatMap((entry) => stateOf(entry).readings));
       // One short line for each network that needs a key, had its key
       // refused, failed, is out of requests for now, serves cached data, or
-      // is still discovering the stations in view; a worldwide network's
-      // first, so a collapsed card shows it.
+      // is still discovering the stations in view (Swedish fork: or is
+      // starting up); a worldwide network's first, so a collapsed card
+      // shows it.
       const providerLines = worldwideFirst(entries).flatMap((entry) => {
         const state = stateOf(entry);
         const { coverage: covered } = state;
@@ -2723,7 +2784,11 @@ export function createAirQualityLayer({
                           m: covered.eligible,
                         })
                       : '';
-        return text ? [{ id: `provider-${entry.id}`, muted: true, text }] : [];
+        // Swedish fork: a network starting up says so, in its own words.
+        const line = state.status === 'warming' ? t(state.notice) : text;
+        return line
+          ? [{ id: `provider-${entry.id}`, muted: true, text: line }]
+          : [];
       });
       // A model field the host gives but could not be read: its run, or the
       // step the time shows. Before any manifest was read, nothing: nobody
@@ -2786,8 +2851,8 @@ export function createAirQualityLayer({
             selected.parameter === 'aqi'
               ? aqiDetails(selected)
               : pollutantDetails(selected),
-            selected.owner && selected.owner !== selectedNetwork
-              ? selected.owner
+            ownerText(selected) && ownerText(selected) !== selectedNetwork
+              ? ownerText(selected)
               : '',
             originText(selected, selectedNetwork),
           ]
@@ -2930,7 +2995,7 @@ export function createAirQualityLayer({
                 reading.monitor === false
                   ? t('{name} · sensor', { name: reading.name })
                   : reading.name,
-              title: `${category ? category + ' · ' : ''}${reading.name} · ${reading.zone} · ${reading.owner || owner.network}${reading.monitor === false ? ' · ' + t('Low-cost sensor') : reading.monitor === true ? ' · ' + t('Reference monitor') : ''} · ${view === 'aqi' && reading.aqi ? averagingText(reading.valueMethods?.[reading.aqi.leading], reading.valueAveraging?.[reading.aqi.leading]) : averagingText(null, reading.averagingMinutes)} · ${observed} · ${view === 'aqi' ? aqiDetails(reading) : pollutantDetails(reading)} · ${older ? `${t('Older observation')} · ` : ''}${t('Provisional data')} · ${originText(reading, reading.network || owner.network)}`,
+              title: `${category ? category + ' · ' : ''}${reading.name} · ${reading.zone} · ${ownerText(reading) || owner.network}${reading.monitor === false ? ' · ' + t('Low-cost sensor') : reading.monitor === true ? ' · ' + t('Reference monitor') : ''} · ${view === 'aqi' && reading.aqi ? averagingText(reading.valueMethods?.[reading.aqi.leading], reading.valueAveraging?.[reading.aqi.leading]) : averagingText(null, reading.averagingMinutes)} · ${observed} · ${view === 'aqi' ? aqiDetails(reading) : pollutantDetails(reading)} · ${older ? `${t('Older observation')} · ` : ''}${t('Provisional data')} · ${originText(reading, reading.network || owner.network)}`,
               accent: reading.color,
               active: reading.id === selectedStation,
               params: { station: reading.id },
@@ -3025,6 +3090,9 @@ export function createAirQualityLayer({
             state.coverage.stale !== true
           );
         });
+      const error = lastError();
+      // Swedish fork: what a network starting up said, as English data.
+      const notice = warming()[0]?.notice || null;
       return {
         count: _readings.length,
         source: sourceLabel(),
@@ -3035,7 +3103,11 @@ export function createAirQualityLayer({
           _enabled &&
           isLoading() &&
           !asked().some((entry) => stateOf(entry).settled),
-        error: lastError(),
+        error,
+        // Swedish fork: a network starting up is guidance, not a fault
+        // (loadingFeedback.js GUIDANCE_STATUSES): the Layers row says what
+        // it said, and no refresh is reported failed.
+        ...(notice && !error ? { status: 'idle', statusMessage: notice } : {}),
         // A network that needs its key is guidance: the Layers row says so
         // and names the keys (`requiresKeyId`) instead of reading the layer
         // unavailable. English data: the row translates it.

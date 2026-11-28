@@ -14,7 +14,7 @@ import {
   t,
   tn,
 } from '../i18n/index.js';
-import { normalizeSmhiReadings } from '../layers/airQuality/model.js';
+import { normalizeSmhiReadings } from '../layers/airQuality/source.js';
 import { weatherCodeLabel } from '../data/regionalModel.js';
 import { wastewaterFor } from '../data/wastewater.js';
 import { solarElevation } from '../auroraModel.js';

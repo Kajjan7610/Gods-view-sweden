@@ -58,7 +58,7 @@ Tre regler gäller:
 | Sjöväder: ett 70-tal stationer längs kusten (vattenstånd mot medelvattenstånd, vattentemperatur, vågor) | SMHI:s havsobservationer (CC BY 4.0), ingen nyckel | Sea Weather (Sweden) / Sjöväder, under Weather |
 | Norrskensprognos: chans för norrsken rakt ovanför (NOAA OVATION) som lysande band på 110 km höjd, Kp-index och chansen över nio svenska orter | NOAA SWPC (fri data, ingen nyckel) | Aurora Forecast / Norrskensprognos, under Weather |
 | Väder nu: ca 185 SMHI-stationer (temperatur, vind, byar, nederbörd senaste timmen) och SMHI:s prognos för platsen vid klick | SMHI metobs och prognos snow1g (CC BY 4.0, ingen nyckel) | Weather Now (Sweden) / Väder nu, under Weather |
-| Luftkvalitet: ca 75 SMHI-mätstationer (NO2, PM10, PM2.5, O3) på europeiska EAQI-skalan, tillsammans med Kanadas stationer | SMHI Datavärdskap luft (CC BY 4.0, ingen nyckel) | Air quality / Luftkvalitet, under Weather |
+| Luftkvalitet: ca 75 SMHI-mätstationer (NO2, PM10, PM2.5, O3) utan nyckel, bedömda som originalets övriga stationer: US AQI som appen räknar fram per station (partiklar på NowCast av de senaste 12 timvärdena) eller ett ämnes EEA-kategorier per timme. Där OpenAQ har samma plats visas SMHI:s egen mätning. Originalets stationer i hela världen kommer från OpenAQ och kräver en egen gratis nyckel | SMHI Datavärdskap luft (CC BY 4.0, ingen nyckel); OpenAQ (egen gratis nyckel, en per person; OpenAQ:s villkor och varje nätverks licens) | Air quality / Luftkvalitet, under Weather |
 | Elpris per elområde (SE1–SE4), spotpris per kvart idag och imorgon | elprisetjustnu.se (Nord Pool-priser, ingen nyckel) | Electricity Prices (Sweden), under Infrastructure |
 | Kraftsystemet: flöden på de 14 förbindelserna till och mellan elområdena (rörliga vinklar i flödesriktningen, MW), Sveriges import, export och netto totalt och per grannland, val av import/export/inrikes och en knapp per land som lyfter fram dess förbindelser; klick på ett elområde ger dess import och export. Produktion per kraftslag och förbrukning visas inte: de ingår inte i ENTSO-E:s fria data | ENTSO-E Transparency Platform (CC BY 4.0, gratisnyckel `ENTSOE_SECURITY_TOKEN`) | Power Grid (Sweden) / Kraftsystemet, under Infrastructure |
 | Vindkraftverk: Vindbrukskollens 5 824 uppförda verk som prickar, färgade efter status och större ju högre verket är, de 1 500 närmast kartans mitt när man zoomat in under 250 km, med antalet i vyn och de uppförda verkens märkeffekt; knapparna PLANERAT (1 935 beviljade, under handläggning eller överklagade, ej byggda), NEDMONTERAT (217), AVSLAG (2 633) och EJ AKTUELLT (7 928 inte aktuella eller återkallade och 1 utan status) lägger till resten, alla avstängda från början. Statusen anges som registret anger den, utan skäl. Klick ger projektnamn, status, totalhöjd, navhöjd, rotordiameter, märkeffekt (MW), beräknad produktion (GWh/år), fabrikat och modell, byggår (uppförda och nedmonterade), kommun och län, elområde, verksamhetsutövare (bara när det tydligt är ett företag) och senaste uppdatering i registret | Länsstyrelserna, Vindbrukskollen (CC0 1.0, "Ange Länsstyrelsen som källa", ingen nyckel) som ögonblicksbild i repot, byggd för hand ur länsstyrelsernas shapefil; bara data: Energimyndighetens bakgrundskartor får bara användas i tillståndsprocessen och används inte | Wind turbines (Sweden) / Vindkraftverk (Sverige), under Infrastructure |
@@ -137,7 +137,7 @@ svenska data. Ändra i tabellen och kör `node scripts/sweden-sources.mjs`.
 | SE | Polishändelser (Sverige) | Polismyndigheten | De 500 senaste notiserna, cirka tio dagar, hela Sverige | Var 5:e minut | Öppna data, källan anges |
 | SE | Kollektivtrafikstörningar (Sverige) | Trafiklab (Samtrafiken) | Störningar vid hållplatserna hos 16 regionala trafikbolag | Var 15:e minut | CC0 1.0 |
 | +SE | Jordbävningar (24 h) | EMSC | Jordbävningar i norra Europa (54–72° N, 4–33° Ö) det senaste dygnet, även små. Originalet: Jordbävningar i hela världen det senaste dygnet (USGS) | Var 5:e minut | CC BY 4.0 (EMSC) |
-| +SE | Luftkvalitet | SMHI | Cirka 75 mätstationer på den europeiska EAQI-skalan. Originalet: Kanadensiska stationer (ECCC AQHI) | Varje timme | CC BY 4.0 (SMHI); EAQI-indexet räknas fram av appen |
+| +SE | Luftkvalitet | SMHI | Cirka 75 mätstationer, ingen nyckel behövs, bedömda på US AQI och EEA:s kategorier. Originalet: Stationer i hela världen från OpenAQ, med egen gratis nyckel (en per person, delas aldrig) | Varje timme | CC BY 4.0 (SMHI) · OpenAQ:s villkor och varje nätverks licens, med källan ”OpenAQ och det ursprungliga nätverket” · US AQI räknas fram av appen |
 | +SE | Regnradar | SMHI · EUMETNET OPERA | Nordisk radar från SMHI och europeisk radar från OPERA. Originalet: Radar över USA (NOAA) | Var 5:e minut | CC BY 4.0 (SMHI, OPERA) |
 | SE | Vädervarningar (Sverige) | SMHI · Krisinformation.se | Vädervarningar, VMA och krisnyheter i hela Sverige | Var 5:e minut | CC BY 4.0 (SMHI) |
 | SE | Väder nu (Sverige) | SMHI | Cirka 185 väderstationer, och en prognos där du klickar | Var 10:e minut | CC BY 4.0 |
@@ -491,6 +491,30 @@ git merge origin/main
 (`origin` = bilawalsidhu/gods-eye-view, `sweden` = det här repot.)
 
 ## Logg över justeringar
+
+### 2026-11-28 (luftkvalitet: SMHI:s stationer i originalets nya lager)
+- Originalet har byggt om Luftkvalitet: varje nätverk är ett stationsnätverk
+  som bedöms på ett US AQI som appen räknar fram per station, eller per ämne
+  på EEA:s timkategorier. Kanadas AQHI är borttaget, och originalets källa är
+  OpenAQ (hela världen, kräver en egen gratis nyckel).
+- SMHI:s ca 75 svenska stationer är ett nätverk i det nya lagret, utan nyckel,
+  och bedöms som alla andra; vår egen EAQI-bedömning i lagret är borttagen.
+  Partiklarnas US AQI räknas på NowCast av de 12 senaste timvärdena, så
+  `/api/air-quality-se` skickar nu varje ämnes timvärden. Servern läser SMHI
+  högst var 30:e minut som förut, sparar timmarna mellan läsningarna och
+  frågar bara efter timmarna sedan sist och de två före, så samma timmar
+  hämtas inte om och om igen.
+- Där OpenAQ rapporterar samma plats visas SMHI:s egen mätning
+  (originalets regel: nätverkets egen mätning före en sammanställares kopia).
+- Medan servern letar upp SMHI:s mätserier står det "SMHI-luftkvalitet startar
+  upp" i raden och på kortet, utan fel och utan "KEY REQUIRED"; lagret visar
+  det som finns och frågar SMHI igen när serverns Retry-After har gått.
+- Stationens detaljer anger SMHI och "Licens: CC BY 4.0 (SMHI)". En
+  lågkostnadssensors ägare (OpenAQ:s `owner`, som kan vara en privatperson
+  vid sitt hem) sparas och visas inte längre; nätverk och licens visas.
+- Stadsdossierns luftrad visar fortfarande EAQI för närmaste station, nu
+  räknat med originalets EEA-kategorier. Bakåt i tidslinjen visas inga
+  svenska stationer: servern har bara de senaste timmarna.
 
 ### 2026-11-28 (bussar på brobanan, inte i vattnet)
 - I 3D-läget ritades bussar på Västerbron på vattnet under brobanan, och

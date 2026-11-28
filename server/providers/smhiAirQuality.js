@@ -10,8 +10,13 @@ import { defaultSourceRoot } from './common/source-root.js';
 // them retired, so the series worth asking for are discovered rarely: each
 // pollutant's list is read (the whole list at once outlasts SMHI's gateway),
 // every series is asked for its last day of values, and the ones that
-// answered are kept on disk for a week. GET / then asks only those for their last hours, cached
-// half an hour (the values are hourly), and answers one row per station.
+// answered are kept on disk for a week. GET / then asks only those for their
+// newest hours, cached half an hour (the values are hourly means), and
+// answers one row per station: each pollutant's newest value, and its values
+// of the last VALUE_HOURS for the Air quality layer's US AQI, whose particle
+// NowCast reads 12 hours (src/layers/airQuality/source.js reads them). The
+// hours are kept between reads, so each read asks SMHI only for the hours
+// since the last one and the two before it, not for the same day again.
 export const API_BASE = 'https://datavardluft.smhi.se/52North/api';
 const POLLUTANT_LABEL = /^(NO2|PM10|PM2\.5|O3) /;
 /** EEA (Eionet) pollutant codes, which are SMHI's phenomenon ids. */
@@ -23,6 +28,13 @@ export const PHENOMENA = Object.freeze({
 });
 const DISCOVERY_TTL_MS = 7 * 24 * 60 * 60_000;
 const VALUES_TTL_MS = 30 * 60_000;
+/**
+ * Hours of values a station row carries: the PM NowCast's twelve, ending at
+ * the newest hour, which can be a couple of hours old.
+ */
+export const VALUE_HOURS = 14;
+/** Hours before the last read asked for again: SMHI may still fill them in. */
+const LATE_HOURS = 2;
 /** How long SMHI is left alone after a failed refresh. */
 export const SMHI_AIR_QUALITY_RETRY_AFTER_FAILURE_MS = 60_000;
 /** Longest a failed refresh keeps serving the last stations, marked stale. */
@@ -44,8 +56,8 @@ function hourEnd(ms) {
 }
 
 /**
- * The series worth asking for from a timeseries listing: the four EAQI
- * pollutants, with the station's name and position.
+ * The series worth asking for from a timeseries listing: NO2, PM10, PM2.5
+ * and O3, with the station's name and position.
  * @param {Array<object>} list
  * @returns {Array<{id: string, pollutant: string, name: string, lat: number, lon: number}>}
  */
@@ -67,9 +79,12 @@ export function pollutantSeries(list) {
   return out;
 }
 
-/** The newest finite value of one getData answer, or null. */
-function latestValue(entry) {
-  let best = null;
+/**
+ * The finite values of one getData answer as `{value, at}`, oldest first,
+ * one per time (the last given wins).
+ */
+export function seriesValues(entry) {
+  const byTime = new Map();
   for (const sample of entry?.values || []) {
     const at =
       typeof sample?.timestamp === 'number'
@@ -82,21 +97,24 @@ function latestValue(entry) {
       !Number.isFinite(value)
     )
       continue;
-    if (!best || at > best.at) best = { value, at };
+    byTime.set(at, { value, at });
   }
-  return best;
+  return [...byTime.values()].sort((a, b) => a.at - b.at);
 }
 
 /**
- * One row per station from the series and their latest values. Series of the
- * same place share a station; of two series of one pollutant the newer wins.
+ * One row per station from the series and their values: each pollutant's
+ * newest value (`pollutants`) and its values oldest first (`hours`). Series
+ * of the same place share a station; of two series of one pollutant the one
+ * with the newer value wins.
  * @param {Array<object>} series
- * @param {Map<string, {value: number, at: number}>} latest
+ * @param {Map<string, Array<{value: number, at: number}>>} values By series id, oldest first.
  */
-export function groupStations(series, latest) {
+export function groupStations(series, values) {
   const stations = new Map();
   for (const one of series) {
-    const sample = latest.get(one.id);
+    const samples = values.get(one.id);
+    const sample = samples?.at(-1);
     if (!sample) continue;
     const id = `${one.lat.toFixed(4)},${one.lon.toFixed(4)}`;
     let station = stations.get(id);
@@ -107,12 +125,15 @@ export function groupStations(series, latest) {
         lat: one.lat,
         lon: one.lon,
         pollutants: {},
+        hours: {},
       };
       stations.set(id, station);
     }
     const known = station.pollutants[one.pollutant];
-    if (!known || sample.at > known.at)
+    if (!known || sample.at > known.at) {
       station.pollutants[one.pollutant] = sample;
+      station.hours[one.pollutant] = samples;
+    }
   }
   return [...stations.values()].sort((a, b) => a.name.localeCompare(b.name));
 }
@@ -133,6 +154,10 @@ export function smhiAirQualityProxy({
   let snapshot = null;
   let retryAfter = 0;
   let discoveryFailedAt = -Infinity;
+  /** Each series' values of the last VALUE_HOURS by id, oldest first. */
+  let held = new Map();
+  /** When SMHI's values were last read; the next read asks for the hours since. */
+  let heldAt = -Infinity;
   const inFlight = new Map();
   const allow = makeRateLimiter({ windowMs: 60_000, max: 30, globalMax: 300 });
 
@@ -159,9 +184,9 @@ export function smhiAirQualityProxy({
     }
   }
 
-  /** Latest value per series id over the `hours` before now, in batches. */
-  async function latestValues(ids, hours) {
-    const latest = new Map();
+  /** Each series' values over the `hours` before now, by id, in batches. */
+  async function recentValues(ids, hours) {
+    const recent = new Map();
     const timespan = `PT${hours}H/${hourEnd(now())}`;
     for (let i = 0; i < ids.length; i += BATCH) {
       const answer = await request(
@@ -181,11 +206,11 @@ export function smhiAirQualityProxy({
         MAX_DATA_BYTES,
       );
       for (const [id, entry] of Object.entries(answer || {})) {
-        const sample = latestValue(entry);
-        if (sample) latest.set(id, sample);
+        const samples = seriesValues(entry);
+        if (samples.length) recent.set(id, samples);
       }
     }
-    return latest;
+    return recent;
   }
 
   /**
@@ -224,13 +249,13 @@ export function smhiAirQualityProxy({
       );
       candidates.push(...pollutantSeries(list));
     }
-    const latest = await latestValues(
+    const recent = await recentValues(
       candidates.map((series) => series.id),
       24,
     );
     const entry = {
       at: now(),
-      series: candidates.filter((series) => latest.has(series.id)),
+      series: candidates.filter((series) => recent.has(series.id)),
     };
     if (!entry.series.length) throw new Error('no active series');
     console.log(
@@ -270,14 +295,38 @@ export function smhiAirQualityProxy({
     });
   }
 
+  /**
+   * The stations with each series' values of the last VALUE_HOURS. The first
+   * read asks for all of them; a later one for the hours since the last read
+   * and the LATE_HOURS before it, added to the hours held (a value read again
+   * replaces the one held).
+   */
   async function loadStations() {
     const { series } = discovered;
-    const latest = await latestValues(
-      series.map((one) => one.id),
-      3,
-    );
     const at = now();
-    return { stations: groupStations(series, latest), fetchedAt: at };
+    const hours = Math.min(
+      VALUE_HOURS,
+      Math.ceil((at - heldAt) / HOUR_MS) + LATE_HOURS,
+    );
+    const recent = await recentValues(
+      series.map((one) => one.id),
+      hours,
+    );
+    const oldest = at - VALUE_HOURS * HOUR_MS;
+    const next = new Map();
+    for (const { id } of series) {
+      const byTime = new Map();
+      for (const sample of [...(held.get(id) ?? []), ...(recent.get(id) ?? [])])
+        if (sample.at > oldest) byTime.set(sample.at, sample);
+      if (byTime.size)
+        next.set(
+          id,
+          [...byTime.values()].sort((a, b) => a.at - b.at),
+        );
+    }
+    held = next;
+    heldAt = at;
+    return { stations: groupStations(series, next), fetchedAt: at };
   }
 
   /** The last stations marked stale, or null once too old to show. */

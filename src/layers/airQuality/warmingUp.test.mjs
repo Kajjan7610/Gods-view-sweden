@@ -1,16 +1,18 @@
-// Swedish fork: while the SMHI proxy gathers its list of stations it answers
-// 503 `warming_up` with a Retry-After. The row says SMHI is starting up, in
-// the reader's language, as a notice and not a failed feed, and the layer
-// reads again after each Retry-After, three times at most, instead of at its
-// next 20-minute refresh; switched off or in a hidden page, it does not.
+// Swedish fork: while the SMHI route gathers its list of stations it answers
+// 503 `warming_up` with a Retry-After. The layer says SMHI is starting up,
+// in the reader's language, as guidance and not a failed feed, shows the
+// stations of the networks that answered, and asks SMHI again once the
+// Retry-After has passed (at a refresh: the layer keeps no timer for it);
+// switched off, or in a hidden page, it does not ask.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
+import { createAirQualityLayer } from './index.js';
+import { createAirQualitySource } from './providers.js';
 import {
-  createCombinedAirQualitySource,
+  createSmhiAirQualityProvider,
   createSmhiAirQualitySource,
 } from './source.js';
-import { createAirQualityLayer } from './index.js';
 import { setLocale } from '../../i18n/index.js';
 import { LayerLifecycle } from '../../data/lifecycle.js';
 import {
@@ -19,90 +21,163 @@ import {
   presentLoadingFeedback,
   reduceLoadingFeedback,
 } from '../../loadingFeedback.js';
-import { translateFeedError } from '../../ui/statusText.js';
+import { translateStatusMessage } from '../../ui/statusText.js';
+import { fromDegrees } from '../../geo/ellipsoid.js';
 import { bindFakeDraw } from '../../testSupport/fakeDrawPort.mjs';
+import { onAqiPeriods } from '../../testSupport/airQualityViewer.mjs';
 
-/** Let a read the timer started run to its end, body and all. */
-const settle = async () => {
+const NOW = Date.parse('2026-11-28T12:10:00Z');
+const STARTING_UP = 'SMHI air quality is starting up';
+const warmingUp = (headers = { 'Retry-After': '120' }) =>
+  Response.json({ error: 'warming_up' }, { status: 503, headers });
+/** The route's answer once its stations are in, timed at the clock. */
+const stations = () =>
+  Response.json({
+    stations: [
+      {
+        id: '59.3170,18.0490',
+        name: 'Stockholm Hornsgatan',
+        lat: 59.317,
+        lon: 18.049,
+        pollutants: { NO2: { value: 30, at: Date.now() - 20 * 60_000 } },
+        hours: { NO2: [{ value: 30, at: Date.now() - 20 * 60_000 }] },
+      },
+    ],
+  });
+/** Let every settled provider answer land. */
+const flush = async () => {
   for (let i = 0; i < 10; i += 1)
     await new Promise((resolve) => setImmediate(resolve));
 };
-const warmingUp = (headers = { 'Retry-After': '120' }) =>
-  Response.json({ error: 'warming_up' }, { status: 503, headers });
 
-/** A Canadian station, so the row has readings beside SMHI's failure. */
-const TORONTO = {
-  id: 'eccc:A',
-  provider: 'eccc',
-  scale: 'AQHI',
-  value: 2,
-  band: 'low',
-  stationId: 'A',
-  name: 'Toronto',
-  zone: 'ont',
-  lat: 43.65,
-  lon: -79.38,
-  observedMs: Date.now() - 60_000,
-  color: '#4cc9f0',
-  label: '2',
-  risk: 'Low health risk',
-  note: null,
+/** Another network beside SMHI, with one Finnish station that answered. */
+const NEIGHBOUR = {
+  id: 'neighbour',
+  title: 'Finland',
+  label: 'Air quality · Finland',
+  network: 'FMI',
+  direct: true,
+  parameters: ['NO2'],
+  source: {
+    getSnapshot: async ({ mode }) => {
+      const row = {
+        id: 'neighbour:1:NO2',
+        provider: 'neighbour',
+        stationId: '1',
+        name: 'Helsinki Mannerheimintie',
+        zone: 'Uusimaa',
+        lat: 60.17,
+        lon: 24.94,
+        parameter: 'NO2',
+        scale: 'NO2',
+        units: 'µg/m³',
+        value: 20,
+        kind: 'observation',
+        averagingMinutes: 60,
+        observedMs: Date.now() - 20 * 60_000,
+        label: '',
+      };
+      return mode === 'aqi' ? onAqiPeriods([row]) : [row];
+    },
+  },
+};
+/** OpenAQ as a host without its key sees it. */
+const OPENAQ_WITHOUT_KEY = {
+  id: 'openaq',
+  title: 'Worldwide · OpenAQ',
+  label: 'Air quality · Worldwide',
+  network: 'OpenAQ',
+  direct: false,
+  worldwide: true,
+  requiresKeyId: 'openaq',
+  parameters: ['NO2'],
+  source: {
+    getSnapshot: async () => {
+      throw Object.assign(new Error('Provider API key required'), {
+        code: 'no_key',
+      });
+    },
+  },
 };
 
+/** A scene over the Baltic: an 800 × 600 canvas, its camera port's events. */
+function scene() {
+  const viewer = { canvas: { clientWidth: 800, clientHeight: 600 } };
+  bindFakeDraw(viewer, {
+    camera: {
+      on: () => () => {},
+      viewRectangle: () => ({ west: 10, south: 55, east: 30, north: 69 }),
+    },
+    query: {
+      pickEllipsoid: (x, y) =>
+        fromDegrees(18.06 + (x - 400) * 0.001, 59.33 + (300 - y) * 0.001),
+      isOccluded: () => false,
+    },
+  });
+  return viewer;
+}
+
 /**
- * The layer on ECCC and the real SMHI source, whose proxy answers in turn
- * from `answers` (the last one again when they run out).
+ * The layer on SMHI beside `others`; SMHI's route answers in turn from
+ * `answers` (the last one again when they run out).
  */
-function warmingLayer(t, answers) {
+function warmingLayer(t, answers, others = [NEIGHBOUR]) {
   t.mock.method(console, 'warn', () => {});
   const asked = [];
-  const smhi = createSmhiAirQualitySource({
+  const smhi = createSmhiAirQualityProvider({
     fetchImpl: async (url) => {
       asked.push(url);
       return (answers.length > 1 ? answers.shift() : answers[0])();
     },
   });
   const layer = createAirQualityLayer({
-    source: createCombinedAirQualitySource([
-      { getSnapshot: async () => [TORONTO] },
-      smhi,
-    ]),
+    source: createAirQualitySource({ providers: [...others, smhi] }),
     overlayHost: { setEntries() {}, setVisible() {}, clearSource() {} },
   });
-  const viewer = {};
-  bindFakeDraw(viewer);
-  layer.init(viewer);
+  layer.init(scene());
   layer.enable();
   t.after(() => layer.destroy());
   return { layer, asked };
 }
+const lineText = (layer, id) =>
+  layer.getRowControls().summary.lines.find((line) => line.id === id)?.text;
 
-test('the warm-up answer is its own error, with the proxy’s Retry-After', async () => {
+test('the route’s warm-up answer is its own error, with its Retry-After', async () => {
   const source = (response) =>
-    createSmhiAirQualitySource({ fetchImpl: async () => response() });
+    createSmhiAirQualitySource({
+      now: () => NOW,
+      fetchImpl: async () => response(),
+    });
   const error = await source(() => warmingUp())
-    .getSnapshot()
+    .getSnapshot({ mode: 'aqi' })
     .catch((e) => e);
-  assert.equal(error.message, 'SMHI air quality is starting up');
-  assert.equal(error.warmingUp, true);
-  assert.equal(error.retryAfterMs, 120_000);
-  assert.equal(error.status, 503);
-  // No header: the proxy's own two minutes. A zero is not a spin.
+  assert.equal(error.message, STARTING_UP);
+  assert.equal(error.code, 'warming_up');
+  assert.equal(error.retryAt, NOW + 120_000);
+  // No header: the route's own two minutes. A zero is not a spin, and an
+  // hour is not a wait the layer keeps.
   for (const [headers, wait] of [
     [{}, 120_000],
     [{ 'Retry-After': '0' }, 5_000],
     [{ 'Retry-After': '30' }, 30_000],
+    [{ 'Retry-After': '3600' }, 300_000],
   ]) {
     const late = await source(() => warmingUp(headers))
-      .getSnapshot()
+      .getSnapshot({ mode: 'aqi' })
       .catch((e) => e);
-    assert.equal(late.retryAfterMs, wait, JSON.stringify(headers));
+    assert.equal(late.retryAt, NOW + wait, JSON.stringify(headers));
   }
-  // Any other failure stays an HTTP error, read at the normal refresh.
-  for (const [response, text] of [
+  // A discovery that failed, or SMHI down: unavailable. The route's own
+  // request budget: rate limited, with its Retry-After.
+  for (const [response, code, retryAt] of [
     [
-      () => Response.json({ error: 'unavailable' }, { status: 503 }),
-      'SMHI air quality HTTP 503',
+      () =>
+        Response.json(
+          { error: 'discovery_failed' },
+          { status: 503, headers: { 'Retry-After': '600' } },
+        ),
+      'unavailable',
+      undefined,
     ],
     [
       () =>
@@ -110,217 +185,161 @@ test('the warm-up answer is its own error, with the proxy’s Retry-After', asyn
           { error: 'smhi_air_quality_unavailable' },
           { status: 502 },
         ),
-      'SMHI air quality HTTP 502',
+      'unavailable',
+      undefined,
+    ],
+    [
+      () =>
+        Response.json(
+          { error: 'rate_limited' },
+          { status: 429, headers: { 'Retry-After': '60' } },
+        ),
+      'rate_limited',
+      NOW + 60_000,
     ],
   ]) {
     const failed = await source(response)
-      .getSnapshot()
+      .getSnapshot({ mode: 'aqi' })
       .catch((e) => e);
-    assert.equal(failed.message, text);
-    assert.equal(failed.warmingUp, undefined);
-    assert.equal(failed.retryAfterMs, undefined);
+    assert.equal(failed.code, code);
+    assert.equal(failed.retryAt, retryAt);
   }
+  const offline = await source(() => {
+    throw new TypeError('fetch failed');
+  })
+    .getSnapshot({ mode: 'aqi' })
+    .catch((e) => e);
+  assert.equal(offline.code, 'unavailable');
+  const malformed = await source(() => Response.json({ stations: 'none' }))
+    .getSnapshot({ mode: 'aqi' })
+    .catch((e) => e);
+  assert.equal(malformed.code, 'malformed');
 });
 
-test('the row says SMHI is starting up; three early reads at most, each after its Retry-After', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const after = (seconds) => () =>
-    warmingUp({ 'Retry-After': String(seconds) });
-  const { layer, asked } = warmingLayer(t, [
-    after(120),
-    after(30),
-    after(60),
-    after(120),
-  ]);
-  await layer.update();
+test('while SMHI starts up the layer says so, as guidance, and shows what else it has', async (t) => {
+  const { layer, asked } = warmingLayer(t, [() => warmingUp()]);
+  assert.equal(await layer.update(), true);
+  await flush();
   assert.equal(asked.length, 1);
-  assert.equal(layer.getStats().count, 1, 'Canada’s station is drawn');
+  const stats = layer.getStats();
+  assert.equal(stats.count, 1, 'the other network’s station is drawn');
   // A notice, not a failed feed: guidance the Layers row shows.
-  assert.equal(layer.getStats().error, null);
-  assert.equal(layer.getStats().status, 'idle');
-  assert.equal(
-    layer.getStats().statusMessage,
-    'SMHI air quality is starting up',
-  );
-  setLocale('sv');
+  assert.equal(stats.error, null);
+  assert.equal(stats.status, 'idle');
+  assert.equal(stats.statusMessage, STARTING_UP);
+  assert.equal(lineText(layer, 'provider-smhi'), STARTING_UP);
+  await setLocale('sv');
   try {
     assert.equal(
-      layer.getRowControls().summary.status,
+      translateStatusMessage(layer.getStats().statusMessage),
+      'SMHI-luftkvalitet startar upp',
+    );
+    assert.equal(
+      lineText(layer, 'provider-smhi'),
       'SMHI-luftkvalitet startar upp',
     );
   } finally {
-    setLocale('en');
+    await setLocale('en');
   }
-  // Each read after the Retry-After of the answer before it.
-  for (const [seconds, reads] of [
-    [120, 2],
-    [30, 3],
-    [60, 4],
-  ]) {
-    t.mock.timers.tick(seconds * 1000 - 1);
-    await settle();
-    assert.equal(asked.length, reads - 1, `not before ${seconds} s`);
-    t.mock.timers.tick(1);
-    await settle();
-    assert.equal(asked.length, reads, `read after ${seconds} s`);
-  }
-  // Still starting up after the third: the 20-minute refresh takes over.
-  t.mock.timers.tick(20 * 60_000);
-  await settle();
-  assert.equal(asked.length, 4, 'three early reads, not a loop');
 });
 
-test('SMHI’s stations end the warm-up, and a later one gets its three reads again', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const station = () =>
-    Response.json({
-      stations: [
-        {
-          id: '59.3400,18.0570',
-          name: 'Stockholm Hornsgatan',
-          lat: 59.34,
-          lon: 18.057,
-          pollutants: { NO2: { value: 20, at: Date.now() - 30 * 60_000 } },
-        },
-      ],
-    });
+test('with nothing else to show and no OpenAQ key, the row says SMHI is starting up, not KEY REQUIRED', async (t) => {
+  const { layer } = warmingLayer(
+    t,
+    [() => warmingUp(), stations],
+    [OPENAQ_WITHOUT_KEY],
+  );
+  await layer.update();
+  await flush();
+  let stats = layer.getStats();
+  assert.equal(stats.keyRequired, false, 'SMHI’s stations need no key');
+  assert.equal(stats.loadingLabel, undefined);
+  assert.equal(stats.error, null);
+  assert.equal(stats.statusMessage, STARTING_UP);
+  assert.deepEqual(
+    layer.getRowControls().summary.lines.map((line) => line.text),
+    ['OpenAQ: add a key in Provider Settings', STARTING_UP],
+  );
+  assert.equal(layer.getRowControls().summary.status, '');
+});
+
+test('SMHI is asked again only once its Retry-After has passed; its stations end the notice', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: NOW });
   const { layer, asked } = warmingLayer(t, [
-    warmingUp,
-    warmingUp,
-    station,
-    warmingUp,
+    () => warmingUp({ 'Retry-After': '120' }),
+    stations,
   ]);
   await layer.update();
-  t.mock.timers.tick(120_000);
-  await settle();
-  t.mock.timers.tick(120_000);
-  await settle();
-  assert.equal(asked.length, 3, 'two early reads, the second answered');
-  assert.equal(layer.getStats().error, null);
-  assert.equal(layer.getStats().statusMessage, undefined, 'the notice ends');
-  assert.equal(layer.getStats().count, 2);
-  // The proxy starts over (a restart): the normal refresh meets it warming
-  // up, and the count starts over too.
+  await flush();
+  assert.equal(asked.length, 1);
+  // The layer's refreshes before the Retry-After leave SMHI alone.
+  t.mock.timers.tick(119_000);
   await layer.update();
-  assert.equal(asked.length, 4);
-  for (const reads of [5, 6, 7]) {
-    t.mock.timers.tick(120_000);
-    await settle();
-    assert.equal(asked.length, reads);
-  }
-  t.mock.timers.tick(20 * 60_000);
-  await settle();
-  assert.equal(asked.length, 7, 'none after the third');
+  await flush();
+  assert.equal(asked.length, 1, 'not before its two minutes');
+  assert.equal(layer.getStats().statusMessage, STARTING_UP);
+  // A view switch in the meantime does not ask it either, and still says so.
+  layer.setParams({ view: 'NO2' });
+  await flush();
+  assert.equal(asked.length, 1);
+  assert.equal(lineText(layer, 'provider-smhi'), STARTING_UP);
+  layer.setParams({ view: 'aqi' });
+  await flush();
+  t.mock.timers.tick(1_000);
+  await layer.update();
+  await flush();
+  assert.equal(asked.length, 2, 'asked again after the Retry-After');
+  const stats = layer.getStats();
+  assert.equal(stats.count, 2, 'SMHI’s station beside the other one');
+  assert.equal(stats.statusMessage, undefined, 'the notice ends');
+  assert.equal(stats.status, undefined);
+  assert.equal(lineText(layer, 'provider-smhi'), undefined);
 });
 
-test('a layer switched off or taken down before the Retry-After does not read again', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const off = warmingLayer(t, [warmingUp]);
-  const gone = warmingLayer(t, [warmingUp]);
-  await off.layer.update();
-  await gone.layer.update();
-  off.layer.disable();
-  gone.layer.destroy();
-  t.mock.timers.tick(10 * 60_000);
-  await settle();
-  assert.equal(off.asked.length, 1);
-  assert.equal(gone.asked.length, 1);
-});
-
-test('a layer switched off after an early read reads no more', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const { layer, asked } = warmingLayer(t, [warmingUp]);
+test('a layer switched off asks SMHI nothing more', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: NOW });
+  const { layer, asked } = warmingLayer(t, [() => warmingUp()]);
   await layer.update();
-  t.mock.timers.tick(120_000);
-  await settle();
-  assert.equal(asked.length, 2);
+  await flush();
   layer.disable();
   t.mock.timers.tick(10 * 60_000);
-  await settle();
-  assert.equal(asked.length, 2);
+  assert.equal(await layer.update(), false);
+  await flush();
+  assert.equal(asked.length, 1);
 });
 
-test('the early read waits at most five minutes and goes through the manager', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const { layer, asked } = warmingLayer(t, [
-    () => warmingUp({ 'Retry-After': '3600' }),
-  ]);
-  const refreshed = [];
-  layer.attachDataManager({
-    refreshLayer: async (id) => {
-      refreshed.push(id);
-      return layer.update();
-    },
+/** The layer under the real manager, fed to the loading chip as the shell feeds it. */
+function managed(t, { hidden = false } = {}) {
+  t.mock.timers.enable({
+    apis: ['setTimeout', 'setInterval', 'Date'],
+    now: NOW,
   });
-  await layer.update();
-  t.mock.timers.tick(5 * 60_000 - 1);
-  await settle();
-  assert.deepEqual(refreshed, []);
-  t.mock.timers.tick(1);
-  await settle();
-  assert.deepEqual(refreshed, ['air-quality']);
-  assert.equal(asked.length, 2);
-});
-
-test('a hidden page makes no early read and spends none', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout'] });
-  const previous = Object.getOwnPropertyDescriptor(globalThis, 'document');
-  const page = { visibilityState: 'hidden' };
-  globalThis.document = page;
-  t.after(() =>
-    previous
-      ? Object.defineProperty(globalThis, 'document', previous)
-      : delete globalThis.document,
-  );
-  const { layer, asked } = warmingLayer(t, [warmingUp]);
-  await layer.update();
-  t.mock.timers.tick(10 * 60_000);
-  await settle();
-  assert.equal(asked.length, 1, 'no read while hidden');
-  // Shown again, the normal refresh meets the warm-up with its three
-  // early reads intact.
-  page.visibilityState = 'visible';
-  await layer.update();
-  for (const reads of [3, 4, 5]) {
-    t.mock.timers.tick(120_000);
-    await settle();
-    assert.equal(asked.length, reads);
-  }
-  t.mock.timers.tick(20 * 60_000);
-  await settle();
-  assert.equal(asked.length, 5);
-});
-
-test('under the real manager a warm-up refresh fails nothing: no LOAD FAILED chip', async (t) => {
-  t.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] });
   t.mock.method(console, 'warn', () => {});
   const asked = [];
   const layer = createAirQualityLayer({
-    source: createCombinedAirQualitySource([
-      { getSnapshot: async () => [TORONTO] },
-      createSmhiAirQualitySource({
-        fetchImpl: async (url) => {
-          asked.push(url);
-          return warmingUp();
-        },
-      }),
-    ]),
+    source: createAirQualitySource({
+      providers: [
+        NEIGHBOUR,
+        createSmhiAirQualityProvider({
+          fetchImpl: async (url) => {
+            asked.push(url);
+            return warmingUp();
+          },
+        }),
+      ],
+    }),
     overlayHost: { setEntries() {}, setVisible() {}, clearSource() {} },
   });
-  const viewer = {};
-  bindFakeDraw(viewer);
-  const manager = new LayerLifecycle(viewer, {
+  const manager = new LayerLifecycle(scene(), {
     visibilityTarget: {
-      hidden: false,
-      visibilityState: 'visible',
+      hidden,
+      visibilityState: hidden ? 'hidden' : 'visible',
       addEventListener() {},
       removeEventListener() {},
     },
   });
   manager.register(layer);
-  layer.attachDataManager(manager);
   t.after(() => manager.destroyAll());
-  // The global loading chip, fed as the shell feeds it (shellFeedback.js).
   let feedback = createLoadingFeedbackState();
   const shown = [];
   const failed = [];
@@ -330,14 +349,16 @@ test('under the real manager a warm-up refresh fails nothing: no LOAD FAILED chi
     feedback = reduceLoadingFeedback(feedback, summary, Date.now(), change);
     shown.push(presentLoadingFeedback(feedback, summary, Date.now()));
   });
+  return { layer, manager, asked, failed, shown, feedback: () => feedback };
+}
+
+test('under the real manager a warm-up fails nothing, and its minute refresh asks SMHI after the Retry-After', async (t) => {
+  const { layer, manager, asked, failed, shown, feedback } = managed(t);
   await manager.setEnabled(layer.id, true);
-  await settle();
-  // The early read runs through the manager, as its refreshes do.
-  t.mock.timers.tick(120_000);
-  await settle();
-  assert.equal(asked.length, 2);
+  await flush();
+  assert.equal(asked.length, 1);
   assert.deepEqual(failed, [], 'no failed load or refresh');
-  assert.notEqual(feedback.terminal, 'error');
+  assert.notEqual(feedback().terminal, 'error');
   assert.ok(
     shown.every((presented) => presented?.state !== 'error'),
     JSON.stringify(shown),
@@ -346,29 +367,23 @@ test('under the real manager a warm-up refresh fails nothing: no LOAD FAILED chi
   assert.equal(row.stats.error, null);
   assert.equal(row.stats.managerRefreshError, null);
   assert.equal(row.stats.status, 'idle');
-  assert.equal(row.stats.statusMessage, 'SMHI air quality is starting up');
-  setLocale('sv');
-  try {
-    assert.equal(
-      layer.getRowControls().summary.status,
-      'SMHI-luftkvalitet startar upp',
-    );
-  } finally {
-    setLocale('en');
-  }
+  assert.equal(row.stats.statusMessage, STARTING_UP);
+  // The first minute's refresh is inside the two minutes; the second is not.
+  t.mock.timers.tick(60_000);
+  await flush();
+  assert.equal(asked.length, 1);
+  t.mock.timers.tick(60_000);
+  await flush();
+  assert.equal(asked.length, 2);
+  assert.deepEqual(failed, []);
 });
 
-test('an SMHI HTTP error reads in Swedish', () => {
-  setLocale('sv');
-  try {
-    const shown = translateFeedError('SMHI air quality HTTP 502');
-    assert.equal(shown, 'SMHI-luftkvalitet HTTP 502');
-    assert.doesNotMatch(shown, /\b(air|quality)\b/i);
-    assert.equal(
-      translateFeedError('SMHI air quality is starting up'),
-      'SMHI-luftkvalitet startar upp',
-    );
-  } finally {
-    setLocale('en');
-  }
+test('in a hidden page the manager makes no refresh, so SMHI is not asked again', async (t) => {
+  const { layer, manager, asked } = managed(t, { hidden: true });
+  await manager.setEnabled(layer.id, true);
+  await flush();
+  const first = asked.length;
+  t.mock.timers.tick(10 * 60_000);
+  await flush();
+  assert.equal(asked.length, first);
 });

@@ -55,7 +55,10 @@ export function normalizeOpenAqLocations(locations) {
       country: text(row.country?.code),
       monitor: row.isMonitor === true,
       zone: text(row.locality) || text(row.country?.name),
-      owner: text(row.owner?.name),
+      // Swedish fork: a low-cost sensor's owner can be a private person, at
+      // their home's coordinates; only a monitor's is kept. The network and
+      // the licences with their holders are kept for every station.
+      owner: row.isMonitor === true ? text(row.owner?.name) : '',
       network: text(row.provider?.name),
       sensors,
       licenses: (row.licenses || []).slice(0, 20).map((l) => ({

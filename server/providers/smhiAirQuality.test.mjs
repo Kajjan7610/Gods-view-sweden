@@ -7,8 +7,10 @@ import test from 'node:test';
 
 import {
   API_BASE,
+  VALUE_HOURS,
   groupStations,
   pollutantSeries,
+  seriesValues,
   smhiAirQualityProxy,
 } from './smhiAirQuality.js';
 
@@ -110,14 +112,15 @@ test('series of the four pollutants are kept, with their station', () => {
   });
 });
 
-test('series of one place share a station row', () => {
+test('series of one place share a station row, with each pollutant’s hours', () => {
   const kept = pollutantSeries(LIST);
-  const latest = new Map([
-    ['1', { value: 20, at: NOW }],
-    ['2', { value: 9, at: NOW }],
-    ['5', { value: 60, at: NOW }],
+  const hour = (ago, value) => ({ value, at: NOW - ago * 3600e3 });
+  const values = new Map([
+    ['1', [hour(2, 18), hour(1, 20)]],
+    ['2', [hour(1, 9)]],
+    ['5', [hour(1, 60)]],
   ]);
-  const stations = groupStations(kept, latest);
+  const stations = groupStations(kept, values);
   assert.deepEqual(
     stations.map((station) => [station.name, Object.keys(station.pollutants)]),
     [
@@ -125,6 +128,39 @@ test('series of one place share a station row', () => {
       ['Vavihill', ['O3']],
     ],
   );
+  // The newest value, as before, and the hours it ends.
+  assert.deepEqual(stations[0].pollutants.NO2, hour(1, 20));
+  assert.deepEqual(stations[0].hours.NO2, [hour(2, 18), hour(1, 20)]);
+  // Of two series of one pollutant at a place, the one with the newer value.
+  const twice = groupStations(
+    [kept[0], { ...kept[0], id: '9' }],
+    new Map([
+      ['1', [hour(3, 40)]],
+      ['9', [hour(4, 30), hour(1, 25)]],
+    ]),
+  );
+  assert.deepEqual(twice[0].hours.NO2, [hour(4, 30), hour(1, 25)]);
+});
+
+test('a series’ values are its finite ones, oldest first, one per time', () => {
+  assert.deepEqual(
+    seriesValues({
+      values: [
+        { timestamp: NOW - 3600e3, value: 12 },
+        { timestamp: NOW - 7200e3, value: 10 },
+        { timestamp: NOW - 3600e3, value: 13 },
+        { timestamp: NOW, value: null },
+        { timestamp: 'not a time', value: 4 },
+        { timestamp: new Date(NOW - 10_800e3).toISOString(), value: '7.5' },
+      ],
+    }),
+    [
+      { value: 7.5, at: NOW - 10_800e3 },
+      { value: 10, at: NOW - 7200e3 },
+      { value: 13, at: NOW - 3600e3 },
+    ],
+  );
+  assert.deepEqual(seriesValues(null), []);
 });
 
 test('the first request warms up; active series are found once and kept on disk', async (t) => {
@@ -156,9 +192,17 @@ test('the first request warms up; active series are found once and kept on disk'
     value: 11,
     at: NOW - 3600e3,
   });
+  // The hours the US AQI's NowCast reads, oldest first.
+  assert.deepEqual(stations[0].hours.NO2, [
+    { value: 10, at: NOW - 2 * 3600e3 },
+    { value: 11, at: NOW - 3600e3 },
+  ]);
   const valuesCall = calls.at(-1);
   assert.deepEqual(valuesCall.body.timeseries, ['1', '2', '5']);
-  assert.equal(valuesCall.body.timespan, 'PT3H/2026-11-04T23:00:00Z');
+  assert.equal(
+    valuesCall.body.timespan,
+    `PT${VALUE_HOURS}H/2026-11-04T23:00:00Z`,
+  );
   const before = calls.length;
   await request();
   assert.equal(calls.length, before, 'cached');
@@ -278,18 +322,25 @@ async function warm(t) {
       ],
     }),
   );
-  const state = { now: NOW, fail: false, calls: 0, gate: null };
+  const state = {
+    now: NOW,
+    fail: false,
+    calls: 0,
+    gate: null,
+    // The timespans asked for, and SMHI's values for series 1.
+    timespans: [],
+    values: () => [{ timestamp: state.now - 3600e3, value: 11 }],
+  };
   let handler;
   smhiAirQualityProxy({
     now: () => state.now,
     cachePath,
-    fetchImpl: async () => {
+    fetchImpl: async (url, init = {}) => {
       state.calls += 1;
+      if (init.body) state.timespans.push(JSON.parse(init.body).timespan);
       await state.gate;
       if (state.fail) return new Response('down', { status: 503 });
-      return Response.json({
-        1: { values: [{ timestamp: state.now - 3600e3, value: 11 }] },
-      });
+      return Response.json({ 1: { values: state.values() } });
     },
   }).configureServer({ middlewares: { use: (_path, fn) => (handler = fn) } });
   const request = async () => {
@@ -318,6 +369,39 @@ test('hourly values are read at most every half hour', async (t) => {
   state.now += 2 * 60_000;
   await request();
   assert.equal(state.calls, 2);
+});
+
+test('a later read asks only for the hours since the last one and keeps those it holds', async (t) => {
+  const { request, state } = await warm(t);
+  // Hourly means ending on the hour, NOW being 22:10 UTC.
+  const at = (hh) => Date.parse(`2026-11-04T${hh}:00:00Z`);
+  const sample = (hh, value) => ({ timestamp: at(hh), value });
+  state.values = () => [sample(20, 8), sample(21, 9), sample(22, 11)];
+  await request();
+  // A half hour on SMHI has corrected the 21:00 hour.
+  state.now += 31 * 60_000;
+  state.values = () => [sample(21, 10), sample(22, 11)];
+  const { stations } = (await request()).json();
+  assert.deepEqual(stations[0].hours.NO2, [
+    { value: 8, at: at(20) },
+    { value: 10, at: at(21) },
+    { value: 11, at: at(22) },
+  ]);
+  assert.deepEqual(stations[0].pollutants.NO2, { value: 11, at: at(22) });
+  // The whole window once; then the half hour since and the two before it.
+  assert.deepEqual(
+    state.timespans.map((span) => span.split('/')[0]),
+    [`PT${VALUE_HOURS}H`, 'PT3H'],
+  );
+  // After a long pause the window is asked for again, and hours older than
+  // it are let go.
+  state.now = Date.parse('2026-11-05T18:10:00Z');
+  state.values = () => [{ timestamp: state.now - 600_000, value: 5 }];
+  const later = (await request()).json();
+  assert.equal(state.timespans.at(-1).split('/')[0], `PT${VALUE_HOURS}H`);
+  assert.deepEqual(later.stations[0].hours.NO2, [
+    { value: 5, at: state.now - 600_000 },
+  ]);
 });
 
 test('after a failed refresh SMHI is left alone for a minute', async (t) => {

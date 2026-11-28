@@ -201,7 +201,9 @@ export function mapAnalystRecord(raw, index = 0) {
           averagingMinutes: num(raw.averagingMinutes),
           kind: 'observation',
           country: text(raw.country),
-          owner: text(raw.owner),
+          // Swedish fork: never a low-cost sensor's owner, who can be a
+          // private person at the station's coordinates.
+          owner: raw.monitor === false ? null : text(raw.owner),
           note: text(raw.note),
           assessment: raw.assessment ?? null,
           // The AQI view's computed index: its category, the pollutant
