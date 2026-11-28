@@ -84,7 +84,8 @@ export function createSeaWeatherLayer({
   let _request = null;
   let _enabled = false;
   let _clickHandler = null;
-  let _rowListener = null;
+  /** @type {{ invalidate: () => void } | null} the panels' handle, from init */
+  let _panel = null;
   let _signature = null;
   let _lastUpdate = null;
   let _lastError = null;
@@ -257,9 +258,10 @@ export function createSeaWeatherLayer({
     source: 'SMHI',
     updateInterval: 600000,
 
-    init(viewer) {
+    init(viewer, { panel = null } = {}) {
       if (_viewer) throw new Error('Sea weather layer is already initialized');
       _viewer = viewer;
+      _panel = panel;
       _dots = drawOf(viewer).points({
         id: SEA_WEATHER_LAYER_ID,
         // Terrain only once the dots have their ground heights: clamping
@@ -333,7 +335,7 @@ export function createSeaWeatherLayer({
           } catch (e) {
             console.warn('[Data:SeaWeather] Draw error:', e?.message || e);
             _lastError = e?.message || msg('Sea weather unavailable');
-            _rowListener?.();
+            _panel?.invalidate();
             return true;
           }
           _signature = signature;
@@ -341,7 +343,7 @@ export function createSeaWeatherLayer({
             `[Data:SeaWeather] Updated: ${_stations.length} stations`,
           );
         } else if (_selectedId) publishSelectedCard();
-        _rowListener?.();
+        _panel?.invalidate();
         return true;
       } catch (e) {
         if (request.signal.aborted || _request !== request || !_enabled)
@@ -349,7 +351,7 @@ export function createSeaWeatherLayer({
         console.warn('[Data:SeaWeather] Fetch error:', e?.message || e);
         _lastError = e?.message || msg('Sea weather unavailable');
         _stale = false;
-        _rowListener?.();
+        _panel?.invalidate();
         return true;
       } finally {
         if (_request === request) _request = null;
@@ -368,13 +370,10 @@ export function createSeaWeatherLayer({
       _dots?.dispose();
       _dots = null;
       _viewer = null;
+      _panel = null;
       _lastUpdate = null;
       _lastError = null;
       _stale = false;
-    },
-
-    setRowControlsListener(listener) {
-      _rowListener = typeof listener === 'function' ? listener : null;
     },
 
     getRowControls() {
@@ -395,7 +394,7 @@ export function createSeaWeatherLayer({
             onClick: () => {
               _values = !_values;
               publishLabels();
-              _rowListener?.();
+              _panel?.invalidate();
             },
           },
         ],

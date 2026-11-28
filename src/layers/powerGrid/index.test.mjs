@@ -126,8 +126,11 @@ function fakeViewer({ camera = null } = {}) {
   return viewer;
 }
 
-/** The layer with a card host, a click handler and a frame counter. */
-function harness(t, source, { camera = null, ...options } = {}) {
+/**
+ * The layer with a card host, a click handler and a frame counter; `panel`
+ * is the panels' handle the manager passes at init.
+ */
+function harness(t, source, { camera = null, panel = null, ...options } = {}) {
   const viewer = fakeViewer({ camera });
   const state = {
     cards: [],
@@ -169,7 +172,7 @@ function harness(t, source, { camera = null, ...options } = {}) {
     requestRender: () => (state.frames += 1),
     ...options,
   });
-  layer.init(viewer);
+  layer.init(viewer, { panel });
   // A failed assertion must not leave the ticker running.
   t.after(() => layer.destroy(viewer));
   const entities = () => viewer.sources[0].entities.values;
@@ -408,19 +411,22 @@ test('an identical answer draws nothing again and leaves the day alone', async (
   let answer = snapshot();
   let dayLoads = 0;
   let rowCalls = 0;
-  const { layer, viewer, state, entities } = harness(t, {
-    // Each answer is a new object read at a new time.
-    getSnapshot: async () => ({
-      ...structuredClone(answer),
-      fetchedAt: Date.now(),
-    }),
-    getDay: async () => {
-      dayLoads += 1;
-      return { date: '2026-11-10', points: [], stale: false };
+  const { layer, viewer, state, entities } = harness(
+    t,
+    {
+      // Each answer is a new object read at a new time.
+      getSnapshot: async () => ({
+        ...structuredClone(answer),
+        fetchedAt: Date.now(),
+      }),
+      getDay: async () => {
+        dayLoads += 1;
+        return { date: '2026-11-10', points: [], stale: false };
+      },
     },
-  });
+    { panel: { invalidate: () => (rowCalls += 1) } },
+  );
   layer.attachDayPanel({ publish() {}, connect: () => () => {} });
-  layer.setRowControlsListener(() => (rowCalls += 1));
   layer.enable();
   await layer.update();
   assert.equal(entities().filter((entity) => entity.polyline).length, 3);
@@ -565,7 +571,7 @@ test('a change of language words the open card again', async (t) => {
   assert.equal(state.cards[0].title, 'POWER GRID · SE3 STOCKHOLM');
 
   const publishes = state.cardPublishes;
-  setLocale('sv');
+  await setLocale('sv');
   assert.equal(state.cardPublishes, publishes + 1);
   assert.equal(state.cards[0].title, 'KRAFTSYSTEMET · SE3 STOCKHOLM');
 

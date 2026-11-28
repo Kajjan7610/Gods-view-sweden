@@ -62,7 +62,8 @@ export function createSrTrafficLayer({
   let _request = null;
   let _enabled = false;
   let _clickHandler = null;
-  let _rowListener = null;
+  /** @type {{ invalidate: () => void } | null} the panels' handle, from init */
+  let _panel = null;
   let _signature = null;
   let _lastUpdate = null;
   let _lastError = null;
@@ -216,7 +217,7 @@ export function createSrTrafficLayer({
   function toggle(key) {
     _show[key] = !_show[key];
     render();
-    _rowListener?.();
+    _panel?.invalidate();
   }
 
   const layer = {
@@ -226,9 +227,10 @@ export function createSrTrafficLayer({
     source: 'Sveriges Radio',
     updateInterval: 180000,
 
-    init(viewer) {
+    init(viewer, { panel = null } = {}) {
       if (_viewer) throw new Error('SR traffic layer is already initialized');
       _viewer = viewer;
+      _panel = panel;
       _dots = drawOf(viewer).points({
         id: SR_TRAFFIC_LAYER_ID,
         // Terrain only once the dots have their ground heights: clamping
@@ -301,13 +303,13 @@ export function createSrTrafficLayer({
           } catch (e) {
             console.warn('[Data:SrTraffic] Draw error:', e?.message || e);
             _lastError = e?.message || msg('SR traffic messages unavailable');
-            _rowListener?.();
+            _panel?.invalidate();
             return true;
           }
           _signature = signature;
           console.log(`[Data:SrTraffic] Updated: ${_messages.length} messages`);
         } else if (_selectedId) publishSelectedCard();
-        _rowListener?.();
+        _panel?.invalidate();
         return true;
       } catch (e) {
         if (request.signal.aborted || _request !== request || !_enabled)
@@ -315,7 +317,7 @@ export function createSrTrafficLayer({
         console.warn('[Data:SrTraffic] Fetch error:', e?.message || e);
         _lastError = e?.message || msg('SR traffic messages unavailable');
         _stale = false;
-        _rowListener?.();
+        _panel?.invalidate();
         return true;
       } finally {
         if (_request === request) _request = null;
@@ -334,13 +336,10 @@ export function createSrTrafficLayer({
       _dots?.dispose();
       _dots = null;
       _viewer = null;
+      _panel = null;
       _lastUpdate = null;
       _lastError = null;
       _stale = false;
-    },
-
-    setRowControlsListener(listener) {
-      _rowListener = typeof listener === 'function' ? listener : null;
     },
 
     getRowControls() {

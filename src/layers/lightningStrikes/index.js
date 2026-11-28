@@ -93,7 +93,8 @@ export function createLightningStrikesLayer({
   let _request = null;
   let _enabled = false;
   let _clickHandler = null;
-  let _rowListener = null;
+  /** @type {{ invalidate: () => void } | null} the panels' handle, from init */
+  let _panel = null;
   let _signature = null;
   let _lastUpdate = null;
   let _lastError = null;
@@ -272,10 +273,11 @@ export function createLightningStrikesLayer({
     source: 'DMI',
     updateInterval: 60_000,
 
-    init(viewer) {
+    init(viewer, { panel = null } = {}) {
       if (_viewer)
         throw new Error('Lightning strikes layer is already initialized');
       _viewer = viewer;
+      _panel = panel;
       _dots = drawOf(viewer).points({
         id: LIGHTNING_STRIKES_LAYER_ID,
         // With the geoid the dots clamp to terrain only: clamping thousands
@@ -368,7 +370,7 @@ export function createLightningStrikesLayer({
             `[Data:LightningStrikes] Updated: ${_strikes.length} strokes`,
           );
         }
-        _rowListener?.();
+        _panel?.invalidate();
         return true;
       } catch (e) {
         if (request.signal.aborted || _request !== request || !_enabled)
@@ -381,7 +383,7 @@ export function createLightningStrikesLayer({
         );
         _lastError = e?.message || msg('Lightning data unavailable');
         _stale = false;
-        _rowListener?.();
+        _panel?.invalidate();
         return true;
       } finally {
         if (_request === request) _request = null;
@@ -400,14 +402,11 @@ export function createLightningStrikesLayer({
       _dots?.dispose();
       _dots = null;
       _viewer = null;
+      _panel = null;
       _lastUpdate = null;
       _lastError = null;
       _stale = false;
       _truncated = false;
-    },
-
-    setRowControlsListener(listener) {
-      _rowListener = typeof listener === 'function' ? listener : null;
     },
 
     getRowControls() {

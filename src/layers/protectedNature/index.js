@@ -113,7 +113,8 @@ export function createProtectedNatureLayer({
   let _enabled = false;
   let _request = null;
   let _clickHandler = null;
-  let _rowListener = null;
+  /** @type {{ invalidate: () => void } | null} the panels' handle, from init */
+  let _panel = null;
   let _removeMove = null;
   let _moveTimer = null;
   let _stackListener = null;
@@ -228,7 +229,7 @@ export function createProtectedNatureLayer({
     if (area === _selected) return;
     _selected = area;
     drawSelection();
-    _rowListener?.();
+    _panel?.invalidate();
   }
 
   /**
@@ -244,7 +245,7 @@ export function createProtectedNatureLayer({
     _readBox = null;
     draw();
     drawSelection();
-    _rowListener?.();
+    _panel?.invalidate();
     void refresh();
   }
 
@@ -277,7 +278,7 @@ export function createProtectedNatureLayer({
         _areas = [];
         _readBox = null;
         draw();
-        _rowListener?.();
+        _panel?.invalidate();
       }
       return true;
     }
@@ -327,14 +328,14 @@ export function createProtectedNatureLayer({
       if (_selected && !_byId.has(_selected.i)) _selected = null;
       draw();
       drawSelection();
-      _rowListener?.();
+      _panel?.invalidate();
       return true;
     } catch (e) {
       if (request.signal.aborted || _request !== request || !_enabled)
         return false;
       console.warn('[Data:ProtectedNature] Fetch error:', e?.message || e);
       _lastError = e?.message || msg('Protected nature unavailable');
-      _rowListener?.();
+      _panel?.invalidate();
       return true;
     } finally {
       if (_request === request) _request = null;
@@ -411,7 +412,7 @@ export function createProtectedNatureLayer({
     source: 'Naturvårdsverket',
     updateInterval: 24 * 60 * 60_000,
 
-    init(viewer) {
+    init(viewer, { panel = null } = {}) {
       if (_viewer)
         throw new Error('Protected nature layer is already initialized');
       _clampTo = cableClassificationTypeForScene(viewer);
@@ -425,6 +426,7 @@ export function createProtectedNatureLayer({
       _edges = draw.lines(spec('edges'));
       _highlight = draw.lines(spec('selected'));
       _viewer = viewer;
+      _panel = panel;
       if (mapStackEventTarget?.addEventListener) {
         _stackListener = () => {
           if (_enabled) applyClassification();
@@ -497,12 +499,9 @@ export function createProtectedNatureLayer({
       _edges = null;
       _highlight = null;
       _viewer = null;
+      _panel = null;
       _lastUpdate = null;
       _lastError = null;
-    },
-
-    setRowControlsListener(listener) {
-      _rowListener = typeof listener === 'function' ? listener : null;
     },
 
     getRowControls() {

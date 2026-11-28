@@ -119,8 +119,7 @@ function harness(source, viewerOptions, options = {}) {
     pointer: { isPointerFree: () => true },
     ...options,
   });
-  layer.init(viewer);
-  layer.setRowControlsListener(() => state.notices++);
+  layer.init(viewer, { panel: { invalidate: () => state.notices++ } });
   return {
     layer,
     camera,

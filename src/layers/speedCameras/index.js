@@ -119,7 +119,8 @@ export function createSpeedCamerasLayer({
   let _enabled = false;
   let _clickHandler = null;
   let _moveEndRemove = null;
-  let _rowListener = null;
+  /** @type {{ invalidate: () => void } | null} the panels' handle, from init */
+  let _panel = null;
   let _signature = null;
   let _lastUpdate = null;
   let _lastError = null;
@@ -278,9 +279,10 @@ export function createSpeedCamerasLayer({
     // The sites change rarely; the proxy keeps them a day.
     updateInterval: 3_600_000,
 
-    init(viewer) {
+    init(viewer, { panel = null } = {}) {
       if (_viewer) throw new Error('Speed camera layer is already initialized');
       _viewer = viewer;
+      _panel = panel;
       _markers = drawOf(viewer).icons({
         id: SPEED_CAMERAS_LAYER_ID,
         // Terrain only once the markers have their ground heights: clamping
@@ -360,7 +362,7 @@ export function createSpeedCamerasLayer({
           // Takes up again what a switched-off layer had left to ask.
           _ground.place(_cameras);
         }
-        _rowListener?.();
+        _panel?.invalidate();
         return true;
       } catch (e) {
         if (request.signal.aborted || _request !== request || !_enabled)
@@ -368,7 +370,7 @@ export function createSpeedCamerasLayer({
         console.warn('[Data:SpeedCameras] Fetch error:', e?.message || e);
         _lastError = e?.message || msg('Speed camera data unavailable');
         _stale = false;
-        _rowListener?.();
+        _panel?.invalidate();
         return true;
       } finally {
         if (_request === request) _request = null;
@@ -399,13 +401,10 @@ export function createSpeedCamerasLayer({
       _markers?.dispose();
       _markers = null;
       _viewer = null;
+      _panel = null;
       _lastUpdate = null;
       _lastError = null;
       _stale = false;
-    },
-
-    setRowControlsListener(listener) {
-      _rowListener = typeof listener === 'function' ? listener : null;
     },
 
     getRowControls() {

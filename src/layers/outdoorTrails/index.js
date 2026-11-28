@@ -123,7 +123,8 @@ export function createOutdoorTrailsLayer({
   let _request = null;
   let _enabled = false;
   let _clickHandler = null;
-  let _rowListener = null;
+  /** @type {{ invalidate: () => void } | null} the panels' handle, from init */
+  let _panel = null;
   let _removeMove = null;
   let _moveTimer = null;
   let _lastUpdate = null;
@@ -235,7 +236,7 @@ export function createOutdoorTrailsLayer({
     if (changed.length) _lines?.upsert(changed.flatMap(trailLinesOf));
     publishSelectedCard();
     requestRender();
-    _rowListener?.();
+    _panel?.invalidate();
   }
 
   function installClickHandler() {
@@ -367,7 +368,7 @@ export function createOutdoorTrailsLayer({
       clearRows();
       if (_selected) publishSelectedCard();
       render();
-      _rowListener?.();
+      _panel?.invalidate();
       return true;
     }
     const request = new AbortController();
@@ -413,7 +414,7 @@ export function createOutdoorTrailsLayer({
       }
       _ground.place(_facilities);
       render();
-      _rowListener?.();
+      _panel?.invalidate();
       return true;
     } catch (e) {
       if (!_enabled) return false;
@@ -421,7 +422,7 @@ export function createOutdoorTrailsLayer({
       console.warn('[Data:OutdoorTrails] Fetch error:', e?.message || e);
       _lastError = e?.message || msg('Trails unavailable');
       _stale = false;
-      _rowListener?.();
+      _panel?.invalidate();
       return true;
     } finally {
       if (_request === request) _request = null;
@@ -457,10 +458,11 @@ export function createOutdoorTrailsLayer({
     source: 'Naturvårdsverket',
     updateInterval: 12 * 60 * 60_000,
 
-    init(viewer) {
+    init(viewer, { panel = null } = {}) {
       if (_viewer)
         throw new Error('Outdoor trails layer is already initialized');
       _viewer = viewer;
+      _panel = panel;
       const draw = drawOf(viewer);
       // Trails drape on every surface, as the road lines do.
       _lines = draw.lines({
@@ -538,13 +540,10 @@ export function createOutdoorTrailsLayer({
       _lines = null;
       _dots = null;
       _viewer = null;
+      _panel = null;
       _lastUpdate = null;
       _lastError = null;
       _stale = false;
-    },
-
-    setRowControlsListener(listener) {
-      _rowListener = typeof listener === 'function' ? listener : null;
     },
 
     getRowControls() {

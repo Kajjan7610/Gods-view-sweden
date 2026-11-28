@@ -86,7 +86,7 @@ async function loaded(answers) {
   return h;
 }
 
-test('a label never rounds its value away', () => {
+test('a label never rounds its value away', async () => {
   assert.equal(powerText(25), '25 MW');
   assert.equal(powerText(250), '250 MW');
   assert.equal(powerText(999), '999 MW');
@@ -95,7 +95,7 @@ test('a label never rounds its value away', () => {
   assert.equal(powerText(3000), '3 GW');
   assert.equal(powerText(12_500), '12.5 GW');
   assert.equal(powerText(0), '0 MW');
-  setLocale('sv');
+  await setLocale('sv');
   try {
     assert.equal(powerText(250), '250 MW');
     assert.equal(powerText(1250), '1,25 GW');
@@ -260,7 +260,7 @@ test('a stale answer is shown as older data with its last quarter-hour', async (
   assert.equal(h.view().chart.points.length, 46);
   assert.equal(h.view().status, 'Older data from 11:15');
 
-  setLocale('sv');
+  await setLocale('sv');
   try {
     h.power.publish();
     assert.equal(h.view().status, 'Äldre data från 11:15');

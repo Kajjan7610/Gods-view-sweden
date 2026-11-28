@@ -121,7 +121,8 @@ export function createMunicipalitiesLayer({
   let _request = null;
   let _enabled = false;
   let _clickHandler = null;
-  let _rowListener = null;
+  /** @type {{ invalidate: () => void } | null} the panels' handle, from init */
+  let _panel = null;
   let _removeMove = null;
   let _moveTimer = null;
   let _stackListener = null;
@@ -334,7 +335,7 @@ export function createMunicipalitiesLayer({
       _view = readView();
       _centre = _view ? areaAt(_municipalityIndex, _view.center) : null;
       publishLabels();
-      _rowListener?.();
+      _panel?.invalidate();
     }, MOVE_SETTLE_MS);
   }
 
@@ -342,7 +343,7 @@ export function createMunicipalitiesLayer({
     if (municipality === _selected) return;
     _selected = municipality;
     renderSelection();
-    _rowListener?.();
+    _panel?.invalidate();
   }
 
   function installClickHandler() {
@@ -385,7 +386,7 @@ export function createMunicipalitiesLayer({
     source: 'SCB',
     updateInterval: 24 * 60 * 60_000,
 
-    init(viewer) {
+    init(viewer, { panel = null } = {}) {
       if (_viewer)
         throw new Error('Municipalities layer is already initialized');
       _clampTo = cableClassificationTypeForScene(viewer);
@@ -402,6 +403,7 @@ export function createMunicipalitiesLayer({
       _highlight = addSet('selected');
       _setIds = new Set(lineSets().map((set) => set.id));
       _viewer = viewer;
+      _panel = panel;
       if (mapStackEventTarget?.addEventListener) {
         // Switching between the globe and 3D tiles moves the lines' surface.
         // While the layer is off that waits for enable().
@@ -490,14 +492,14 @@ export function createMunicipalitiesLayer({
         console.log(
           `[Data:Municipalities] Loaded: ${snapshot.municipalities.length} municipalities, ${snapshot.counties.length} counties`,
         );
-        _rowListener?.();
+        _panel?.invalidate();
         return true;
       } catch (e) {
         if (request.signal.aborted || _request !== request || !_enabled)
           return false;
         console.warn('[Data:Municipalities] Fetch error:', e?.message || e);
         _lastError = e?.message || msg('Boundary data unavailable');
-        _rowListener?.();
+        _panel?.invalidate();
         return true;
       } finally {
         if (_request === request) _request = null;
@@ -542,12 +544,9 @@ export function createMunicipalitiesLayer({
       _highlight = null;
       _setIds = new Set();
       _viewer = null;
+      _panel = null;
       _lastUpdate = null;
       _lastError = null;
-    },
-
-    setRowControlsListener(listener) {
-      _rowListener = typeof listener === 'function' ? listener : null;
     },
 
     getRowControls() {
@@ -573,7 +572,7 @@ export function createMunicipalitiesLayer({
             else _shown.add(kind.id);
             applyShown();
             publishLabels();
-            _rowListener?.();
+            _panel?.invalidate();
           },
         })),
         legend: BOUNDARY_KINDS.filter((kind) => _shown.has(kind.id)).map(

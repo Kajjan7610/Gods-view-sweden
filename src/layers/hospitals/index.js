@@ -81,7 +81,8 @@ export function createHospitalsLayer({
   let _request = null;
   let _enabled = false;
   let _clickHandler = null;
-  let _rowListener = null;
+  /** @type {{ invalidate: () => void } | null} the panels' handle, from init */
+  let _panel = null;
   let _removeMove = null;
   let _moveTimer = null;
   let _loaded = false;
@@ -177,7 +178,7 @@ export function createHospitalsLayer({
         _selectedId = hit;
         publishSelectedCard();
         requestRender();
-        _rowListener?.();
+        _panel?.invalidate();
         return;
       }
       if (pickId && picking.isOwnedByOtherLayer(HOSPITALS_LAYER_ID, pickId))
@@ -186,7 +187,7 @@ export function createHospitalsLayer({
         _selectedId = null;
         publishSelectedCard();
         requestRender();
-        _rowListener?.();
+        _panel?.invalidate();
       }
     });
   }
@@ -247,7 +248,7 @@ export function createHospitalsLayer({
       if (!_enabled) return;
       _view = readView();
       if (_selectedId) publishSelectedCard();
-      _rowListener?.();
+      _panel?.invalidate();
     }, MOVE_SETTLE_MS);
   }
 
@@ -258,9 +259,10 @@ export function createHospitalsLayer({
     source: 'Socialstyrelsen',
     updateInterval: 24 * 60 * 60_000,
 
-    init(viewer) {
+    init(viewer, { panel = null } = {}) {
       if (_viewer) throw new Error('Hospitals layer is already initialized');
       _viewer = viewer;
+      _panel = panel;
       _dots = drawOf(viewer).points({
         id: HOSPITALS_LAYER_ID,
         // Terrain only, with the bundled height (see companyStores).
@@ -328,14 +330,14 @@ export function createHospitalsLayer({
         _view = readView();
         render();
         console.log(`[Data:Hospitals] Loaded: ${_hospitals.length} hospitals`);
-        _rowListener?.();
+        _panel?.invalidate();
         return true;
       } catch (e) {
         if (request.signal.aborted || _request !== request || !_enabled)
           return false;
         console.warn('[Data:Hospitals] Fetch error:', e?.message || e);
         _lastError = e?.message || msg('Hospital data unavailable');
-        _rowListener?.();
+        _panel?.invalidate();
         return true;
       } finally {
         if (_request === request) _request = null;
@@ -361,7 +363,7 @@ export function createHospitalsLayer({
           },
         );
       }
-      _rowListener?.();
+      _panel?.invalidate();
       return true;
     },
 
@@ -377,12 +379,9 @@ export function createHospitalsLayer({
       _dots?.dispose();
       _dots = null;
       _viewer = null;
+      _panel = null;
       _lastUpdate = null;
       _lastError = null;
-    },
-
-    setRowControlsListener(listener) {
-      _rowListener = typeof listener === 'function' ? listener : null;
     },
 
     getRowControls() {
@@ -449,7 +448,7 @@ export function createHospitalsLayer({
             onClick: () => {
               _metric = option.id;
               render();
-              _rowListener?.();
+              _panel?.invalidate();
             },
           })),
         },
@@ -463,7 +462,7 @@ export function createHospitalsLayer({
             ),
             onClick: () => {
               _order = _order === 'shortest' ? 'nearest' : 'shortest';
-              _rowListener?.();
+              _panel?.invalidate();
             },
           },
         ],

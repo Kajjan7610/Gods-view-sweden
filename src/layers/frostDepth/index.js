@@ -74,7 +74,8 @@ export function createFrostDepthLayer({
   let _request = null;
   let _enabled = false;
   let _clickHandler = null;
-  let _rowListener = null;
+  /** @type {{ invalidate: () => void } | null} the panels' handle, from init */
+  let _panel = null;
   let _signature = null;
   let _lastUpdate = null;
   let _lastError = null;
@@ -241,9 +242,10 @@ export function createFrostDepthLayer({
     source: 'Trafikverket',
     updateInterval: 30 * 60_000,
 
-    init(viewer) {
+    init(viewer, { panel = null } = {}) {
       if (_viewer) throw new Error('Frost depth layer is already initialized');
       _viewer = viewer;
+      _panel = panel;
       _dots = drawOf(viewer).points({
         id: FROST_DEPTH_LAYER_ID,
         // Terrain only once the dots have their ground heights: clamping
@@ -312,7 +314,7 @@ export function createFrostDepthLayer({
           } catch (e) {
             console.warn('[Data:FrostDepth] Draw error:', e?.message || e);
             _lastError = e?.message || msg('Frost depth unavailable');
-            _rowListener?.();
+            _panel?.invalidate();
             return true;
           }
           _signature = signature;
@@ -321,7 +323,7 @@ export function createFrostDepthLayer({
           // Takes up again what a switched-off layer had left to ask.
           _ground.place(_points);
         }
-        _rowListener?.();
+        _panel?.invalidate();
         return true;
       } catch (e) {
         if (request.signal.aborted || _request !== request || !_enabled)
@@ -329,7 +331,7 @@ export function createFrostDepthLayer({
         console.warn('[Data:FrostDepth] Fetch error:', e?.message || e);
         _lastError = e?.message || msg('Frost depth unavailable');
         _stale = false;
-        _rowListener?.();
+        _panel?.invalidate();
         return true;
       } finally {
         if (_request === request) _request = null;
@@ -348,13 +350,10 @@ export function createFrostDepthLayer({
       _dots?.dispose();
       _dots = null;
       _viewer = null;
+      _panel = null;
       _lastUpdate = null;
       _lastError = null;
       _stale = false;
-    },
-
-    setRowControlsListener(listener) {
-      _rowListener = typeof listener === 'function' ? listener : null;
     },
 
     getRowControls() {
@@ -385,7 +384,7 @@ export function createFrostDepthLayer({
             onClick: () => {
               _depths = !_depths;
               publishLabels();
-              _rowListener?.();
+              _panel?.invalidate();
             },
           },
         ],

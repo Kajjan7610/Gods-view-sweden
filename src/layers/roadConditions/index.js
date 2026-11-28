@@ -107,7 +107,8 @@ export function createTrafikverketRoadsLayer({
   let _request = null;
   let _enabled = false;
   let _clickHandler = null;
-  let _rowListener = null;
+  /** @type {{ invalidate: () => void } | null} the panels' handle, from init */
+  let _panel = null;
   /**
    * What is on the map: "c:<id>" or "i:<id>" → {print, its line items, the
    * id of its dot or null}.
@@ -433,7 +434,7 @@ export function createTrafikverketRoadsLayer({
   function toggle(key) {
     _show[key] = !_show[key];
     render();
-    _rowListener?.();
+    _panel?.invalidate();
   }
 
   const sets = () => [_conditionLines, _incidentLines, _dots];
@@ -445,10 +446,11 @@ export function createTrafikverketRoadsLayer({
     source: 'Trafikverket',
     updateInterval: 180000,
 
-    init(viewer) {
+    init(viewer, { panel = null } = {}) {
       if (_viewer)
         throw new Error('Trafikverket roads layer is already initialized');
       _viewer = viewer;
+      _panel = panel;
       const draw = drawOf(viewer);
       // Road lines drape on every surface, as ground-clamped lines did.
       _conditionLines = draw.lines({
@@ -526,14 +528,14 @@ export function createTrafikverketRoadsLayer({
         } catch (e) {
           console.warn('[Data:TrafikverketRoads] Draw error:', e?.message || e);
           _lastError = e?.message || msg('Trafikverket feed unavailable');
-          _rowListener?.();
+          _panel?.invalidate();
           return true;
         }
         if (touched)
           console.log(
             `[Data:TrafikverketRoads] Updated: ${_conditions.length} stretches, ${_incidents.length} incidents (${touched} drawn or removed)`,
           );
-        _rowListener?.();
+        _panel?.invalidate();
         return true;
       } catch (e) {
         if (request.signal.aborted || _request !== request || !_enabled)
@@ -541,7 +543,7 @@ export function createTrafikverketRoadsLayer({
         console.warn('[Data:TrafikverketRoads] Fetch error:', e?.message || e);
         _lastError = e?.message || msg('Trafikverket feed unavailable');
         _stale = false;
-        _rowListener?.();
+        _panel?.invalidate();
         // Enabling succeeded; the row reports the failure and the next
         // interval retries. A missing key keeps the layer on, explained.
         return true;
@@ -566,13 +568,10 @@ export function createTrafikverketRoadsLayer({
       _incidentLines = null;
       _dots = null;
       _viewer = null;
+      _panel = null;
       _lastUpdate = null;
       _lastError = null;
       _stale = false;
-    },
-
-    setRowControlsListener(listener) {
-      _rowListener = typeof listener === 'function' ? listener : null;
     },
 
     getRowControls() {

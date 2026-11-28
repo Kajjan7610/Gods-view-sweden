@@ -105,7 +105,8 @@ export function createSmhiWarningsLayer({
   let _request = null;
   let _enabled = false;
   let _clickHandler = null;
-  let _rowListener = null;
+  /** @type {{ invalidate: () => void } | null} the panels' handle, from init */
+  let _panel = null;
   let _signature = null;
   let _lastUpdate = null;
   let _lastError = null;
@@ -345,7 +346,7 @@ export function createSmhiWarningsLayer({
       _selectedId = null;
     render();
     if (!_selectedId) publishSelectedCard();
-    _rowListener?.();
+    _panel?.invalidate();
   }
 
   const sets = () => [_fills, _edges, _dots];
@@ -357,10 +358,11 @@ export function createSmhiWarningsLayer({
     source: 'SMHI',
     updateInterval: 300000,
 
-    init(viewer) {
+    init(viewer, { panel = null } = {}) {
       if (_viewer)
         throw new Error('SMHI warnings layer is already initialized');
       _viewer = viewer;
+      _panel = panel;
       const draw = drawOf(viewer);
       // The areas lie on every surface, terrain and 3D tiles both.
       _fills = draw.shapes({
@@ -452,7 +454,7 @@ export function createSmhiWarningsLayer({
           } catch (e) {
             console.warn('[Data:SmhiWarnings] Draw error:', e?.message || e);
             _lastError = e?.message || msg('SMHI warnings unavailable');
-            _rowListener?.();
+            _panel?.invalidate();
             return true;
           }
           _signature = signature;
@@ -464,7 +466,7 @@ export function createSmhiWarningsLayer({
           // Takes up again what a switched-off layer had left to ask.
           _ground.place(_crisis);
         }
-        _rowListener?.();
+        _panel?.invalidate();
         return true;
       } catch (e) {
         if (request.signal.aborted || _request !== request || !_enabled)
@@ -472,7 +474,7 @@ export function createSmhiWarningsLayer({
         console.warn('[Data:SmhiWarnings] Fetch error:', e?.message || e);
         _lastError = e?.message || msg('SMHI warnings unavailable');
         _stale = false;
-        _rowListener?.();
+        _panel?.invalidate();
         // Enabling succeeded; the row reports the failure and the next
         // interval retries.
         return true;
@@ -498,13 +500,10 @@ export function createSmhiWarningsLayer({
       _edges = null;
       _dots = null;
       _viewer = null;
+      _panel = null;
       _lastUpdate = null;
       _lastError = null;
       _stale = false;
-    },
-
-    setRowControlsListener(listener) {
-      _rowListener = typeof listener === 'function' ? listener : null;
     },
 
     getRowControls() {

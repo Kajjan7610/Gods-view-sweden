@@ -81,7 +81,8 @@ export function createElectricityPricesLayer({
   let _request = null;
   let _enabled = false;
   let _clickHandler = null;
-  let _rowListener = null;
+  /** @type {{ invalidate: () => void } | null} the panels' handle, from init */
+  let _panel = null;
   let _lastUpdate = null;
   let _lastError = null;
   let _stale = false;
@@ -265,7 +266,7 @@ export function createElectricityPricesLayer({
     if (_mode === mode) return;
     _mode = mode;
     render();
-    _rowListener?.();
+    _panel?.invalidate();
   }
 
   const layer = {
@@ -276,10 +277,11 @@ export function createElectricityPricesLayer({
     // The price changes every quarter-hour; the proxy caches the day files.
     updateInterval: 60000,
 
-    init(viewer) {
+    init(viewer, { panel = null } = {}) {
       if (_viewer)
         throw new Error('Electricity prices layer is already initialized');
       _viewer = viewer;
+      _panel = panel;
       _dots = drawOf(viewer).points({
         id: ELECTRICITY_PRICES_LAYER_ID,
         // Terrain only once the dots have their ground heights: clamping
@@ -344,7 +346,7 @@ export function createElectricityPricesLayer({
           console.warn('[Data:ElectricityPrices] Draw error:', e?.message || e);
           _lastError = e?.message || msg('Electricity prices unavailable');
         }
-        _rowListener?.();
+        _panel?.invalidate();
         return true;
       } catch (e) {
         if (request.signal.aborted || _request !== request || !_enabled)
@@ -352,7 +354,7 @@ export function createElectricityPricesLayer({
         console.warn('[Data:ElectricityPrices] Fetch error:', e?.message || e);
         _lastError = e?.message || msg('Electricity prices unavailable');
         _stale = false;
-        _rowListener?.();
+        _panel?.invalidate();
         return true;
       } finally {
         if (_request === request) _request = null;
@@ -370,13 +372,10 @@ export function createElectricityPricesLayer({
       _dots?.dispose();
       _dots = null;
       _viewer = null;
+      _panel = null;
       _lastUpdate = null;
       _lastError = null;
       _stale = false;
-    },
-
-    setRowControlsListener(listener) {
-      _rowListener = typeof listener === 'function' ? listener : null;
     },
 
     getRowControls() {

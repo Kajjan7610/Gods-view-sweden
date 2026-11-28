@@ -80,7 +80,8 @@ export function createRoadQueuesLayer({
   let _request = null;
   let _enabled = false;
   let _clickHandler = null;
-  let _rowListener = null;
+  /** @type {{ invalidate: () => void } | null} the panels' handle, from init */
+  let _panel = null;
   let _signature = null;
   let _lastUpdate = null;
   let _lastError = null;
@@ -278,7 +279,7 @@ export function createRoadQueuesLayer({
   function toggle(key) {
     _show[key] = !_show[key];
     render();
-    _rowListener?.();
+    _panel?.invalidate();
   }
 
   const layer = {
@@ -288,9 +289,10 @@ export function createRoadQueuesLayer({
     source: 'Trafikverket',
     updateInterval: 60000,
 
-    init(viewer) {
+    init(viewer, { panel = null } = {}) {
       if (_viewer) throw new Error('Road queues layer is already initialized');
       _viewer = viewer;
+      _panel = panel;
       const draw = drawOf(viewer);
       // Road lines drape on every surface, as the road conditions do.
       _lines = draw.lines({
@@ -371,7 +373,7 @@ export function createRoadQueuesLayer({
           } catch (e) {
             console.warn('[Data:RoadQueues] Draw error:', e?.message || e);
             _lastError = e?.message || msg('Queue data unavailable');
-            _rowListener?.();
+            _panel?.invalidate();
             return true;
           }
           _signature = signature;
@@ -383,7 +385,7 @@ export function createRoadQueuesLayer({
           _ground.place(_points);
           if (_selected) publishSelectedCard();
         }
-        _rowListener?.();
+        _panel?.invalidate();
         return true;
       } catch (e) {
         if (request.signal.aborted || _request !== request || !_enabled)
@@ -391,7 +393,7 @@ export function createRoadQueuesLayer({
         console.warn('[Data:RoadQueues] Fetch error:', e?.message || e);
         _lastError = e?.message || msg('Queue data unavailable');
         _stale = false;
-        _rowListener?.();
+        _panel?.invalidate();
         return true;
       } finally {
         if (_request === request) _request = null;
@@ -413,13 +415,10 @@ export function createRoadQueuesLayer({
       _lines = null;
       _dots = null;
       _viewer = null;
+      _panel = null;
       _lastUpdate = null;
       _lastError = null;
       _stale = false;
-    },
-
-    setRowControlsListener(listener) {
-      _rowListener = typeof listener === 'function' ? listener : null;
     },
 
     getRowControls() {

@@ -83,7 +83,8 @@ export function createAuroraLayer({ source, now = () => Date.now() } = {}) {
   let _band = null;
   let _request = null;
   let _enabled = false;
-  let _rowListener = null;
+  /** @type {{ invalidate: () => void } | null} the panels' handle, from init */
+  let _panel = null;
   let _lastUpdate = null;
   let _lastError = null;
   let _stale = false;
@@ -130,9 +131,10 @@ export function createAuroraLayer({ source, now = () => Date.now() } = {}) {
     source: 'NOAA SWPC',
     updateInterval: 600000,
 
-    init(viewer) {
+    init(viewer, { panel = null } = {}) {
       if (_viewer) throw new Error('Aurora layer is already initialized');
       _viewer = viewer;
+      _panel = panel;
       _band = drawOf(viewer).shapes({ id: AURORA_LAYER_ID, show: false });
     },
 
@@ -180,7 +182,7 @@ export function createAuroraLayer({ source, now = () => Date.now() } = {}) {
           } catch (e) {
             console.warn('[Data:Aurora] Draw error:', e?.message || e);
             _lastError = e?.message || msg('Aurora forecast unavailable');
-            _rowListener?.();
+            _panel?.invalidate();
             return true;
           }
           _drawn = signature;
@@ -188,7 +190,7 @@ export function createAuroraLayer({ source, now = () => Date.now() } = {}) {
             `[Data:Aurora] Updated: forecast ${new Date(snapshot.forecast ?? now()).toISOString()}, Kp ${snapshot.kp?.kp ?? '?'}`,
           );
         }
-        _rowListener?.();
+        _panel?.invalidate();
         return true;
       } catch (e) {
         if (request.signal.aborted || _request !== request || !_enabled)
@@ -196,7 +198,7 @@ export function createAuroraLayer({ source, now = () => Date.now() } = {}) {
         console.warn('[Data:Aurora] Fetch error:', e?.message || e);
         _lastError = e?.message || msg('Aurora forecast unavailable');
         _stale = false;
-        _rowListener?.();
+        _panel?.invalidate();
         return true;
       } finally {
         if (_request === request) _request = null;
@@ -210,13 +212,10 @@ export function createAuroraLayer({ source, now = () => Date.now() } = {}) {
       _band?.dispose();
       _band = null;
       _viewer = null;
+      _panel = null;
       _lastUpdate = null;
       _lastError = null;
       _stale = false;
-    },
-
-    setRowControlsListener(listener) {
-      _rowListener = typeof listener === 'function' ? listener : null;
     },
 
     getRowControls() {

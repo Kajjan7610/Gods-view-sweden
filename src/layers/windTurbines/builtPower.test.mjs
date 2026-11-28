@@ -105,7 +105,7 @@ test('built {0.04 MW, unknown} reads 0.04 MW and one without a stated power', as
     await rowInfo(answer),
     '2 wind turbines in view · built 0.04 MW · 1 built turbine without a stated power · Snapshot Nov 20, 2026',
   );
-  setLocale('sv');
+  await setLocale('sv');
   try {
     assert.match(
       await rowInfo(answer),

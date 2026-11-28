@@ -74,7 +74,8 @@ export function createFireStationsLayer({
   let _request = null;
   let _enabled = false;
   let _clickHandler = null;
-  let _rowListener = null;
+  /** @type {{ invalidate: () => void } | null} the panels' handle, from init */
+  let _panel = null;
   let _signature = null;
   let _lastUpdate = null;
   let _lastError = null;
@@ -207,10 +208,11 @@ export function createFireStationsLayer({
     source: 'MCF',
     updateInterval: 6 * 60 * 60_000,
 
-    init(viewer) {
+    init(viewer, { panel = null } = {}) {
       if (_viewer)
         throw new Error('Fire stations layer is already initialized');
       _viewer = viewer;
+      _panel = panel;
       _dots = drawOf(viewer).points({
         id: FIRE_STATIONS_LAYER_ID,
         // Terrain only once the dots have their ground heights: clamping
@@ -277,7 +279,7 @@ export function createFireStationsLayer({
           // Takes up again what a switched-off layer had left to ask.
           _ground.place(_stations);
         }
-        _rowListener?.();
+        _panel?.invalidate();
         return true;
       } catch (e) {
         if (request.signal.aborted || _request !== request || !_enabled)
@@ -285,7 +287,7 @@ export function createFireStationsLayer({
         console.warn('[Data:FireStations] Fetch error:', e?.message || e);
         _lastError = e?.message || msg('Fire station data unavailable');
         _stale = false;
-        _rowListener?.();
+        _panel?.invalidate();
         return true;
       } finally {
         if (_request === request) _request = null;
@@ -303,13 +305,10 @@ export function createFireStationsLayer({
       _dots?.dispose();
       _dots = null;
       _viewer = null;
+      _panel = null;
       _lastUpdate = null;
       _lastError = null;
       _stale = false;
-    },
-
-    setRowControlsListener(listener) {
-      _rowListener = typeof listener === 'function' ? listener : null;
     },
 
     getRowControls() {

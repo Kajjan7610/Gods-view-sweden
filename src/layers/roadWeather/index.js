@@ -91,7 +91,8 @@ export function createTrafikverketWeatherLayer({
   let _request = null;
   let _enabled = false;
   let _clickHandler = null;
-  let _rowListener = null;
+  /** @type {{ invalidate: () => void } | null} the panels' handle, from init */
+  let _panel = null;
   let _signature = null;
   let _lastUpdate = null;
   let _lastError = null;
@@ -267,13 +268,13 @@ export function createTrafikverketWeatherLayer({
     if (_mode === mode) return;
     _mode = mode;
     render();
-    _rowListener?.();
+    _panel?.invalidate();
   }
 
   function toggle(key) {
     _show[key] = !_show[key];
     render();
-    _rowListener?.();
+    _panel?.invalidate();
   }
 
   const layer = {
@@ -283,12 +284,13 @@ export function createTrafikverketWeatherLayer({
     source: 'Trafikverket',
     updateInterval: 300000,
 
-    init(viewer) {
+    init(viewer, { panel = null } = {}) {
       if (_viewer)
         throw new Error(
           'Trafikverket road weather layer is already initialized',
         );
       _viewer = viewer;
+      _panel = panel;
       _dots = drawOf(viewer).points({
         id: ROAD_WEATHER_LAYER_ID,
         // Terrain only once the dots have their ground heights: clamping
@@ -374,7 +376,7 @@ export function createTrafikverketWeatherLayer({
               e?.message || e,
             );
             _lastError = e?.message || msg('Trafikverket feed unavailable');
-            _rowListener?.();
+            _panel?.invalidate();
             return true;
           }
           _signature = signature;
@@ -388,7 +390,7 @@ export function createTrafikverketWeatherLayer({
           // Takes up again what a switched-off layer had left to ask.
           _ground.place(_stations);
         }
-        _rowListener?.();
+        _panel?.invalidate();
         return true;
       } catch (e) {
         if (request.signal.aborted || _request !== request || !_enabled)
@@ -399,7 +401,7 @@ export function createTrafikverketWeatherLayer({
         );
         _lastError = e?.message || msg('Trafikverket feed unavailable');
         _stale = false;
-        _rowListener?.();
+        _panel?.invalidate();
         // Enabling succeeded; the row reports the failure and the next
         // interval retries. A missing key keeps the layer on, explained.
         return true;
@@ -420,13 +422,10 @@ export function createTrafikverketWeatherLayer({
       _dots?.dispose();
       _dots = null;
       _viewer = null;
+      _panel = null;
       _lastUpdate = null;
       _lastError = null;
       _stale = false;
-    },
-
-    setRowControlsListener(listener) {
-      _rowListener = typeof listener === 'function' ? listener : null;
     },
 
     getRowControls() {

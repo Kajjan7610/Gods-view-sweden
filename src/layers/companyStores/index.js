@@ -77,7 +77,8 @@ export function createCompanyStoresLayer({
   let _request = null;
   let _enabled = false;
   let _clickHandler = null;
-  let _rowListener = null;
+  /** @type {{ invalidate: () => void } | null} the panels' handle, from init */
+  let _panel = null;
   let _loaded = false;
   let _lastUpdate = null;
   let _lastError = null;
@@ -212,10 +213,11 @@ export function createCompanyStoresLayer({
     source: 'OpenStreetMap',
     updateInterval: 24 * 60 * 60_000,
 
-    init(viewer) {
+    init(viewer, { panel = null } = {}) {
       if (_viewer)
         throw new Error('Company stores layer is already initialized');
       _viewer = viewer;
+      _panel = panel;
       _dots = drawOf(viewer).points({
         id: COMPANY_STORES_LAYER_ID,
         // Terrain only: clamping thousands of points to photorealistic 3D
@@ -272,14 +274,14 @@ export function createCompanyStoresLayer({
         _lastError = null;
         render();
         console.log(`[Data:CompanyStores] Loaded: ${_stores.length} stores`);
-        _rowListener?.();
+        _panel?.invalidate();
         return true;
       } catch (e) {
         if (request.signal.aborted || _request !== request || !_enabled)
           return false;
         console.warn('[Data:CompanyStores] Fetch error:', e?.message || e);
         _lastError = e?.message || msg('Store data unavailable');
-        _rowListener?.();
+        _panel?.invalidate();
         return true;
       } finally {
         if (_request === request) _request = null;
@@ -298,12 +300,9 @@ export function createCompanyStoresLayer({
       _dots?.dispose();
       _dots = null;
       _viewer = null;
+      _panel = null;
       _lastUpdate = null;
       _lastError = null;
-    },
-
-    setRowControlsListener(listener) {
-      _rowListener = typeof listener === 'function' ? listener : null;
     },
 
     getRowControls() {
@@ -348,7 +347,7 @@ export function createCompanyStoresLayer({
             if (_shown.has(company.id)) _shown.delete(company.id);
             else _shown.add(company.id);
             render();
-            _rowListener?.();
+            _panel?.invalidate();
           },
         })),
         legend: legend.map((item, index) =>

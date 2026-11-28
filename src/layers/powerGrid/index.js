@@ -135,7 +135,8 @@ export function createPowerGridLayer({
   let _request = null;
   let _enabled = false;
   let _clickHandler = null;
-  let _rowListener = null;
+  /** @type {{ invalidate: () => void } | null} the panels' handle, from init */
+  let _panel = null;
   let _lastUpdate = null;
   let _lastError = null;
   let _stale = false;
@@ -537,9 +538,10 @@ export function createPowerGridLayer({
       _manager = manager;
     },
 
-    init(viewer) {
+    init(viewer, { panel = null } = {}) {
       if (_viewer) throw new Error('Power grid layer is already initialized');
       _viewer = viewer;
+      _panel = panel;
       _dataSource = new Cesium.CustomDataSource('power-grid');
       _dataSource.show = false;
       viewer.dataSources.add(_dataSource);
@@ -618,7 +620,7 @@ export function createPowerGridLayer({
           } catch (e) {
             console.warn('[Data:PowerGrid] Draw error:', e?.message || e);
             _lastError = e?.message || msg('Power grid unavailable');
-            _rowListener?.();
+            _panel?.invalidate();
             return true;
           }
           _signature = signature;
@@ -635,7 +637,7 @@ export function createPowerGridLayer({
           _dayKey = dayKey;
           _day.refresh();
         }
-        _rowListener?.();
+        _panel?.invalidate();
         return true;
       } catch (e) {
         if (request.signal.aborted || _request !== request || !_enabled)
@@ -643,7 +645,7 @@ export function createPowerGridLayer({
         console.warn('[Data:PowerGrid] Fetch error:', e?.message || e);
         _lastError = e?.message || msg('Power grid unavailable');
         _stale = false;
-        _rowListener?.();
+        _panel?.invalidate();
         return true;
       } finally {
         if (_request === request) _request = null;
@@ -667,6 +669,7 @@ export function createPowerGridLayer({
         _dataSource = null;
       }
       _viewer = null;
+      _panel = null;
       _lastUpdate = null;
       _lastError = null;
       _stale = false;
@@ -679,10 +682,6 @@ export function createPowerGridLayer({
       _day.attach(panel);
     },
 
-    setRowControlsListener(listener) {
-      _rowListener = typeof listener === 'function' ? listener : null;
-    },
-
     getRowControls() {
       const links = _snapshot.links;
       if (!links.length) return {};
@@ -690,7 +689,7 @@ export function createPowerGridLayer({
       const countries = exchangeByCountry(links);
       const redraw = () => {
         render();
-        _rowListener?.();
+        _panel?.invalidate();
       };
       const legend = [
         ...countries.map((entry) => ({

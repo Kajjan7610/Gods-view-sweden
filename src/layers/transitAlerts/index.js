@@ -62,7 +62,8 @@ export function createTransitAlertsLayer({
   let _request = null;
   let _enabled = false;
   let _clickHandler = null;
-  let _rowListener = null;
+  /** @type {{ invalidate: () => void } | null} the panels' handle, from init */
+  let _panel = null;
   let _signature = null;
   let _lastUpdate = null;
   let _lastError = null;
@@ -201,10 +202,11 @@ export function createTransitAlertsLayer({
     // The proxy caches a quarter of an hour (a minute while stops load).
     updateInterval: 120000,
 
-    init(viewer) {
+    init(viewer, { panel = null } = {}) {
       if (_viewer)
         throw new Error('Transit disruptions layer is already initialized');
       _viewer = viewer;
+      _panel = panel;
       _dots = drawOf(viewer).points({
         id: TRANSIT_ALERTS_LAYER_ID,
         // Terrain only once the dots have their ground heights: clamping
@@ -274,12 +276,12 @@ export function createTransitAlertsLayer({
           } catch (e) {
             console.warn('[Data:TransitAlerts] Draw error:', e?.message || e);
             _lastError = e?.message || msg('Transit disruptions unavailable');
-            _rowListener?.();
+            _panel?.invalidate();
             return true;
           }
           _signature = signature;
         } else if (_selectedId) publishSelectedCard();
-        _rowListener?.();
+        _panel?.invalidate();
         return true;
       } catch (e) {
         if (request.signal.aborted || _request !== request || !_enabled)
@@ -287,7 +289,7 @@ export function createTransitAlertsLayer({
         console.warn('[Data:TransitAlerts] Fetch error:', e?.message || e);
         _lastError = e?.message || msg('Transit disruptions unavailable');
         _stale = false;
-        _rowListener?.();
+        _panel?.invalidate();
         return true;
       } finally {
         if (_request === request) _request = null;
@@ -307,13 +309,10 @@ export function createTransitAlertsLayer({
       _dots?.dispose();
       _dots = null;
       _viewer = null;
+      _panel = null;
       _lastUpdate = null;
       _lastError = null;
       _stale = false;
-    },
-
-    setRowControlsListener(listener) {
-      _rowListener = typeof listener === 'function' ? listener : null;
     },
 
     getRowControls() {

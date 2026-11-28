@@ -148,7 +148,8 @@ export function createHistoricalOrthoLayer({
   let _removeMove = null;
   let _enabled = false;
   let _destroyed = false;
-  let _rowListener = null;
+  /** @type {{ invalidate: () => void } | null} the panels' handle, from init */
+  let _panel = null;
   let _selection = DEFAULT_SELECTION;
   /** The proxy's answer since the layer was switched on, or null. */
   let _status = null;
@@ -203,7 +204,7 @@ export function createHistoricalOrthoLayer({
     },
   });
 
-  const notify = () => _rowListener?.();
+  const notify = () => _panel?.invalidate();
   const loginWorks = () =>
     Boolean(_status?.hasLogin) && _status.authFailed !== true;
   /** Whether the renderer has a capability (a viewer with none: yes). */
@@ -767,8 +768,9 @@ export function createHistoricalOrthoLayer({
     // switch-on.
     updateInterval: 0,
 
-    init(viewer) {
+    init(viewer, { panel = null } = {}) {
       _viewer = viewer || null;
+      _panel = panel;
       return true;
     },
 
@@ -830,7 +832,7 @@ export function createHistoricalOrthoLayer({
       _offLocale?.();
       destroySplit();
       renderer.destroy();
-      _rowListener = null;
+      _panel = null;
       _viewer = null;
       _tileset = null;
       _destroyed = true;
@@ -913,10 +915,6 @@ export function createHistoricalOrthoLayer({
         // these params are set back (a story, a share link).
         playing: timelapse.isPlaying(),
       };
-    },
-
-    setRowControlsListener(listener) {
-      _rowListener = typeof listener === 'function' ? listener : null;
     },
 
     getRowControls() {

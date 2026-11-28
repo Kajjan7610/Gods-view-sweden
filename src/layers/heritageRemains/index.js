@@ -133,7 +133,8 @@ export function createHeritageRemainsLayer({
   const _staleAt = { remains: null, buildings: null };
   let _enabled = false;
   let _clickHandler = null;
-  let _rowListener = null;
+  /** @type {{ invalidate: () => void } | null} the panels' handle, from init */
+  let _panel = null;
   let _removeMove = null;
   let _moveTimer = null;
   let _lastUpdate = null;
@@ -290,7 +291,7 @@ export function createHeritageRemainsLayer({
     _selected = key;
     publishSelectedCard();
     requestRender();
-    _rowListener?.();
+    _panel?.invalidate();
   }
 
   function installClickHandler() {
@@ -513,7 +514,7 @@ export function createHeritageRemainsLayer({
     void _ground.place(groundRows());
     render();
     drawAreas();
-    _rowListener?.();
+    _panel?.invalidate();
   }
 
   /**
@@ -546,7 +547,7 @@ export function createHeritageRemainsLayer({
           void _ground.place(groundRows());
           render();
           drawWorld();
-          _rowListener?.();
+          _panel?.invalidate();
         },
         (e) => {
           if (_worldRequest !== request || !_enabled) return;
@@ -556,7 +557,7 @@ export function createHeritageRemainsLayer({
           );
           _worldFailedAt = Date.now();
           _worldError = e?.message || msg('World Heritage unavailable');
-          _rowListener?.();
+          _panel?.invalidate();
         },
       )
       .finally(() => {
@@ -713,11 +714,11 @@ export function createHeritageRemainsLayer({
       render();
       drawAreas();
       drawWorld();
-      _rowListener?.();
+      _panel?.invalidate();
       return;
     }
     _kinds.add(kind);
-    _rowListener?.();
+    _panel?.invalidate();
     if (kind !== 'world') return void refresh(kind);
     // The list read before shows again at once; a missing one is read.
     void _ground.place(groundRows());
@@ -733,10 +734,11 @@ export function createHeritageRemainsLayer({
     source: 'Riksantikvarieämbetet',
     updateInterval: 12 * 60 * 60_000,
 
-    init(viewer) {
+    init(viewer, { panel = null } = {}) {
       if (_viewer)
         throw new Error('Heritage remains layer is already initialized');
       _viewer = viewer;
+      _panel = panel;
       const draw = drawOf(viewer);
       _dots = draw.points({
         id: HERITAGE_REMAINS_LAYER_ID,
@@ -818,7 +820,7 @@ export function createHeritageRemainsLayer({
       if (!key || !rowOf(String(key))) return false;
       _selected = String(key);
       publishSelectedCard();
-      _rowListener?.();
+      _panel?.invalidate();
       return true;
     },
 
@@ -834,16 +836,13 @@ export function createHeritageRemainsLayer({
       _areaLines = null;
       _worldLines = null;
       _viewer = null;
+      _panel = null;
       _lastUpdate = null;
       for (const kind of VIEW_KINDS) {
         _errors[kind] = null;
         _staleAt[kind] = null;
       }
       _worldError = null;
-    },
-
-    setRowControlsListener(listener) {
-      _rowListener = typeof listener === 'function' ? listener : null;
     },
 
     getRowControls() {

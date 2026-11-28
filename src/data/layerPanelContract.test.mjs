@@ -26,8 +26,12 @@ import { installFakeResizeObserver } from '../testSupport/fakeResizeObserver.mjs
  * module's handle and rows against the real panel. Keep it short.
  * bhote-koshi-2026 is a scene layer with no Data Layers row; its enable needs
  * the scene's camera rectangle.
+ * Swedish fork: power-grid draws with Cesium itself (forkViewer.js), which
+ * the stub renderer has none of, so its init is not run here either; its
+ * handle and row are checked as the others' are.
  */
-const DRIVEN_DIRECTLY = ['bhote-koshi-2026'];
+const DRIVEN_DIRECTLY = ['bhote-koshi-2026', 'power-grid'];
+const NO_STUB_INIT = new Set(['power-grid']);
 const TIME_STEPS = 6;
 
 // A frame, and the turn after it in which mutation records arrive.
@@ -169,6 +173,7 @@ test(
     }
     // The directly driven layers get their handle as the others do.
     for (const id of DRIVEN_DIRECTLY) {
+      if (NO_STUB_INIT.has(id)) continue;
       const { module, panel: handle } = lifecycle.layers.get(id);
       await module.init?.(host, { signal: lifetime.signal, panel: handle });
     }

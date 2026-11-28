@@ -92,7 +92,8 @@ export function createSheltersLayer({
   let _request = null;
   let _enabled = false;
   let _clickHandler = null;
-  let _rowListener = null;
+  /** @type {{ invalidate: () => void } | null} the panels' handle, from init */
+  let _panel = null;
   let _removeMove = null;
   let _moveTimer = null;
   let _lastUpdate = null;
@@ -176,7 +177,7 @@ export function createSheltersLayer({
         _selectedId = hit;
         publishSelectedCard();
         requestRender();
-        _rowListener?.();
+        _panel?.invalidate();
         return;
       }
       if (pickId && picking.isOwnedByOtherLayer(SHELTERS_LAYER_ID, pickId))
@@ -185,7 +186,7 @@ export function createSheltersLayer({
         _selectedId = null;
         publishSelectedCard();
         requestRender();
-        _rowListener?.();
+        _panel?.invalidate();
       }
     });
   }
@@ -263,7 +264,7 @@ export function createSheltersLayer({
       _request = null;
       clearRows();
       render();
-      _rowListener?.();
+      _panel?.invalidate();
       return true;
     }
     const request = new AbortController();
@@ -298,7 +299,7 @@ export function createSheltersLayer({
       // Heights first: the ones this browser kept are drawn at once.
       _ground.place(_shown);
       render();
-      _rowListener?.();
+      _panel?.invalidate();
       return true;
     } catch (e) {
       if (!_enabled) return false;
@@ -306,7 +307,7 @@ export function createSheltersLayer({
       console.warn('[Data:Shelters] Fetch error:', e?.message || e);
       _lastError = e?.message || msg('Shelter data unavailable');
       _stale = false;
-      _rowListener?.();
+      _panel?.invalidate();
       return true;
     } finally {
       if (_request === request) _request = null;
@@ -328,9 +329,10 @@ export function createSheltersLayer({
     source: 'MCF',
     updateInterval: 6 * 60 * 60_000,
 
-    init(viewer) {
+    init(viewer, { panel = null } = {}) {
       if (_viewer) throw new Error('Shelters layer is already initialized');
       _viewer = viewer;
+      _panel = panel;
       _dots = drawOf(viewer).points({
         id: SHELTERS_LAYER_ID,
         // Terrain only once the dots have their ground heights: clamping
@@ -396,7 +398,7 @@ export function createSheltersLayer({
         );
       }
       requestRender();
-      _rowListener?.();
+      _panel?.invalidate();
       return true;
     },
 
@@ -408,13 +410,10 @@ export function createSheltersLayer({
       _dots?.dispose();
       _dots = null;
       _viewer = null;
+      _panel = null;
       _lastUpdate = null;
       _lastError = null;
       _stale = false;
-    },
-
-    setRowControlsListener(listener) {
-      _rowListener = typeof listener === 'function' ? listener : null;
     },
 
     getRowControls() {

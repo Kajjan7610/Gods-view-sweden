@@ -84,7 +84,8 @@ export function createElectionDistrictsLayer({
   let _enabled = false;
   let _request = null;
   let _clickHandler = null;
-  let _rowListener = null;
+  /** @type {{ invalidate: () => void } | null} the panels' handle, from init */
+  let _panel = null;
   let _removeMove = null;
   let _moveTimer = null;
   let _stackListener = null;
@@ -198,7 +199,7 @@ export function createElectionDistrictsLayer({
     if (district === _selected) return;
     _selected = district;
     drawSelection();
-    _rowListener?.();
+    _panel?.invalidate();
   }
 
   /** The view as a padded box, or null when it is too high or unknown. */
@@ -232,7 +233,7 @@ export function createElectionDistrictsLayer({
         _districts = [];
         _readBox = null;
         draw();
-        _rowListener?.();
+        _panel?.invalidate();
       }
       return true;
     }
@@ -272,14 +273,14 @@ export function createElectionDistrictsLayer({
       if (_selected && !_byCode.has(_selected.c)) _selected = null;
       draw();
       drawSelection();
-      _rowListener?.();
+      _panel?.invalidate();
       return true;
     } catch (e) {
       if (request.signal.aborted || _request !== request || !_enabled)
         return false;
       console.warn('[Data:ElectionDistricts] Fetch error:', e?.message || e);
       _lastError = e?.message || msg('Election data unavailable');
-      _rowListener?.();
+      _panel?.invalidate();
       return true;
     } finally {
       if (_request === request) _request = null;
@@ -348,7 +349,7 @@ export function createElectionDistrictsLayer({
     _mode = mode;
     // Only the areas' colours change; the outlines stay as drawn.
     draw({ edges: false });
-    _rowListener?.();
+    _panel?.invalidate();
   }
 
   /** Each district's middle, worked out once per shape it is drawn with. */
@@ -378,7 +379,7 @@ export function createElectionDistrictsLayer({
     source: 'Valmyndigheten',
     updateInterval: 24 * 60 * 60_000,
 
-    init(viewer) {
+    init(viewer, { panel = null } = {}) {
       if (_viewer)
         throw new Error('Election districts layer is already initialized');
       _clampTo = cableClassificationTypeForScene(viewer);
@@ -392,6 +393,7 @@ export function createElectionDistrictsLayer({
       _edges = draw.lines(spec('edges'));
       _highlight = draw.lines(spec('selected'));
       _viewer = viewer;
+      _panel = panel;
       if (mapStackEventTarget?.addEventListener) {
         // Switching between the globe and 3D tiles moves the areas' surface.
         _stackListener = () => {
@@ -463,12 +465,9 @@ export function createElectionDistrictsLayer({
       _edges = null;
       _highlight = null;
       _viewer = null;
+      _panel = null;
       _lastUpdate = null;
       _lastError = null;
-    },
-
-    setRowControlsListener(listener) {
-      _rowListener = typeof listener === 'function' ? listener : null;
     },
 
     getRowControls() {

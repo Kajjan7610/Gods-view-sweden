@@ -32,6 +32,8 @@ function harness({
   pose = {},
   capabilities = null,
   extra = {},
+  // The panels' handle the manager passes at init.
+  panel = null,
 } = {}) {
   const reads = [];
   const answers = Array.isArray(status) ? [...status] : [status];
@@ -68,7 +70,7 @@ function harness({
     capabilitiesOf: () => capabilities,
     ...extra,
   });
-  layer.init(viewer);
+  layer.init(viewer, { panel });
   const chip = (id) =>
     layer.getRowControls().chips.find((entry) => entry.id === id);
   const urls = () => globe.layers.map((entry) => entry.spec.url.split('/')[4]);
@@ -338,10 +340,11 @@ test('the photos follow the map stack host and say when it has nowhere to drape'
   assert.equal(listeners.size, 0);
 });
 
-test('the row listener hears status, chips and zoom', async () => {
-  const { layer, chip, camera } = harness();
+test('the panel hears status, chips and zoom', async () => {
   let calls = 0;
-  layer.setRowControlsListener(() => (calls += 1));
+  const { layer, chip, camera } = harness({
+    panel: { invalidate: () => (calls += 1) },
+  });
   layer.enable();
   await settle();
   assert.ok(calls >= 2, 'on enable and when the status arrives');
@@ -873,7 +876,7 @@ test('a new globe port, or a new language, gets a new divider at the same place'
   assert.notEqual(second, first);
   assert.equal(first.destroyed, true);
   assert.equal(second.options.initialValue, 0.35);
-  setLocale('sv');
+  await setLocale('sv');
   try {
     const [third] = splits.live();
     assert.notEqual(third, second, 'rebuilt for the new language');
@@ -1260,9 +1263,8 @@ test('every layer shares one admit: playback, preload and the sheets', async () 
 });
 
 test('the row repaints once per year on screen, lights that year, and the analyst reads it', async () => {
-  const rig = await playRig();
   let repaints = 0;
-  rig.layer.setRowControlsListener(() => (repaints += 1));
+  const rig = await playRig({ panel: { invalidate: () => (repaints += 1) } });
   rig.chip('play').onClick();
   repaints = 0;
   await rig.loadNext();

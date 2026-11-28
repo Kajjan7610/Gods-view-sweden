@@ -89,7 +89,8 @@ export function createPopulationGridLayer({
   let _enabled = false;
   let _request = null;
   let _clickHandler = null;
-  let _rowListener = null;
+  /** @type {{ invalidate: () => void } | null} the panels' handle, from init */
+  let _panel = null;
   let _removeMove = null;
   let _moveTimer = null;
   let _stackListener = null;
@@ -190,7 +191,7 @@ export function createPopulationGridLayer({
     if (next === _selected) return;
     _selected = next;
     drawSelection();
-    _rowListener?.();
+    _panel?.invalidate();
   }
 
   /** The view as a padded box, or null when it is too high or unknown. */
@@ -224,7 +225,7 @@ export function createPopulationGridLayer({
         _selected = null;
         draw();
         drawSelection();
-        _rowListener?.();
+        _panel?.invalidate();
       }
       return true;
     }
@@ -269,14 +270,14 @@ export function createPopulationGridLayer({
       if (_selected) _selected = _byId.get(_selected.id) ?? null;
       draw();
       drawSelection();
-      _rowListener?.();
+      _panel?.invalidate();
       return true;
     } catch (e) {
       if (request.signal.aborted || _request !== request || !_enabled)
         return false;
       console.warn('[Data:PopulationGrid] Fetch error:', e?.message || e);
       _lastError = e?.message || msg('Population grid unavailable');
-      _rowListener?.();
+      _panel?.invalidate();
       return true;
     } finally {
       if (_request === request) _request = null;
@@ -344,7 +345,7 @@ export function createPopulationGridLayer({
     source: 'SCB',
     updateInterval: 24 * 60 * 60_000,
 
-    init(viewer) {
+    init(viewer, { panel = null } = {}) {
       if (_viewer)
         throw new Error('Population grid layer is already initialized');
       _clampTo = cableClassificationTypeForScene(viewer);
@@ -361,6 +362,7 @@ export function createPopulationGridLayer({
       _summed = draw.shapes(spec('sums'));
       _highlight = draw.lines(spec('selected', { pickable: false }));
       _viewer = viewer;
+      _panel = panel;
       if (mapStackEventTarget?.addEventListener) {
         _stackListener = () => {
           if (_enabled) applyClassification();
@@ -373,7 +375,7 @@ export function createPopulationGridLayer({
       // An open card and the legend follow the reader's language.
       _offLocale = onLocaleChange(() => {
         if (_selected) publishSelectedCard();
-        _rowListener?.();
+        _panel?.invalidate();
       });
     },
 
@@ -433,12 +435,9 @@ export function createPopulationGridLayer({
       _summed = null;
       _highlight = null;
       _viewer = null;
+      _panel = null;
       _lastUpdate = null;
       _lastError = null;
-    },
-
-    setRowControlsListener(listener) {
-      _rowListener = typeof listener === 'function' ? listener : null;
     },
 
     getRowControls() {

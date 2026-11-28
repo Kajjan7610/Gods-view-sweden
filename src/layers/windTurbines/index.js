@@ -128,7 +128,8 @@ export function createWindTurbinesLayer({
   let _request = null;
   let _enabled = false;
   let _clickHandler = null;
-  let _rowListener = null;
+  /** @type {{ invalidate: () => void } | null} the panels' handle, from init */
+  let _panel = null;
   let _removeMove = null;
   let _moveTimer = null;
   let _lastUpdate = null;
@@ -220,7 +221,7 @@ export function createWindTurbinesLayer({
         while (_details.size > DETAILS_KEPT)
           _details.delete(_details.keys().next().value);
         if (_selectedId === id) publishSelectedCard();
-        _rowListener?.();
+        _panel?.invalidate();
       })
       .catch((e) => {
         if (!request.signal.aborted)
@@ -347,7 +348,7 @@ export function createWindTurbinesLayer({
       clearRows();
       if (_selectedId) publishSelectedCard();
       render();
-      _rowListener?.();
+      _panel?.invalidate();
       return true;
     }
     const request = new AbortController();
@@ -384,7 +385,7 @@ export function createWindTurbinesLayer({
       }
       _ground.place(_turbines);
       render();
-      _rowListener?.();
+      _panel?.invalidate();
       return true;
     } catch (e) {
       if (!_enabled) return false;
@@ -392,7 +393,7 @@ export function createWindTurbinesLayer({
       console.warn('[Data:WindTurbines] Fetch error:', e?.message || e);
       _lastError = e?.message || msg('Wind turbines unavailable');
       _stale = false;
-      _rowListener?.();
+      _panel?.invalidate();
       return true;
     } finally {
       if (_request === request) _request = null;
@@ -453,10 +454,11 @@ export function createWindTurbinesLayer({
     source: 'Länsstyrelserna',
     updateInterval: 12 * 60 * 60_000,
 
-    init(viewer) {
+    init(viewer, { panel = null } = {}) {
       if (_viewer)
         throw new Error('Wind turbines layer is already initialized');
       _viewer = viewer;
+      _panel = panel;
       _dots = drawOf(viewer).points({
         id: WIND_TURBINES_LAYER_ID,
         // Terrain only once the dots have their ground heights: clamping
@@ -522,13 +524,10 @@ export function createWindTurbinesLayer({
       _dots?.dispose();
       _dots = null;
       _viewer = null;
+      _panel = null;
       _lastUpdate = null;
       _lastError = null;
       _stale = false;
-    },
-
-    setRowControlsListener(listener) {
-      _rowListener = typeof listener === 'function' ? listener : null;
     },
 
     getRowControls() {
@@ -540,7 +539,7 @@ export function createWindTurbinesLayer({
         onClick: () => {
           if (_chipsOn.has(chip.id)) _chipsOn.delete(chip.id);
           else _chipsOn.add(chip.id);
-          _rowListener?.();
+          _panel?.invalidate();
           void refresh();
         },
       }));
