@@ -233,20 +233,20 @@ test('the World Timeline holds has-world-timeline while it is drawn', async (t) 
 });
 
 // Swedish fork: the 3D button teleports into the corner row once it exists.
-test('the 3D button holds has-globe-saver while it is drawn', async (t) => {
+// (It held has-globe-saver for the phone search field's old place at the
+// top; upstream's phone dock moved the field, so no rule reads it now.)
+test('the 3D button teleports into the corner row once it exists', async (t) => {
   const { unmount } = mount(t, GlobeSaverButton);
   await settle();
   assertSameNode(document.getElementById('globe-saver-button'), null);
-  assert.ok(!on('has-globe-saver'));
   const corner = document.createElement('div');
   corner.id = 'corner-actions';
   document.body.append(corner);
   await new Promise((done) => setTimeout(done, 0));
   await settle();
   assert.ok(corner.querySelector('#globe-saver-button'));
-  assert.ok(on('has-globe-saver'));
   unmount();
-  assert.ok(!on('has-globe-saver'));
+  assertSameNode(corner.querySelector('#globe-saver-button'), null);
 });
 
 test('the panel stack holds left-panel-open while a panel directly in it is open', async (t) => {
@@ -438,8 +438,6 @@ const ROOT_CLASSES = Object.freeze({
   'launcher-shown': '#first-run-launcher',
   'loading-screen-shown': '#loading-screen:not(.hidden)',
   'has-world-timeline': '#world-timeline',
-  // Swedish fork: the 3D button in the corner row.
-  'has-globe-saver': '#globe-saver-button',
 });
 // has-omnibar and dock-has-voice are selected only together, inside a
 // :where() that adds no weight (omnibar-dock.css).
