@@ -499,6 +499,65 @@ git merge origin/main
 
 ## Logg över justeringar
 
+### 2026-11-29 (flygnummer i sökrutan hittar laddade flygplan)
+- Ett flygnummer i sökrutan, som SK1415, "SK 1415", DY4321, "D8 2860",
+  "FR 123", "W6 1234" eller "U2 1234", hittar nu flygplanet om det redan är
+  laddat i lagret Liveflyg med flygbolagets ICAO-kod och samma nummer som
+  anropssignal: SK1415 hittar SAS1415, D8 2860 hittar NSZ2860 och FR 123
+  hittar RYR123. Raden säger "Anropssignal SAS1415 · troligen SK1415", och
+  Enter väljer planet. Förut hände inget på Enter för SK1415 (se synken
+  nedan).
+- Nollor först i numret räknas inte, eftersom bolagen skriver dem olika:
+  SK0001 hittar SAS1 och AF6 hittar AFR006. En bokstav efter numret måste
+  stämma: SK1415A hittar SAS1415A men inte SAS1415.
+- Det som inte fungerar: ett flyg som inte är laddat på kartan, till exempel
+  när lagret Liveflyg är avstängt (ingen sökning görs på nätet), och
+  flygbolag som inte finns i tabellen.
+- Anropssignalen är ofta inte flygnumret. Flygledningen ger många flyg en
+  annan signal för att undvika förväxlingar, som Ryanairs RYR12AB eller
+  Norwegians NOZ7C, och de går inte att hitta från flygnumret. En
+  anropssignal med samma nummer är ett starkt men inte säkert tecken på att
+  det är samma flyg, därför står det "troligen".
+- Flygnummer vars bolagskod har en siffra (D8, 6B, 4Y, A3, W4, W6, W9, U2)
+  får inte Enter att vänta på svaret, utom när raden utan mellanslag råkar
+  vara sex hextecken (som "D8 2860"). Trycks Enter innan svaret har kommit
+  söks raden som en plats, som förut. När svaret har kommit ligger planet
+  först och Enter väljer det.
+- På rader som ser ut som en anropssignal eller ett flygnummer kan Enter nu
+  vänta upp till ungefär en kvarts sekund på uppslagningen, eftersom
+  originalets sökruta väntar på varje värds uppslagning. För de rader som
+  sökrutan skickar till uppslagningen (ensamma namn eller koder på minst tre
+  tecken, inte kommandon, frågor eller koordinater) räknas listan med rader
+  också om en gång till efter varje paus i skrivandet; originalet gör så för
+  varje värds uppslagning.
+- Är raden utan mellanslag också hexkoden för ett laddat flygplan
+  (Liveflyg, Militärflyg eller Lokal ADS-B, med lagret på), som "af1234"
+  (som även kan läsas som Air France AF1234), ger uppslagningen inget svar,
+  och Enter väljer planet med den hexkoden som förut. Bara en rad med sex
+  hextecken läser Militärflyg och Lokal ADS-B.
+- Några bolagskoder är också vanliga ord och förkortningar: "en 3", "de 2",
+  "to 15", "fr 12", "kl 1415", "ca 1500" och "os 2030", samt koderna AI, EC,
+  VY, FI, DK, LO, HV och SN. De ger bara ett svar när ett plan med exakt den
+  anropssignalen är laddat (bolagets ICAO-kod och samma nummer, till exempel
+  KLM1415 för "kl 1415"). "Rv 40", "Kv 12", "Bo01", "E45", "kl 14.15" och
+  "DK-2770" läses aldrig som flygnummer.
+- Tabellen har 69 flygbolagskoder (IATA) som är vanliga i nordiskt luftrum,
+  med de ICAO-koder som flygen under varje kod har i sin anropssignal. En kod
+  kan gälla flera bolag: SK gäller SAS, SAS Connect och SAS Link (SAS, SZS
+  och SVS). Vi har sammanställt paren själva 2026-11-28 ur enskilda fakta,
+  kontrollerat varje par mot Wikidata (CC0, egenskaperna P229 och P230) och
+  stämt av dem mot Virtual Radar Servers lista över flygbolag (standing-data,
+  CC0 1.0, github.com/vradarserver/standing-data). Det är inte IATA:s eller
+  ICAO:s lista, och inget är hämtat från deras tjänster. Bara bolag med
+  IATA-kod finns med, inga statliga, militära, polis-, ambulans- eller
+  affärsflyg, och inga personuppgifter. Enter Air (E4) är utelämnat
+  eftersom koden krockar med vägen E4.
+- Tabellen ska kontrolleras igen vid varje byte av IATA-säsong, i slutet av
+  mars och i slutet av oktober, eftersom IATA-koder byts och återanvänds.
+- Ny fil: `src/standalone/flightNumbers.js`, med tester. Uppslagningen läser
+  bara flygplan som redan är laddade i appen, en gång när man slutat skriva;
+  inga nätverksanrop och inga timrar.
+
 ### 2026-11-28 (regnradarn och blixtarna säger rätt källa)
 - Raden för Regnradar och Blixtar sa "NOAA nowCOAST" även när SMHI:s
   nordiska radar, OPERA:s europeiska radar eller EUMETSAT:s blixtar visades,

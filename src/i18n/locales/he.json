@@ -6151,5 +6151,6 @@
   "Needs {envVars} — add one in Provider Settings": "דורש {envVars} — הוסף אחד מהם בהגדרות הספקים",
   "CABLE · {name}": "כבל · {name}",
   "LANDING POINT · {name}": "נקודת נחיתה · {name}",
-  "Day": "יום"
+  "Day": "יום",
+  "Callsign {callsign} · probably {flight}": "אות קריאה {callsign} · כנראה {flight}"
 }

@@ -5905,5 +5905,6 @@
   "Needs {envVars} — add one in Provider Settings": "{envVars}のいずれかが必要です。プロバイダー設定で追加してください",
   "CABLE · {name}": "ケーブル · {name}",
   "LANDING POINT · {name}": "陸揚げ地点 · {name}",
-  "Day": "日"
+  "Day": "日",
+  "Callsign {callsign} · probably {flight}": "コールサイン {callsign} · おそらく {flight}"
 }

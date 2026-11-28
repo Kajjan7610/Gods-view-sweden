@@ -334,8 +334,10 @@ test('a callsign or flight number is never flown to as a place, nor a loaded one
   assert.equal(answered.defaultIndex, 0);
 });
 
-// Swedish fork: the standalone app has no host lookup, so what Enter does
-// for a code rests on the aircraft loaded on the map.
+// Swedish fork: the standalone app's own lookup answers only an IATA flight
+// number, with an aircraft already loaded, and nothing for a line that is a
+// loaded aircraft's hex code (src/standalone/flightNumbers.js), so what Enter
+// does for a code rests on the aircraft loaded on the map.
 test('a loaded aircraft named exactly by its hex code or a spaced callsign is picked by Enter', () => {
   const omnibar = createOmnibar({ layers: layers() });
   const sas = (exact) => () => [

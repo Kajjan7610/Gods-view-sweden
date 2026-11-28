@@ -6151,5 +6151,6 @@
   "Needs {envVars} — add one in Provider Settings": "Necesita {envVars} — añade una en Ajustes de proveedores",
   "CABLE · {name}": "CABLE SUBMARINO · {name}",
   "LANDING POINT · {name}": "PUNTO DE AMARRE · {name}",
-  "Day": "Día"
+  "Day": "Día",
+  "Callsign {callsign} · probably {flight}": "Indicativo {callsign} · probablemente {flight}"
 }

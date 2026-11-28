@@ -5905,5 +5905,6 @@
   "Needs {envVars} — add one in Provider Settings": "需要 {envVars}，请在服务商设置中添加其中一个",
   "CABLE · {name}": "海缆 · {name}",
   "LANDING POINT · {name}": "登陆点 · {name}",
-  "Day": "日期"
+  "Day": "日期",
+  "Callsign {callsign} · probably {flight}": "呼号 {callsign} · 可能是 {flight}"
 }

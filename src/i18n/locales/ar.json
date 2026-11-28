@@ -6520,5 +6520,6 @@
   "Needs {envVars} — add one in Provider Settings": "يحتاج إلى {envVars} — أضف أحدها في إعدادات المزوّدين",
   "CABLE · {name}": "كابل · {name}",
   "LANDING POINT · {name}": "نقطة إنزال · {name}",
-  "Day": "اليوم"
+  "Day": "اليوم",
+  "Callsign {callsign} · probably {flight}": "رمز النداء {callsign} · على الأرجح {flight}"
 }

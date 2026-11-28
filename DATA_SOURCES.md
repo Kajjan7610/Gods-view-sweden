@@ -560,6 +560,27 @@ titles are shortened to model codes and colour aliases are added. The records de
 products (optics, resolution, night vision) only, never endpoints, stream paths or access data. CC0 requires no attribution; the CCTV HUD
 credits it anyway as `SPECS: CCTV-DATABASE.COM` beside any spec line it renders.
 
+### Airline designators (`src/standalone/flightNumbers.js`)
+
+Swedish fork. The search box reads a typed IATA flight number (SK1415, "D8 2860") as the
+callsigns of aircraft already loaded in the Flights layer (SAS1415, NSZ2860), from a table of
+69 airline codes common in Nordic airspace: each IATA code (two characters) and the ICAO
+designators (three letters) the flights under it fly as. A code can cover several operators (SK
+covers SAS, SAS Connect and SAS Link). God's Eye View Sverige compiled the pairs on 2026-11-28
+from individual facts, checked each against Wikidata (**CC0**, properties P229 and P230) and
+cross-checked them against the Virtual Radar Server standing-data airline list (**CC0 1.0**,
+[github.com/vradarserver/standing-data](https://github.com/vradarserver/standing-data)). Nothing
+was taken from IATA's or ICAO's code services, adsbdb, OpenFlights or Wikipedia's tables. The
+codes are facts assigned by IATA and ICAO; this is not an official IATA or ICAO list. Unlike the
+snapshots above, the table is our own compilation, not another party's dataset, and it is **MIT**
+with the code. Only airlines with an IATA code are listed (no state, military, police, ambulance
+or business-jet operators), and it holds no personal data. Nothing is fetched at runtime: the
+lookup reads only aircraft already loaded in the app (Live Flights, and for a line that is also a
+six-character hex code, Military Flights and Local ADS-B). IATA codes are not unique and are
+reassigned, and a flight's callsign can differ from its flight number, so the row says
+"probably"; the table should be re-checked at each IATA season change (late March, late
+October).
+
 ### Bundled OpenStreetMap data
 
 Bundled OSM-derived data is distributed under [ODbL 1.0](https://opendatacommons.org/licenses/odbl/1-0/), separately from the MIT code: [datacenters](src/data/local_data/datacenters/), [dams](src/data/local_data/dams/) (from Open Infrastructure Map and the OpenStreetMap API), [military names](src/data/local_data/osm_military_names/), the Rail layer's Ukraine outline in [`railNoPositions.js`](src/data/railNoPositions.js) (OpenStreetMap via geoBoundaries gbOpen, Runfola et al. 2020, simplified; the module's code stays MIT), and [OSM test fixtures](src/data/fixtures/). Keep © OpenStreetMap contributors and offer modified databases under ODbL.

@@ -6028,5 +6028,6 @@
   "Needs {envVars} — add one in Provider Settings": "Kräver {envVars} – lägg till en av dem i Leverantörsinställningar",
   "CABLE · {name}": "KABEL · {name}",
   "LANDING POINT · {name}": "LANDNINGSPUNKT · {name}",
-  "Day": "Dag"
+  "Day": "Dag",
+  "Callsign {callsign} · probably {flight}": "Anropssignal {callsign} · troligen {flight}"
 }

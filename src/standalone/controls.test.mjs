@@ -1,7 +1,9 @@
 // Swedish fork: the standalone controls hand the Cockpit its rides on the
 // catalog's Transit and Rail layers (cockpitRides.js), after the subjects a
 // caller gives, with the caller's other services kept, and the page's world
-// focus to frame a Transit vehicle when its ride is left.
+// focus to frame a Transit vehicle when its ride is left. They hand the
+// search box a lookup of flight numbers on the catalog's aircraft layers
+// (flightNumbers.js), unless a caller gives its own.
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import '../testSupport/stubMgrs.mjs';
@@ -23,12 +25,12 @@ const layerWith = (key) => ({
   getSelectedTrain: () => ({ key, position: {}, motion: {} }),
 });
 
-/** The services the controls hand their Controls, built with `options`. */
-function servicesOf(options = {}) {
-  let services = null;
+/** The settings the controls hand their Controls, built with `options`. */
+function settingsOf(options = {}) {
+  let settings = null;
   class Controls {
-    constructor(viewer, settings) {
-      services = settings.services;
+    constructor(viewer, given) {
+      settings = given;
     }
     hasShareState = false;
     orbitController = { stop() {} };
@@ -60,8 +62,11 @@ function servicesOf(options = {}) {
     ...options,
   });
   for (const cleanup of cleanups.reverse()) cleanup();
-  return services;
+  return settings;
 }
+
+/** The services the controls hand their Controls, built with `options`. */
+const servicesOf = (options) => settingsOf(options).services;
 
 test('the Cockpit gets rides on the catalog’s own Transit and Rail layers', () => {
   const { cockpitSubjects } = servicesOf();
@@ -129,4 +134,52 @@ test('leaving a Transit ride asks the page to frame the vehicle from above', () 
     requests.map(({ kind, id }) => [kind, id]),
     [['train', 'transit:bus-1']],
   );
+});
+
+test('the search box’s lookup reads the catalog’s own aircraft layers', async () => {
+  const none = { flights: 0, military: 0, 'local-adsb': 0 };
+  const reads = { ...none };
+  /** An aircraft layer whose records the lookup reads, each read counted. */
+  const aircraftLayer = (id, records) => ({
+    getAnalystRecords() {
+      reads[id] += 1;
+      return records;
+    },
+  });
+  const aircraftLayers = {
+    flights: aircraftLayer('flights', [
+      { icao24: '4ac9e1', callsign: 'SAS1415', lat: 59.65, lon: 17.92 },
+      { icao24: '3944e7', callsign: 'AFR1234', lat: 59.6, lon: 17.9 },
+      { icao24: '3944e8', callsign: 'AFR1235', lat: 59.6, lon: 17.9 },
+    ]),
+    military: aircraftLayer('military', [
+      { icao24: 'af1234', callsign: 'RCH123', lat: 59.6, lon: 18 },
+    ]),
+    'local-adsb': aircraftLayer('local-adsb', [
+      { icao24: 'AF1235', callsign: null, lat: 59.6, lon: 18 },
+    ]),
+  };
+  const { entityLookup } = settingsOf({
+    catalog: { get: (id) => aircraftLayers[id] ?? { id } },
+  });
+  assert.equal(typeof entityLookup, 'function');
+  assert.deepEqual(reads, none, 'nothing is read before a line is asked for');
+  const answer = await entityLookup({ text: 'SK 1415' });
+  assert.deepEqual(
+    answer.map(({ kind, id, name, layerId }) => [kind, id, name, layerId]),
+    [['aircraft', '4ac9e1', 'SAS1415', 'flights']],
+  );
+  assert.deepEqual(reads, { ...none, flights: 1 }, 'a flight number: Flights');
+  assert.deepEqual(await entityLookup({ text: 'Västerås' }), []);
+  assert.deepEqual(reads, { ...none, flights: 1 }, 'a place name: none');
+  // A hex code that an aircraft on Military Flights or Local ADS-B has is
+  // left to that aircraft.
+  assert.deepEqual(await entityLookup({ text: 'af1234' }), []);
+  assert.deepEqual(await entityLookup({ text: 'AF 1235' }), []);
+  assert.ok(reads.military > 0 && reads['local-adsb'] > 0, 'both were read');
+});
+
+test('a caller’s own entity lookup wins', () => {
+  const own = async () => [];
+  assert.equal(settingsOf({ entityLookup: own }).entityLookup, own);
 });

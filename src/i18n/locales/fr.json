@@ -6151,5 +6151,6 @@
   "Needs {envVars} — add one in Provider Settings": "Nécessite {envVars} — en ajouter une dans les paramètres des fournisseurs",
   "CABLE · {name}": "CÂBLE · {name}",
   "LANDING POINT · {name}": "POINT D'ATTERRAGE · {name}",
-  "Day": "Jour"
+  "Day": "Jour",
+  "Callsign {callsign} · probably {flight}": "Indicatif {callsign} · probablement {flight}"
 }
