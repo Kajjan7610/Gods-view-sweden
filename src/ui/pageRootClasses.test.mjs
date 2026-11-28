@@ -23,7 +23,6 @@ import LayerPanelsView from './views/LayerPanelsView.vue';
 import StoriesView from './views/StoriesView.vue';
 import WelcomeView from './views/WelcomeView.vue';
 import GlobeSaverButton from './views/panels/GlobeSaverButton.vue';
-import LocalePicker from './views/panels/LocalePicker.vue';
 import Omnibar from './views/panels/Omnibar.vue';
 import WorldTimeline from './views/panels/WorldTimeline.vue';
 
@@ -233,17 +232,6 @@ test('the World Timeline holds has-world-timeline while it is drawn', async (t) 
   assert.ok(!on('has-world-timeline'));
 });
 
-test('the language picker holds has-locale-picker while it is drawn', (t) => {
-  const { unmount } = mount(t, LocalePicker, {
-    current: 'en',
-    onSelect: () => {},
-  });
-  assert.ok(document.getElementById('locale-picker'));
-  assert.ok(on('has-locale-picker'));
-  unmount();
-  assert.ok(!on('has-locale-picker'));
-});
-
 // Swedish fork: the 3D button teleports into the corner row once it exists.
 test('the 3D button holds has-globe-saver while it is drawn', async (t) => {
   const { unmount } = mount(t, GlobeSaverButton);
@@ -450,11 +438,11 @@ const ROOT_CLASSES = Object.freeze({
   'launcher-shown': '#first-run-launcher',
   'loading-screen-shown': '#loading-screen:not(.hidden)',
   'has-world-timeline': '#world-timeline',
-  'has-locale-picker': '#locale-picker',
-  'has-omnibar': '#gev-omnibar',
   // Swedish fork: the 3D button in the corner row.
   'has-globe-saver': '#globe-saver-button',
 });
+// has-omnibar and dock-has-voice are selected only together, inside a
+// :where() that adds no weight (omnibar-dock.css).
 
 /** The compound selectors of `selector`, split at combinators and commas outside parentheses. */
 function compounds(selector) {

@@ -202,7 +202,7 @@ export function createViewport({ state, services, parts, source }) {
     parts.rendering.syncRenderHold();
     // Swedish fork: Sweden's disruptions follow its train feed.
     parts.disruptions?.sync();
-    state._dataManager?.refreshLayerStats?.();
+    state._panel?.invalidate();
     governorRequestRender('rail-proximity');
   }
 

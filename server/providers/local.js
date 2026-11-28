@@ -1,4 +1,7 @@
 import path from 'node:path';
+
+import { openAqProxy } from './openAq.js';
+import { airQualityFieldProxy } from './airQualityField.js';
 import { openSkyProxy } from './aircraft/opensky.js';
 import { sharedAdsbLolUpstream } from './aircraft/adsbLolUpstream.js';
 import { celestrakProxy, rocketLaunchesProxy } from './space.js';
@@ -84,6 +87,7 @@ import { acartiaProxy } from './acartia.js';
 import { cycloneProxy } from './cyclones.js';
 import { windProxy } from './wind.js';
 import { libraryProxy } from './library.js';
+import { layerCountsEndpoint } from './common/layerCounts.js';
 
 /** Where the shared adsb.lol transport keeps its daily count and lockout. */
 export const ADSBLOL_BUDGET_FILE = path.join(
@@ -145,17 +149,25 @@ function localProviderPlugins({
   const roads = trafikverketRoadsProxy();
   // Respiratory viruses in wastewater, for the city dossier.
   const wastewater = wastewaterProxy();
+  const countReaders = {};
+  function withCount(layerId, provider) {
+    countReaders[layerId] = provider.api.readLayerCount;
+    return provider;
+  }
   return [
-    openSkyProxy({ adsbLol }),
+    withCount('flights', openSkyProxy({ adsbLol })),
     // Swedish fork: CelesTrak's usage policy is followed across a KOPPLA PÅ
     // restart too: one transport, its pause and counts kept on globalThis
     // and in its file. Nothing is read before the first call.
-    celestrakProxy({
-      upstream: sharedCelestrakUpstream({ statePath: celestrakPolicyFile }),
-    }),
+    withCount(
+      'satellites',
+      celestrakProxy({
+        upstream: sharedCelestrakUpstream({ statePath: celestrakPolicyFile }),
+      }),
+    ),
     issTelemetryProxy(),
     tomtomProxy(),
-    firmsProxy(),
+    withCount('local-firms', firmsProxy()),
     rocketLaunchesProxy(),
     terrainHeightsProxy(),
     adsbdbProxy(),
@@ -164,14 +176,14 @@ function localProviderPlugins({
     regionalBriefProxy(),
     geocodeProxy({ storageDir: nominatimStorageDir }),
     weatherEffectsProxy(),
-    cctvProxy({ sourceRoot: defaultSourceRoot }),
+    withCount('cctv', cctvProxy({ sourceRoot: defaultSourceRoot })),
     radioBrowserProxy(),
     gbfsProxy(),
     localReceiversProxy(),
     transitProxy(),
     railProxy(),
     adsbLolProxy({ adsbLol }),
-    aisLiveProxy(),
+    withCount('ais-live-vessels', aisLiveProxy()),
     trackBackfillProxies(),
     openAiRealtimeProxy({ realtime }),
     ...(gemini ? [geminiLiveProxy({ realtime: gemini })] : []),
@@ -179,6 +191,8 @@ function localProviderPlugins({
     windProxy(),
     weatherProxy(),
     cycloneProxy(),
+    openAqProxy(),
+    airQualityFieldProxy(),
     mapillaryProxy(),
     firePerimetersProxy(),
     gnssIntegrityProxy({ adsbLol }),
@@ -233,6 +247,7 @@ function localProviderPlugins({
     newsProxy({ builtIn: false }),
     inaturalistProxy(),
     acartiaProxy(),
+    layerCountsEndpoint(countReaders),
     keySetupEndpoint(),
   ];
 }

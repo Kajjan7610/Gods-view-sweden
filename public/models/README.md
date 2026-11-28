@@ -37,6 +37,9 @@ How the layers use them:
   Swedish version Transit, Rail and Vessels ask for it only the first time
   3D models are on and one of their vehicles is within its model distance,
   so a session that never comes that close fetches no model.
+- The aircraft and helicopter models are also rendered from every side into
+  the aircraft view sheet, the shaded sprites far-away aircraft are drawn
+  with ([`../sprites/`](../sprites/README.md)).
 
 `src/data/fleetModels.js` reads the set and chooses each vehicle's model;
 `src/data/fleetModels.test.mjs` checks that every model `types.json` names is

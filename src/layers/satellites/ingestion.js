@@ -484,13 +484,7 @@ export function createIngestion({
         }
         satrecs.end();
 
-        // Show ISS orbital path by default
-        if (layerState._catalog.has(ISS_NORAD)) {
-          parts.rendering._showOrbitPath(ISS_NORAD, POINT_STYLES.iss.color);
-          parts.controls._syncIssOrbit();
-
-          parts.labels._syncIssOverlay();
-        }
+        if (layerState._catalog.has(ISS_NORAD)) parts.labels._syncIssOverlay();
 
         layerState._coreStale = coreStale;
         layerState._count = layerState._points.size;

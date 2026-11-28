@@ -33,3 +33,5 @@ changelog.d/.assembling/
 
 # Swedish fork: heights derived from Google 3D Tiles are never distributed
 src/data/local_data/cctv_ground_heights/cctv_ground_heights.json
+# Fork-only package boundary additions (npm run check:boundaries -- --local).
+scripts/package-boundaries.local.json

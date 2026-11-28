@@ -36,8 +36,9 @@ export function createLifecycle({ state, services, parts, timetable }) {
     source: 'GTFS-RT',
 
     /** Create the train icon set. Called once at bootstrap. */
-    init(viewer) {
+    init(viewer, { panel = null } = {}) {
       state._viewer = viewer;
+      state._panel = panel;
       parts.rendering.createMarkers(viewer);
       parts.disruptions.createSet(viewer);
       state._enabled = false;
@@ -141,7 +142,7 @@ export function createLifecycle({ state, services, parts, timetable }) {
       parts.rendering.destroyMarkers();
       parts.disruptions.destroy();
       state._overlayHost.clearSource(RAIL_SELECTED_OVERLAY_SOURCE_ID);
-      state._dataManager = null;
+      state._panel = null;
       state._viewer = null;
     },
   };
