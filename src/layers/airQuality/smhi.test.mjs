@@ -279,19 +279,85 @@ test('one answer serves both views: every hour for the US AQI, the newest rated 
   assert.equal(asked.length, 2);
 });
 
-test('an answer the route marks stale is said so and not reused', async () => {
-  const now = Date.now();
+test('an answer the route marks stale is said so, and serves as a fresh one does', async () => {
+  let clock = Date.parse('2026-11-28T12:00:00Z');
   let reads = 0;
+  let stale = true;
   const source = createSmhiAirQualitySource({
+    now: () => clock,
     fetchImpl: async () => {
       reads += 1;
-      return Response.json({ stations: [femman(now)], stale: true });
+      return Response.json({ stations: [femman(clock)], stale });
     },
   });
   await source.getSnapshot({ mode: 'aqi' });
   assert.equal(source.getCoverage().stale, true);
+  // While SMHI fails the route keeps its last stations: asking again within
+  // the five minutes would only have it ask SMHI again.
+  clock += 4 * 60_000;
   await source.getSnapshot({ parameter: 'O3' });
-  assert.equal(reads, 2, 'a recovery shows on the next ask');
+  assert.equal(reads, 1);
+  assert.equal(source.getCoverage().stale, true);
+  // Then it is asked again, and a recovery shows.
+  stale = false;
+  clock += 60_000;
+  await source.getSnapshot({ mode: 'aqi' });
+  assert.equal(reads, 2);
+  assert.equal(source.getCoverage().stale, false);
+});
+
+test('a failed read is said again for five minutes without asking the route', async () => {
+  let clock = Date.parse('2026-11-28T12:00:00Z');
+  let reads = 0;
+  let answer = () =>
+    Response.json({ error: 'smhi_air_quality_unavailable' }, { status: 502 });
+  const source = createSmhiAirQualitySource({
+    now: () => clock,
+    fetchImpl: async () => {
+      reads += 1;
+      return answer();
+    },
+  });
+  const failure = await source.getSnapshot({ mode: 'aqi' }).catch((e) => e);
+  assert.equal(failure.code, 'unavailable');
+  clock += 4 * 60_000 + 59_000;
+  assert.equal(
+    await source.getSnapshot({ parameter: 'NO2' }).catch((e) => e),
+    failure,
+    'the same failure, unasked',
+  );
+  assert.equal(reads, 1);
+  clock += 1_000;
+  answer = () => Response.json({ stations: [hornsgatan(clock)] });
+  assert.equal((await source.getSnapshot({ parameter: 'NO2' })).length, 1);
+  assert.equal(reads, 2);
+  // The route's request budget holds only until its own time.
+  answer = () =>
+    Response.json(
+      { error: 'rate_limited' },
+      { status: 429, headers: { 'Retry-After': '60' } },
+    );
+  clock += 5 * 60_000;
+  assert.equal(
+    (await source.getSnapshot({ mode: 'aqi' }).catch((e) => e)).code,
+    'rate_limited',
+  );
+  clock += 60_000;
+  await source.getSnapshot({ mode: 'aqi' }).catch(() => {});
+  assert.equal(reads, 4);
+  // A request its caller let go of is no failure: the next one asks.
+  const gone = new AbortController();
+  clock += 5 * 60_000;
+  answer = () => {
+    gone.abort();
+    return Response.json({ stations: [] });
+  };
+  await source
+    .getSnapshot({ mode: 'aqi', signal: gone.signal })
+    .catch(() => {});
+  answer = () => Response.json({ stations: [hornsgatan(clock)] });
+  assert.ok((await source.getSnapshot({ mode: 'aqi' })).length > 0);
+  assert.equal(reads, 6);
 });
 
 test('a Swedish station’s US AQI is the layer’s own, its particles on their 12-hour NowCast', async () => {
@@ -490,6 +556,87 @@ test('the selected Swedish station heads the card by name, naming SMHI and its l
     row.title,
     /^Good · Stockholm Hornsgatan · Sweden · SMHI · .* · Provisional data · SMHI · Licence: CC BY 4\.0 \(SMHI\)$/,
   );
+});
+
+test('a Swedish station’s tooltip names Sweden in the reader’s language; its record keeps the data', async () => {
+  const now = Date.now();
+  const { source } = smhiOnly({ stations: [hornsgatan(now)] });
+  const { layer } = layerOn(source);
+  await layer.update();
+  await flush();
+  const title = () => layer.getRowControls().list.items[0].title;
+  assert.match(title(), / · Stockholm Hornsgatan · Sweden · SMHI · /);
+  for (const [locale, sweden] of [
+    ['sv', 'Sverige'],
+    ['de', 'Schweden'],
+    ['fr', 'Suède'],
+  ]) {
+    await setLocale(locale);
+    try {
+      assert.match(
+        title(),
+        new RegExp(` · Stockholm Hornsgatan · ${sweden} · SMHI · `),
+        locale,
+      );
+      assert.doesNotMatch(title(), / · Sweden · /, locale);
+    } finally {
+      await setLocale('en');
+    }
+  }
+  // The analyst records (the voice queries' `zone`) stay English data.
+  assert.equal(layer.getAnalystRecords()[0].zone, 'Sweden');
+  // A zone that is not the country's name stays as its source gave it.
+  const elsewhere = createAirQualityLayer({
+    source: {
+      definitions: [
+        {
+          id: 'national',
+          title: 'Kenya',
+          label: 'Air quality · Kenya',
+          network: 'KMD',
+          parameters: ['NO2'],
+        },
+      ],
+      getSnapshot: async () => [
+        interpretHourly({
+          id: 'national:1:NO2',
+          provider: 'national',
+          stationId: '1',
+          name: 'Nairobi Station',
+          zone: 'Nairobi',
+          country: 'KE',
+          lat: -1.28,
+          lon: 36.82,
+          parameter: 'NO2',
+          scale: 'NO2',
+          units: 'µg/m³',
+          value: 20,
+          kind: 'observation',
+          averagingMinutes: 60,
+          observedMs: Date.now() - 20 * 60_000,
+          label: '',
+        }),
+      ],
+    },
+    overlayHost: { setEntries() {}, setVisible() {}, clearSource() {} },
+  });
+  const viewer = {};
+  bindFakeDraw(viewer);
+  elsewhere.init(viewer);
+  elsewhere.setParams({ view: 'NO2' });
+  elsewhere.enable();
+  await elsewhere.update();
+  await flush();
+  await setLocale('sv');
+  try {
+    assert.match(
+      elsewhere.getRowControls().list.items[0].title,
+      / · Nairobi Station · Nairobi · /,
+    );
+  } finally {
+    await setLocale('en');
+  }
+  elsewhere.destroy();
 });
 
 test('SMHI is credited in the data credits with its licence', () => {

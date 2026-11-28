@@ -57,7 +57,11 @@ const SMHI_LICENCES = Object.freeze([
 const SMHI_UNITS = 'µg/m³';
 /**
  * How long one answer of the route serves every view: the route reads SMHI
- * at most every half hour, so asking it every minute brings nothing new.
+ * at most every half hour, so asking it every minute brings nothing new. An
+ * answer it marks stale (SMHI failing, its last stations kept) serves as
+ * long, and a failed read is said again as long without asking: during an
+ * outage the route would ask SMHI again at each of the layer's minute
+ * refreshes.
  */
 const SMHI_REUSE_MS = 5 * 60_000;
 /** The wait the route asks for while it warms up, when it gives none. */
@@ -213,8 +217,8 @@ function retryAfterMs(header, now) {
  * (`mode: 'aqi'`) with every station's hourly rows for the layer to fold
  * (`aqiStations`: the particles' NowCast reads 12 hours), and a pollutant
  * view with each station's newest hour of it, rated on the EEA hourly bands
- * (`interpretHourly`). One answer serves every view for `reuseMs`, unless the
- * route marks it stale. The route answers now only: asked for a past hour
+ * (`interpretHourly`). One answer serves every view for `reuseMs`, also one
+ * the route marks stale. The route answers now only: asked for a past hour
  * (`atMs`), the source answers nothing and asks nothing, so the layer draws
  * no Swedish stations away from now.
  *
@@ -222,8 +226,9 @@ function retryAfterMs(header, now) {
  * SMHI's series is done) the read rejects with `code: 'warming_up'` and the
  * route's Retry-After as `retryAt` (five seconds to five minutes; two
  * minutes when it gives none): the layer says SMHI is starting up and reads
- * again then. Any other failure is `unavailable` (a 429 `rate_limited`).
- * Requests reject redirects.
+ * again then. Any other failure is `unavailable` (a 429 `rate_limited`), and
+ * is said again for `reuseMs` without asking (a rate limit until its own
+ * time, if sooner). Requests reject redirects.
  */
 export function createSmhiAirQualitySource({
   endpoint = SMHI_AIR_QUALITY_ROUTE,
@@ -232,8 +237,10 @@ export function createSmhiAirQualitySource({
   now = Date.now,
 } = {}) {
   let coverage = null;
-  /** The route's last fresh answer and when it came. */
+  /** The route's last answer, fresh or stale, and when it came. */
   let reused = null;
+  /** The last read's failure while it stands, and until when. */
+  let failed = null;
   const malformed = () =>
     Object.assign(new Error(msg('Malformed air quality snapshot')), {
       code: 'malformed',
@@ -321,12 +328,29 @@ export function createSmhiAirQualitySource({
         coverage = { stale: false, partial: false, atMs: null };
         return [];
       }
-      const payload =
-        reused && now() - reused.at < reuseMs
-          ? reused.payload
-          : await read(signal);
-      if (reused?.payload !== payload)
-        reused = payload.stale === true ? null : { payload, at: now() };
+      let payload =
+        reused && now() - reused.at < reuseMs ? reused.payload : null;
+      if (!payload) {
+        // A failure stands for a while: each of the layer's refreshes would
+        // otherwise have the route ask SMHI again.
+        if (failed && now() < failed.until) throw failed.error;
+        try {
+          payload = await read(signal);
+        } catch (error) {
+          // A caller that let go is no failure; the warm-up the layer holds.
+          if (!signal?.aborted && error?.code !== 'warming_up')
+            failed = {
+              error,
+              until: Math.min(
+                now() + reuseMs,
+                Number.isFinite(error?.retryAt) ? error.retryAt : Infinity,
+              ),
+            };
+          throw error;
+        }
+        failed = null;
+        reused = { payload, at: now() };
+      }
       signal?.throwIfAborted();
       const clock = now();
       const rows = smhiHourlyReadings(payload.stations, clock);

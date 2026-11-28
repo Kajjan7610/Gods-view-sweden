@@ -423,8 +423,11 @@ test('a layer switched off asks SMHI nothing more', async (t) => {
   assert.equal(asked.length, 1);
 });
 
-/** The layer under the real manager, fed to the loading chip as the shell feeds it. */
-function managed(t, { hidden = false } = {}) {
+/**
+ * The layer under the real manager, fed to the loading chip as the shell
+ * feeds it; SMHI's route answers `answer()` (warming up unless given).
+ */
+function managed(t, { hidden = false, answer = () => warmingUp() } = {}) {
   t.mock.timers.enable({
     apis: ['setTimeout', 'setInterval', 'Date'],
     now: NOW,
@@ -438,7 +441,7 @@ function managed(t, { hidden = false } = {}) {
         createSmhiAirQualityProvider({
           fetchImpl: async (url) => {
             asked.push(url);
-            return warmingUp();
+            return answer();
           },
         }),
       ],
@@ -491,6 +494,65 @@ test('under the real manager a warm-up fails nothing, and its minute refresh ask
   await flush();
   assert.equal(asked.length, 2);
   assert.deepEqual(failed, []);
+});
+
+/**
+ * The route's requests of ten minutes of the manager's minute refreshes,
+ * one count per tick, the first for turning the layer on.
+ */
+async function tenMinutes(t, answer) {
+  const { layer, manager, asked, failed } = managed(t, { answer });
+  await manager.setEnabled(layer.id, true);
+  await flush();
+  const counts = [asked.length];
+  for (let minute = 1; minute <= 10; minute += 1) {
+    t.mock.timers.tick(60_000);
+    await flush();
+    counts.push(asked.length);
+  }
+  return { layer, manager, counts, failed };
+}
+/** The route asked once on, then once every five minutes, not every minute. */
+const EVERY_FIVE_MINUTES = [1, 1, 1, 1, 1, 2, 2, 2, 2, 2, 3];
+
+test('while SMHI fails the minute refreshes ask its route once in five minutes, not each minute', async (t) => {
+  let down = true;
+  const { manager, counts } = await tenMinutes(t, () =>
+    down
+      ? Response.json(
+          { error: 'smhi_air_quality_unavailable' },
+          { status: 502 },
+        )
+      : stations(),
+  );
+  assert.deepEqual(counts, EVERY_FIVE_MINUTES);
+  // Meanwhile the row names the failure only through SMHI's card line:
+  // the other network answers.
+  const [row] = manager.getAll();
+  assert.equal(row.stats.error, null);
+  assert.equal(row.stats.count, 1);
+  // Back up: the next read after the five minutes shows SMHI's station.
+  down = false;
+  for (let minute = 1; minute <= 5; minute += 1) {
+    t.mock.timers.tick(60_000);
+    await flush();
+  }
+  assert.equal(manager.getAll()[0].stats.count, 2);
+});
+
+test('while the route serves its last stations as stale, they serve five minutes, as fresh ones do', async (t) => {
+  const stale = async () => {
+    const answer = await stations().json();
+    return Response.json({ ...answer, stale: true });
+  };
+  const { manager, counts } = await tenMinutes(t, stale);
+  assert.deepEqual(counts, EVERY_FIVE_MINUTES);
+  assert.equal(manager.getAll()[0].stats.count, 2);
+});
+
+test('a healthy route is asked as before: once in five minutes', async (t) => {
+  const { counts } = await tenMinutes(t, stations);
+  assert.deepEqual(counts, EVERY_FIVE_MINUTES);
 });
 
 test('in a hidden page the manager makes no refresh, so SMHI is not asked again', async (t) => {

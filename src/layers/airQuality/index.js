@@ -61,6 +61,7 @@ import {
   onLocaleChange,
   formatNumber,
   formatUtcDayMonth,
+  getLocale,
   msg,
   t,
   tn,
@@ -246,6 +247,40 @@ const stationKey = (reading) =>
 /** A time on the card, "11-24 12:00 UTC" in English. */
 const utcText = (ms) =>
   `${formatUtcDayMonth(ms)} ${new Date(ms).toISOString().slice(11, 16)} UTC`;
+
+/** Region names by locale (`Intl.DisplayNames`), made once each. */
+const regionNames = new Map();
+/** A country's name from its ISO code in `locale`, or null. */
+function regionName(locale, code) {
+  if (!regionNames.has(locale))
+    try {
+      regionNames.set(
+        locale,
+        new Intl.DisplayNames([locale, 'en'], { type: 'region' }),
+      );
+    } catch {
+      regionNames.set(locale, null);
+    }
+  try {
+    return regionNames.get(locale)?.of(code) || null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Where a station is, for its tooltip: its source's zone as given (English
+ * data, as its records keep it), except a zone that is only its country's
+ * English name, which reads in the reader's language. Swedish fork: SMHI's
+ * stations ("Sweden", `country: 'SE'`) read "Sverige" in Swedish.
+ */
+function zoneText(reading) {
+  const { zone, country } = reading ?? {};
+  if (typeof country !== 'string' || !/^[A-Z]{2}$/.test(country)) return zone;
+  return zone === regionName('en', country)
+    ? (regionName(getLocale(), country) ?? zone)
+    : zone;
+}
 
 /** The bands and limits a view's values are coloured on. */
 const scaleOf = (view) =>
@@ -3017,7 +3052,7 @@ export function createAirQualityLayer({
                 reading.monitor === false
                   ? t('{name} · sensor', { name: reading.name })
                   : reading.name,
-              title: `${category ? category + ' · ' : ''}${reading.name} · ${reading.zone} · ${ownerText(reading) || owner.network}${reading.monitor === false ? ' · ' + t('Low-cost sensor') : reading.monitor === true ? ' · ' + t('Reference monitor') : ''} · ${view === 'aqi' && reading.aqi ? averagingText(reading.valueMethods?.[reading.aqi.leading], reading.valueAveraging?.[reading.aqi.leading]) : averagingText(null, reading.averagingMinutes)} · ${observed} · ${view === 'aqi' ? aqiDetails(reading) : pollutantDetails(reading)} · ${older ? `${t('Older observation')} · ` : ''}${t('Provisional data')} · ${originText(reading, reading.network || owner.network)}`,
+              title: `${category ? category + ' · ' : ''}${reading.name} · ${zoneText(reading)} · ${ownerText(reading) || owner.network}${reading.monitor === false ? ' · ' + t('Low-cost sensor') : reading.monitor === true ? ' · ' + t('Reference monitor') : ''} · ${view === 'aqi' && reading.aqi ? averagingText(reading.valueMethods?.[reading.aqi.leading], reading.valueAveraging?.[reading.aqi.leading]) : averagingText(null, reading.averagingMinutes)} · ${observed} · ${view === 'aqi' ? aqiDetails(reading) : pollutantDetails(reading)} · ${older ? `${t('Older observation')} · ` : ''}${t('Provisional data')} · ${originText(reading, reading.network || owner.network)}`,
               accent: reading.color,
               active: reading.id === selectedStation,
               params: { station: reading.id },
