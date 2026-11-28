@@ -499,6 +499,30 @@ git merge origin/main
 
 ## Logg över justeringar
 
+### 2026-11-28 (synk: originalets flygnummer i sökrutan)
+- Originalets ändring #1988 är inläst: en rad som ser ut som en
+  anropssignal eller ett flygnummer med bokstäver före siffrorna (BA117,
+  SK1415, SAS123), ett amerikanskt N-nummer (N26909) eller en sexsiffrig
+  hexkod flygs aldrig till som en plats med Enter. Platstjänsten kunde läsa
+  "BA11 7" som ett brittiskt postnummer och flyga dit. Flygnummer vars
+  bolagskod har en siffra (W6 1234, U2 1234) och svenska registreringar
+  (SE-ABC) söks som platser som förut, utom när raden utan mellanslag blir
+  sex hextecken (D8 2860), som räknas som en hexkod. Samma sak gäller ett
+  ensamt sexsiffrigt postnummer (560001).
+- Raden "Gå till …" finns kvar och kan väljas med musen eller piltangenterna.
+  Ett laddat flygplan vars anropssignal bara börjar med det man skrivit
+  (BAW42DB för "BAW42") listas men väljs aldrig av Enter.
+- Originalet låter Enter vänta på värdens uppslagning av flygplan i hela
+  världen. Den svenska appen har ingen sådan uppslagning, så sökrutan söker
+  bara bland flygplan som redan är laddade på kartan. Finns inget sådant
+  händer inget på Enter för ett flygnummer som SK1415; raden "Gå till …" och
+  Fråga GEV finns kvar. Det gäller också några svenska rader med samma form,
+  som "Rv 40", "Kv 12" och "Bo01".
+- Rättat i forken: originalets ändring gjorde att Enter inte längre valde ett
+  laddat flygplan när man skrev dess hexkod (4ac9e1) eller anropssignalen
+  med mellanslag ("SAS 1415"). Sökningen bland laddade objekt säger nu när
+  något fält stämmer exakt, och då väljer Enter flygplanet som förut.
+
 ### 2026-11-28 (ortsförslagen håller inne text som kan vara privat)
 - Originalet tog bort sökrutans kontroll av privat text (se synken nedan).
   Forken har nu en egen, smal kontroll, men bara för ortsförslagen, som
