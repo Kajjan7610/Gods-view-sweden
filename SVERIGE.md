@@ -393,9 +393,10 @@ licens ska helst ersättas med en dokumenterad källa eller godkännas:
 - **Photon (komoot, ortssökning och ortsförslag):** komoots publika
   instans, fri att använda i måttlig omfattning (fair use, ingen
   massanvändning); datan är OpenStreetMaps (ODbL 1.0) och källan anges som
-  "Photon (komoot)". Förslagen frågar högst en gång per halv sekund, och
-  text som kan vara privat (e-post, långa nummer, lösenord och nycklar)
-  skickas aldrig. I det svenska gränssnittet skickas också kartvyns mitt
+  "Photon (komoot)". Förslagen frågar högst en gång per halv sekund. Sedan
+  synken 2026-11-28 skickas det man skriver som det är: originalet tog bort
+  sökrutans kontroll av text som kan vara privat (e-post, långa nummer,
+  lösenord och nycklar), så skriv inte sådant i sökrutan. I det svenska gränssnittet skickas också kartvyns mitt
   avrundad till 0,1 grad, aldrig användarens position.
 - **NASA FIRMS (bränder, originalets lager):** öppna data. NASA uppmuntrar
   fri användning och publicering; källan anges som "NASA FIRMS"
@@ -491,6 +492,28 @@ git merge origin/main
 (`origin` = bilawalsidhu/gods-eye-view, `sweden` = det här repot.)
 
 ## Logg över justeringar
+
+### 2026-11-28 (synk med originalet: 48 nya ändringar)
+- Originalet (bilawalsidhu/gods-eye-view) är inläst fram till 2026-11-28:
+  bland annat ett nytt gränssnitt mellan lagren och lagerpanelen, en
+  lagersökare i Datalager, luftkvalitet för hela världen (se nästa post),
+  språkfiler som laddas först när språket väljs, mobilens nya rad med
+  sökfält och röst, flygplan ritade från alla håll på avstånd, fartyg som
+  gungar på havet, räkning av objekt per lager och en ny Context-panel.
+- Alla svenska lager använder originalets nya panelgränssnitt; utan det
+  vägrade appen registrera dem. Filtret **Svenska data** i Datalager
+  arbetar nu ihop med originalets lagersökare.
+- Välkomstrutan och starten över Västerås är kvar. Satelliterna läser
+  fortfarande CelesTraks GP-data som CSV och följer CelesTraks
+  användningsregler; räkningen av satelliter läser samma rader. Fartyg som
+  inte visas (militära och myndighetsfartyg) räknas inte heller.
+- Esri, OpenStreetMaps kartrutor och Mapillary står kvar på kartan, fast
+  originalet nu lägger alla källor utom Googles i listan Data attribution:
+  deras villkor kräver att de syns på kartan.
+- Originalet tog bort sökrutans kontroll av text som kan vara privat, och
+  det gäller nu även här; se Photon under källorna.
+- Nytt valfritt: en egen gratisnyckel från OpenAQ (KOPPLA PÅ) ger
+  luftkvalitetsstationer i resten av världen. Den stannar på servern.
 
 ### 2026-11-28 (luftkvalitet: SMHI:s stationer i originalets nya lager)
 - Originalet har byggt om Luftkvalitet: varje nätverk är ett stationsnätverk
@@ -1492,8 +1515,9 @@ före den. Alla är rättade, granskade av oberoende granskare och provade.
   informationen är offentlig och får spridas och kopieras fritt.
 - Platsförslag medan man skriver: platsdelen av det man skriver skickas
   från webbläsaren till komoots publika Photon-tjänst i Tyskland,
-  tillsammans med IP-adressen. E-post, långa nummer, koder och liknande
-  skickas aldrig. En tom `PHOTON_URL` stänger av både sökning och förslag.
+  tillsammans med IP-adressen. Sedan synken 2026-11-28 skickas också
+  e-post, långa nummer och koder om man skriver dem; originalet tog bort
+  kontrollen som höll inne sådan text. En tom `PHOTON_URL` stänger av både sökning och förslag.
 - Ortnamn från Wikidata (CC0): orter med 1 000–14 999 invånare, cirka
   7 MB i 732 rutor som bara läses när de behövs.
 - Trafik i Cairns (TransLink, CC BY 4.0) är med. Adelaide Metro anger

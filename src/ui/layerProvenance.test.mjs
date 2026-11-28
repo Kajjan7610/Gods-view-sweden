@@ -82,12 +82,15 @@ test('the Swedish filter keeps Swedish layers and any layer that is on', async (
     hasRowControls: () => false,
     subscribeRowControls: () => () => {},
   });
+  // The layer finder leaves a hidden row in place, marked is-filtered.
   const rowIds = () =>
-    [...container.querySelectorAll('[data-layer-id]')].map(
+    [...container.querySelectorAll('[data-layer-id]:not(.is-filtered)')].map(
       (node) => node.dataset.layerId,
     );
   const headings = () =>
-    [...container.querySelectorAll('.data-layer-group-heading')].map((node) =>
+    [
+      ...container.querySelectorAll('.data-layer-group-heading:not(.is-filtered)'),
+    ].map((node) =>
       node.textContent.trim(),
     );
   try {

@@ -4667,10 +4667,8 @@
   "Search places, layers, flights… or ask GEV  ·  > for commands": "場所、レイヤー、航空便を検索… またはGEVに質問 · > でコマンド",
   "No matching command": "一致するコマンドがありません",
   "BROWSE STORIES": "STORIES を見る",
-  "ENTER DEFAULT MODE": "デフォルトモードで開始",
   "Go deeper": "さらに詳しく",
   "Open source. Self-host, fork, add a layer.": "オープンソース。セルフホスト、フォーク、レイヤーの追加が可能。",
-  "Default": "デフォルト",
   "Start with": "ここから始める",
   "Three things to know": "知っておきたい3つのこと",
   "That is all you need to get going.": "これで始める準備は完了です。",
@@ -5673,6 +5671,11 @@
   "Malformed SMHI weather snapshot": "SMHI 天気スナップショットが不正です",
   "Weather Now (Sweden)": "現在の天気（スウェーデン）",
   "SMHI air quality is starting up": "SMHI の大気質を起動しています",
+  "Sweden · SMHI": "スウェーデン · SMHI",
+  "Air quality · Sweden": "大気質 · スウェーデン",
+  "About 75 measuring stations, no key needed, rated on the US AQI and the EEA bands": "測定局約 75 か所（キー不要）。US AQI と EEA の区分で評価",
+  "Stations worldwide from OpenAQ, with your own free key (one per person, never shared)": "OpenAQ の世界各地の観測局（自分の無料キーを使用。1 人 1 つ、共有しない）",
+  "CC BY 4.0 (SMHI) · OpenAQ’s terms and each network’s licence, credited “OpenAQ and the originating network” · the US AQI is calculated by the app": "CC BY 4.0（SMHI）· OpenAQ の規約と各ネットワークのライセンス。クレジットは「OpenAQ と元のネットワーク」· US AQI はアプリが算出",
   "Import {import} MW · export {export} MW": "輸入 {import} MW · 輸出 {export} MW",
   "from {area} {mw}": "{area} から {mw}",
   "to {area} {mw}": "{area} へ {mw}",
@@ -5902,9 +5905,5 @@
   "Needs {envVars} — add one in Provider Settings": "{envVars}のいずれかが必要です。プロバイダー設定で追加してください",
   "CABLE · {name}": "ケーブル · {name}",
   "LANDING POINT · {name}": "陸揚げ地点 · {name}",
-  "Sweden · SMHI": "スウェーデン · SMHI",
-  "Air quality · Sweden": "大気質 · スウェーデン",
-  "About 75 measuring stations, no key needed, rated on the US AQI and the EEA bands": "測定局約 75 か所（キー不要）。US AQI と EEA の区分で評価",
-  "Stations worldwide from OpenAQ, with your own free key (one per person, never shared)": "OpenAQ の世界各地の観測局（自分の無料キーを使用。1 人 1 つ、共有しない）",
-  "CC BY 4.0 (SMHI) · OpenAQ’s terms and each network’s licence, credited “OpenAQ and the originating network” · the US AQI is calculated by the app": "CC BY 4.0（SMHI）· OpenAQ の規約と各ネットワークのライセンス。クレジットは「OpenAQ と元のネットワーク」· US AQI はアプリが算出"
+  "Day": "日"
 }

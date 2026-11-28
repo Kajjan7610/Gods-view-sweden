@@ -267,7 +267,8 @@ test("a cable's record keeps its data's facts, which describeEntity lists", () =
     card.facts.map((fact) => [fact.label, fact.value]),
     [
       ['Owners', 'Kunoa Telecom, Nybor Net'],
-      ['Length km', '2,400 km'],
+      // Swedish fork: lengthKm has its own label (entityContext.js).
+      ['Length', '2,400 km'],
       ['Status', 'In service'],
       ['Website', 'www.kunoa.example'],
     ],
@@ -278,162 +279,180 @@ test("a cable's record keeps its data's facts, which describeEntity lists", () =
   );
 });
 
-test("TeleGeography's bundled cables say nothing beyond their names", () => {
-  const read = (name) =>
-    JSON.parse(
-      readFileSync(
-        new URL(
-          `../../data/local_data/telegeography_submarine_cables/${name}`,
-          import.meta.url,
+test(
+  "TeleGeography's bundled cables say nothing beyond their names",
+  { skip: 'Swedish fork: the TeleGeography cable files are not distributed' },
+  () => {
+    const read = (name) =>
+      JSON.parse(
+        readFileSync(
+          new URL(
+            `../../data/local_data/telegeography_submarine_cables/${name}`,
+            import.meta.url,
+          ),
         ),
-      ),
-    );
-  const state = loaded({
-    _cachedCableJson: read('cable-geo.json'),
-    _cachedLandingJson: read('landing-point-geo.json'),
-  });
-  const own = new Set([
-    'id',
-    'name',
-    'feature',
-    'lat',
-    'lon',
-    'parts',
-    'planned',
-  ]);
-  for (const record of cableAnalystRecords(state))
-    assert.deepEqual(
-      Object.keys(record).filter((field) => !own.has(field)),
-      [],
-      record.id,
-    );
-});
-
-test('a bundled cable laid in pieces is one record, listed and counted once near any piece', () => {
-  const read = (name) =>
-    JSON.parse(
-      readFileSync(
-        new URL(
-          `../../data/local_data/telegeography_submarine_cables/${name}`,
-          import.meta.url,
-        ),
-        'utf8',
-      ),
-    );
-  const cableJson = read('cable-geo.json');
-  const state = loaded({
-    _cachedCableJson: cableJson,
-    _cachedLandingJson: { features: [] },
-  });
-  const records = cableAnalystRecords(state);
-  const cableIds = new Set(
-    cableJson.features.map((feature) => feature.properties.id),
-  );
-  assert.ok(cableJson.features.length > cableIds.size, 'some cables repeat');
-  assert.equal(records.length, cableIds.size, 'one record per cable');
-  // Topaz is drawn as two features: one off Japan, one off Canada.
-  const pieces = cableJson.features.filter(
-    (feature) => feature.properties.id === 'topaz',
-  );
-  assert.equal(pieces.length, 2);
-  const topaz = records.filter((record) => record.name === 'Topaz');
-  assert.equal(topaz.length, 1);
-  const layerId = 'telegeography-submarine-cables';
-  const layer = {
-    id: layerId,
-    name: 'Submarine Cables',
-    enabled: true,
-    module: { getAnalystRecords: () => cableAnalystRecords(state) },
-  };
-  const manager = {
-    layers: new Map([[layerId, layer]]),
-    getAll: () => [layer],
-    isEnabled: () => true,
-  };
-  // A point on each piece's first line.
-  for (const piece of pieces) {
-    const [lon, lat] = piece.geometry.coordinates[0][0];
-    const list = nearbyForLayer(
-      manager,
-      layer,
-      { lat, lon },
-      { radiusKm: 25, limit: 12, query: 'topaz' },
-    );
-    assert.equal(list.count, 1, 'counted once');
-    assert.deepEqual(
-      list.items.map((item) => item.title),
-      ['Topaz'],
-    );
-    assert.equal(list.items[0].distanceKm, 0, 'measured to the nearest piece');
-    assert.equal(list.items[0].identity.lat, lat);
-    assert.equal(list.items[0].identity.lon, lon);
-  }
-});
-
-test('Nearby finds a bundled cable by any of its lines', () => {
-  const read = (name) =>
-    JSON.parse(
-      readFileSync(
-        new URL(
-          `../../data/local_data/telegeography_submarine_cables/${name}`,
-          import.meta.url,
-        ),
-        'utf8',
-      ),
-    );
-  const cableJson = read('cable-geo.json');
-  const state = loaded({
-    _cachedCableJson: cableJson,
-    _cachedLandingJson: { features: [] },
-  });
-  const layerId = 'telegeography-submarine-cables';
-  const layer = {
-    id: layerId,
-    name: 'Submarine Cables',
-    enabled: true,
-    module: { getAnalystRecords: () => cableAnalystRecords(state) },
-  };
-  const manager = {
-    layers: new Map([[layerId, layer]]),
-    getAll: () => [layer],
-    isEnabled: () => true,
-  };
-  // Cables with any drawn vertex within a distance of a point.
-  const withVertexWithin = (here, km) => {
-    const names = new Set();
-    for (const feature of cableJson.features) {
-      for (const line of feature.geometry.coordinates) {
-        if (line.some(([lon, lat]) => greatCircleKm(here, { lat, lon }) <= km))
-          names.add(feature.properties.name);
-      }
-    }
-    return names;
-  };
-  const places = {
-    Marseille: { lat: 43.3, lon: 5.37 },
-    Singapore: { lat: 1.29, lon: 103.85 },
-    Fortaleza: { lat: -3.72, lon: -38.54 },
-  };
-  for (const [place, here] of Object.entries(places)) {
-    const list = nearbyForLayer(manager, layer, here, {
-      radiusKm: 250,
-      limit: 1000,
+      );
+    const state = loaded({
+      _cachedCableJson: read('cable-geo.json'),
+      _cachedLandingJson: read('landing-point-geo.json'),
     });
-    const found = new Set(list.items.map((item) => item.title));
-    assert.equal(found.size, list.count, `${place}: each cable once`);
-    // All cables with a vertex within 230 km must appear. The 250 km
-    // comparison allows for sampling near the edge.
-    const expected = withVertexWithin(here, 250);
-    const missing = [...withVertexWithin(here, 230)].filter(
-      (name) => !found.has(name),
+    const own = new Set([
+      'id',
+      'name',
+      'feature',
+      'lat',
+      'lon',
+      'parts',
+      'planned',
+    ]);
+    for (const record of cableAnalystRecords(state))
+      assert.deepEqual(
+        Object.keys(record).filter((field) => !own.has(field)),
+        [],
+        record.id,
+      );
+  },
+);
+
+test(
+  'a bundled cable laid in pieces is one record, listed and counted once near any piece',
+  { skip: 'Swedish fork: the TeleGeography cable files are not distributed' },
+  () => {
+    const read = (name) =>
+      JSON.parse(
+        readFileSync(
+          new URL(
+            `../../data/local_data/telegeography_submarine_cables/${name}`,
+            import.meta.url,
+          ),
+          'utf8',
+        ),
+      );
+    const cableJson = read('cable-geo.json');
+    const state = loaded({
+      _cachedCableJson: cableJson,
+      _cachedLandingJson: { features: [] },
+    });
+    const records = cableAnalystRecords(state);
+    const cableIds = new Set(
+      cableJson.features.map((feature) => feature.properties.id),
     );
-    assert.deepEqual(missing, [], `${place}: none missed`);
-    assert.ok(
-      list.count >= expected.size * 0.9,
-      `${place}: ${list.count} found, ${expected.size} with a vertex within 250 km`,
+    assert.ok(cableJson.features.length > cableIds.size, 'some cables repeat');
+    assert.equal(records.length, cableIds.size, 'one record per cable');
+    // Topaz is drawn as two features: one off Japan, one off Canada.
+    const pieces = cableJson.features.filter(
+      (feature) => feature.properties.id === 'topaz',
     );
-  }
-});
+    assert.equal(pieces.length, 2);
+    const topaz = records.filter((record) => record.name === 'Topaz');
+    assert.equal(topaz.length, 1);
+    const layerId = 'telegeography-submarine-cables';
+    const layer = {
+      id: layerId,
+      name: 'Submarine Cables',
+      enabled: true,
+      module: { getAnalystRecords: () => cableAnalystRecords(state) },
+    };
+    const manager = {
+      layers: new Map([[layerId, layer]]),
+      getAll: () => [layer],
+      isEnabled: () => true,
+    };
+    // A point on each piece's first line.
+    for (const piece of pieces) {
+      const [lon, lat] = piece.geometry.coordinates[0][0];
+      const list = nearbyForLayer(
+        manager,
+        layer,
+        { lat, lon },
+        { radiusKm: 25, limit: 12, query: 'topaz' },
+      );
+      assert.equal(list.count, 1, 'counted once');
+      assert.deepEqual(
+        list.items.map((item) => item.title),
+        ['Topaz'],
+      );
+      assert.equal(
+        list.items[0].distanceKm,
+        0,
+        'measured to the nearest piece',
+      );
+      assert.equal(list.items[0].identity.lat, lat);
+      assert.equal(list.items[0].identity.lon, lon);
+    }
+  },
+);
+
+test(
+  'Nearby finds a bundled cable by any of its lines',
+  { skip: 'Swedish fork: the TeleGeography cable files are not distributed' },
+  () => {
+    const read = (name) =>
+      JSON.parse(
+        readFileSync(
+          new URL(
+            `../../data/local_data/telegeography_submarine_cables/${name}`,
+            import.meta.url,
+          ),
+          'utf8',
+        ),
+      );
+    const cableJson = read('cable-geo.json');
+    const state = loaded({
+      _cachedCableJson: cableJson,
+      _cachedLandingJson: { features: [] },
+    });
+    const layerId = 'telegeography-submarine-cables';
+    const layer = {
+      id: layerId,
+      name: 'Submarine Cables',
+      enabled: true,
+      module: { getAnalystRecords: () => cableAnalystRecords(state) },
+    };
+    const manager = {
+      layers: new Map([[layerId, layer]]),
+      getAll: () => [layer],
+      isEnabled: () => true,
+    };
+    // Cables with any drawn vertex within a distance of a point.
+    const withVertexWithin = (here, km) => {
+      const names = new Set();
+      for (const feature of cableJson.features) {
+        for (const line of feature.geometry.coordinates) {
+          if (
+            line.some(([lon, lat]) => greatCircleKm(here, { lat, lon }) <= km)
+          )
+            names.add(feature.properties.name);
+        }
+      }
+      return names;
+    };
+    const places = {
+      Marseille: { lat: 43.3, lon: 5.37 },
+      Singapore: { lat: 1.29, lon: 103.85 },
+      Fortaleza: { lat: -3.72, lon: -38.54 },
+    };
+    for (const [place, here] of Object.entries(places)) {
+      const list = nearbyForLayer(manager, layer, here, {
+        radiusKm: 250,
+        limit: 1000,
+      });
+      const found = new Set(list.items.map((item) => item.title));
+      assert.equal(found.size, list.count, `${place}: each cable once`);
+      // All cables with a vertex within 230 km must appear. The 250 km
+      // comparison allows for sampling near the edge.
+      const expected = withVertexWithin(here, 250);
+      const missing = [...withVertexWithin(here, 230)].filter(
+        (name) => !found.has(name),
+      );
+      assert.deepEqual(missing, [], `${place}: none missed`);
+      assert.ok(
+        list.count >= expected.size * 0.9,
+        `${place}: ${list.count} found, ${expected.size} with a vertex within 250 km`,
+      );
+    }
+  },
+);
 
 test('rectangle results open a cable crossing the viewport between vertices', () => {
   const state = loaded({

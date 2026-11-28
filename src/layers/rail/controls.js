@@ -10,6 +10,7 @@ import {
   RAIL_CATEGORY_COLORS,
   RAIL_CATEGORY_LABELS,
   normalizeRailCategories,
+  railTrainName,
   trainReportTimeMs,
 } from './policy.js';
 
@@ -169,7 +170,12 @@ export function createControls({ state, parts, timetable }) {
         result.push({
           // The layer's own key: a train number repeats across operators.
           id: entry.key,
-          name: word(record.label) || word(record.id) || null,
+          // Swedish fork: a Swedish train by its number and destination
+          // ("Train 2861 to Stockholm C"), as its card names it.
+          name:
+            entry.feedId === 'trafikverket-trains'
+              ? railTrainName(entry.feedId, record, t)
+              : word(record.label) || word(record.id) || null,
           route: word(record.routeId),
           headsign: word(record.headsign),
           category: entry.category || null,

@@ -179,9 +179,15 @@ test('OpenSky: the cached snapshot counts unique aircraft with positions', () =>
 test('OpenSky: the count endpoint reports when the aircraft were observed', async (t) => {
   const savedMode = process.env.OPENSKY_AUTH_MODE;
   process.env.OPENSKY_AUTH_MODE = 'anon';
+  // Swedish fork: flights come from adsb.lol unless OpenSky is chosen, and
+  // only OpenSky's global snapshot is counted.
+  const savedSource = process.env.FLIGHTS_SOURCE;
+  process.env.FLIGHTS_SOURCE = 'opensky';
   t.after(() => {
     if (savedMode === undefined) delete process.env.OPENSKY_AUTH_MODE;
     else process.env.OPENSKY_AUTH_MODE = savedMode;
+    if (savedSource === undefined) delete process.env.FLIGHTS_SOURCE;
+    else process.env.FLIGHTS_SOURCE = savedSource;
   });
   let now = 1_800_000_000_000;
   const observedAt = now - 300_000;
@@ -225,59 +231,65 @@ test('OpenSky: the count endpoint reports when the aircraft were observed', asyn
 const tle = (norad) =>
   `SAT ${norad}\n1 ${norad}U 98067A   26001.00000000  .00000000  00000-0  00000-0 0  9990\n2 ${norad}  51.6400 000.0000 0000000   0.0000   0.0000 15.50000000    00\n`;
 
-test('each local composition reads counts from its own CelesTrak cache and deduplicates paired records', async (t) => {
-  const now = 1_800_000_000_000;
-  const stationsCount = { layerId: 'satellites', count: 3, at: now };
-  const combinedCount = { ...stationsCount, count: 4 };
-  t.mock.method(Date, 'now', () => now);
-  t.mock.method(fsp, 'readFile', async () => {
-    throw new Error('fixture cache missing');
-  });
-  t.mock.method(fsp, 'mkdir', async () => {});
-  t.mock.method(fsp, 'writeFile', async () => {});
-  t.mock.method(fsp, 'rename', async () => {});
-  const upstream = t.mock.method(globalThis, 'fetch', async (url) => {
-    const group = new URL(url).searchParams.get('GROUP');
-    const orphan = 'ORPHAN\n1 12345U trailing\n';
-    const body =
-      group === 'stations'
-        ? tle('25544') + tle('A0000') + tle('   42')
-        : tle('25544') + tle('00042') + tle('20580') + orphan;
-    return new Response(body);
-  });
+test(
+  'each local composition reads counts from its own CelesTrak cache and deduplicates paired records',
+  {
+    skip: 'Swedish fork: CelesTrak runs on its own GP-CSV transport (space/celestrakUpstream.js); its count is tested in src/tooling/spaceProviders.test.mjs',
+  },
+  async (t) => {
+    const now = 1_800_000_000_000;
+    const stationsCount = { layerId: 'satellites', count: 3, at: now };
+    const combinedCount = { ...stationsCount, count: 4 };
+    t.mock.method(Date, 'now', () => now);
+    t.mock.method(fsp, 'readFile', async () => {
+      throw new Error('fixture cache missing');
+    });
+    t.mock.method(fsp, 'mkdir', async () => {});
+    t.mock.method(fsp, 'writeFile', async () => {});
+    t.mock.method(fsp, 'rename', async () => {});
+    const upstream = t.mock.method(globalThis, 'fetch', async (url) => {
+      const group = new URL(url).searchParams.get('GROUP');
+      const orphan = 'ORPHAN\n1 12345U trailing\n';
+      const body =
+        group === 'stations'
+          ? tle('25544') + tle('A0000') + tle('   42')
+          : tle('25544') + tle('00042') + tle('20580') + orphan;
+      return new Response(body);
+    });
 
-  function compose() {
-    const routes = new Map();
-    const server = {
-      middlewares: { use: (route, handler) => routes.set(route, handler) },
-    };
-    for (const plugin of localProviderPlugins()) {
-      if (plugin.name === 'celestrak-proxy' || plugin.name === 'layer-counts')
-        plugin.configureServer(server);
+    function compose() {
+      const routes = new Map();
+      const server = {
+        middlewares: { use: (route, handler) => routes.set(route, handler) },
+      };
+      for (const plugin of localProviderPlugins()) {
+        if (plugin.name === 'celestrak-proxy' || plugin.name === 'layer-counts')
+          plugin.configureServer(server);
+      }
+      return routes;
     }
-    return routes;
-  }
 
-  async function satelliteCount(routes) {
-    const rows = await countRows(routes.get('/api/layer-counts'));
-    return rows.find(({ layerId }) => layerId === 'satellites');
-  }
+    async function satelliteCount(routes) {
+      const rows = await countRows(routes.get('/api/layer-counts'));
+      return rows.find(({ layerId }) => layerId === 'satellites');
+    }
 
-  const first = compose();
-  const warmed = await ask(first.get('/api/celestrak'), { url: '/stations' });
-  assert.equal(warmed.status, 200);
-  assert.deepEqual(await satelliteCount(first), stationsCount);
-  assert.equal(
-    (await ask(first.get('/api/celestrak'), { url: '/visual' })).status,
-    200,
-  );
-  assert.deepEqual(await satelliteCount(first), combinedCount);
+    const first = compose();
+    const warmed = await ask(first.get('/api/celestrak'), { url: '/stations' });
+    assert.equal(warmed.status, 200);
+    assert.deepEqual(await satelliteCount(first), stationsCount);
+    assert.equal(
+      (await ask(first.get('/api/celestrak'), { url: '/visual' })).status,
+      200,
+    );
+    assert.deepEqual(await satelliteCount(first), combinedCount);
 
-  const second = compose();
-  assert.equal(await satelliteCount(second), undefined);
-  assert.deepEqual(await satelliteCount(first), combinedCount);
-  assert.equal(upstream.mock.callCount(), 2);
-});
+    const second = compose();
+    assert.equal(await satelliteCount(second), undefined);
+    assert.deepEqual(await satelliteCount(first), combinedCount);
+    assert.equal(upstream.mock.callCount(), 2);
+  },
+);
 
 async function cacheDir(t, { firmsKey } = {}) {
   const previous = process.cwd();
@@ -296,176 +308,197 @@ async function cacheDir(t, { firmsKey } = {}) {
   return dir;
 }
 
-test('CelesTrak cold counts read only existing core TLE caches', async (t) => {
-  await cacheDir(t);
-  const now = 1_800_000_000_000;
-  for (const [file, age, body] of [
-    ['celestrak-stations', 1000, tle('25544') + tle('A0000')],
-    ['celestrak-visual', 2000, tle('25544') + tle('20580')],
-    [
-      'celestrak-geo',
-      3000,
-      'BROKEN PAIR\n1 99999U trailing\n2 99998 trailing\n',
-    ],
-    ['celestrak-active', 4000, tle('33333')],
-    ['celestrak-starlink', 5000, tle('44444')],
-    ['celestrak-satcat-stations', 6000, tle('55555')],
-  ]) {
-    await writeFile(
-      `.gev-cache/${file}.json`,
-      JSON.stringify({ at: now - age, body }),
+test(
+  'CelesTrak cold counts read only existing core TLE caches',
+  {
+    skip: 'Swedish fork: CelesTrak runs on its own GP-CSV transport (space/celestrakUpstream.js); its count is tested in src/tooling/spaceProviders.test.mjs',
+  },
+  async (t) => {
+    await cacheDir(t);
+    const now = 1_800_000_000_000;
+    for (const [file, age, body] of [
+      ['celestrak-stations', 1000, tle('25544') + tle('A0000')],
+      ['celestrak-visual', 2000, tle('25544') + tle('20580')],
+      [
+        'celestrak-geo',
+        3000,
+        'BROKEN PAIR\n1 99999U trailing\n2 99998 trailing\n',
+      ],
+      ['celestrak-active', 4000, tle('33333')],
+      ['celestrak-starlink', 5000, tle('44444')],
+      ['celestrak-satcat-stations', 6000, tle('55555')],
+    ]) {
+      await writeFile(
+        `.gev-cache/${file}.json`,
+        JSON.stringify({ at: now - age, body }),
+      );
+    }
+    await writeFile('.gev-cache/celestrak-science.json', '{');
+    const upstream = t.mock.method(globalThis, 'fetch', () => {
+      throw new Error('counts must not fetch');
+    });
+    const handler = endpointHandler({
+      satellites: celestrakProxy().api.readLayerCount,
+    });
+    const readCount = () => countRows(handler);
+    const expected = [{ layerId: 'satellites', count: 3, at: now - 2000 }];
+    assert.deepEqual(await readCount(), expected);
+
+    const before = (await fsp.readdir('.gev-cache')).sort();
+    const read = t.mock.method(fsp, 'readFile');
+    const write = t.mock.method(fsp, 'writeFile');
+    const rename = t.mock.method(fsp, 'rename');
+    assert.deepEqual(await Promise.all([readCount(), readCount()]), [
+      expected,
+      expected,
+    ]);
+    const reads = read.mock.calls.map(({ arguments: [file] }) =>
+      path.basename(file),
     );
-  }
-  await writeFile('.gev-cache/celestrak-science.json', '{');
-  const upstream = t.mock.method(globalThis, 'fetch', () => {
-    throw new Error('counts must not fetch');
-  });
-  const handler = endpointHandler({
-    satellites: celestrakProxy().api.readLayerCount,
-  });
-  const readCount = () => countRows(handler);
-  const expected = [{ layerId: 'satellites', count: 3, at: now - 2000 }];
-  assert.deepEqual(await readCount(), expected);
+    assert.equal(
+      reads.length,
+      new Set(reads).size,
+      'overlap reads each file once',
+    );
+    assert.ok(reads.includes('celestrak-stations.json'));
+    assert.ok(reads.includes('celestrak-visual.json'));
+    assert.ok(
+      !reads.some((file) => /celestrak-(?:active|starlink|satcat-)/.test(file)),
+      'the count only opens raw core-group caches',
+    );
+    assert.equal(upstream.mock.callCount(), 0);
+    assert.equal(write.mock.callCount(), 0);
+    assert.equal(rename.mock.callCount(), 0);
+    assert.deepEqual((await fsp.readdir('.gev-cache')).sort(), before);
 
-  const before = (await fsp.readdir('.gev-cache')).sort();
-  const read = t.mock.method(fsp, 'readFile');
-  const write = t.mock.method(fsp, 'writeFile');
-  const rename = t.mock.method(fsp, 'rename');
-  assert.deepEqual(await Promise.all([readCount(), readCount()]), [
-    expected,
-    expected,
-  ]);
-  const reads = read.mock.calls.map(({ arguments: [file] }) =>
-    path.basename(file),
-  );
-  assert.equal(
-    reads.length,
-    new Set(reads).size,
-    'overlap reads each file once',
-  );
-  assert.ok(reads.includes('celestrak-stations.json'));
-  assert.ok(reads.includes('celestrak-visual.json'));
-  assert.ok(
-    !reads.some((file) => /celestrak-(?:active|starlink|satcat-)/.test(file)),
-    'the count only opens raw core-group caches',
-  );
-  assert.equal(upstream.mock.callCount(), 0);
-  assert.equal(write.mock.callCount(), 0);
-  assert.equal(rename.mock.callCount(), 0);
-  assert.deepEqual((await fsp.readdir('.gev-cache')).sort(), before);
+    await writeFile(
+      '.gev-cache/celestrak-visual.json',
+      JSON.stringify({
+        at: now,
+        body: tle('25544') + tle('20580') + tle('12345'),
+      }),
+    );
+    assert.deepEqual(await readCount(), [
+      { layerId: 'satellites', count: 4, at: now - 1000 },
+    ]);
+  },
+);
 
-  await writeFile(
-    '.gev-cache/celestrak-visual.json',
-    JSON.stringify({
-      at: now,
-      body: tle('25544') + tle('20580') + tle('12345'),
-    }),
-  );
-  assert.deepEqual(await readCount(), [
-    { layerId: 'satellites', count: 4, at: now - 1000 },
-  ]);
-});
-
-test('CelesTrak counts prefer a fresh in-memory feed over an overlapping raw disk read', async (t) => {
-  const now = 1_800_000_000_000;
-  const stale = JSON.stringify({ at: now - 7 * 3600_000, body: tle('25544') });
-  const fresh = tle('25544') + tle('20580');
-  const staleRead = Promise.withResolvers();
-  const countReading = Promise.withResolvers();
-  let firstRead = true;
-  t.after(() => staleRead.resolve(stale));
-  t.mock.method(Date, 'now', () => now);
-  t.mock.method(fsp, 'readFile', async (file) => {
-    if (path.basename(file) !== 'celestrak-stations.json')
-      throw new Error('fixture cache missing');
-    if (!firstRead) return stale;
-    firstRead = false;
-    countReading.resolve();
-    return staleRead.promise;
-  });
-  for (const method of ['mkdir', 'writeFile', 'rename'])
-    t.mock.method(fsp, method, async () => {});
-  const upstream = t.mock.method(
-    globalThis,
-    'fetch',
-    async () => new Response(fresh),
-  );
-  const routes = new Map();
-  const plugin = celestrakProxy();
-  plugin.configureServer({
-    middlewares: { use: (route, handler) => routes.set(route, handler) },
-  });
-  const feed = () => ask(routes.get('/api/celestrak'), { url: '/stations' });
-  const counts = endpointHandler({ satellites: plugin.api.readLayerCount });
-  const pendingCount = countRows(counts);
-  await countReading.promise;
-  try {
-    const refresh = await feed();
-    assert.equal(refresh.body, fresh);
-    assert.equal(refresh.headers['x-tle-cache'], 'MISS');
-  } finally {
-    staleRead.resolve(stale);
-  }
-
-  assert.deepEqual(await pendingCount, [
-    { layerId: 'satellites', count: 2, at: now },
-  ]);
-  const next = await feed();
-  assert.equal(next.body, fresh);
-  assert.equal(next.headers['x-tle-cache'], 'HIT');
-  assert.equal(upstream.mock.callCount(), 1);
-});
-
-test('CelesTrak counts reflect the last usable cache when atomic TLE persistence fails', async (t) => {
-  await cacheDir(t);
-  const raw = path.resolve('.gev-cache/celestrak-stations.json');
-  const at = 1_800_000_000_000;
-  const now = at + 7 * 3600_000;
-  const old = { at, body: tle('25544') };
-  const fresh = old.body + tle('20580');
-  await writeFile(raw, JSON.stringify(old));
-  t.mock.method(Date, 'now', () => now);
-  const upstream = t.mock.method(
-    globalThis,
-    'fetch',
-    async () => new Response(fresh),
-  );
-  t.mock.method(console, 'warn', () => {});
-  const rename = fsp.rename;
-  let interrupt = true;
-  t.mock.method(fsp, 'rename', async (from, to) => {
-    if (interrupt && to === raw) throw new Error('interrupted write');
-    await rename(from, to);
-  });
-
-  async function refresh(plugin) {
+test(
+  'CelesTrak counts prefer a fresh in-memory feed over an overlapping raw disk read',
+  {
+    skip: 'Swedish fork: CelesTrak runs on its own GP-CSV transport (space/celestrakUpstream.js); its count is tested in src/tooling/spaceProviders.test.mjs',
+  },
+  async (t) => {
+    const now = 1_800_000_000_000;
+    const stale = JSON.stringify({
+      at: now - 7 * 3600_000,
+      body: tle('25544'),
+    });
+    const fresh = tle('25544') + tle('20580');
+    const staleRead = Promise.withResolvers();
+    const countReading = Promise.withResolvers();
+    let firstRead = true;
+    t.after(() => staleRead.resolve(stale));
+    t.mock.method(Date, 'now', () => now);
+    t.mock.method(fsp, 'readFile', async (file) => {
+      if (path.basename(file) !== 'celestrak-stations.json')
+        throw new Error('fixture cache missing');
+      if (!firstRead) return stale;
+      firstRead = false;
+      countReading.resolve();
+      return staleRead.promise;
+    });
+    for (const method of ['mkdir', 'writeFile', 'rename'])
+      t.mock.method(fsp, method, async () => {});
+    const upstream = t.mock.method(
+      globalThis,
+      'fetch',
+      async () => new Response(fresh),
+    );
     const routes = new Map();
+    const plugin = celestrakProxy();
     plugin.configureServer({
       middlewares: { use: (route, handler) => routes.set(route, handler) },
     });
-    const response = await ask(routes.get('/api/celestrak'), {
-      url: '/stations',
+    const feed = () => ask(routes.get('/api/celestrak'), { url: '/stations' });
+    const counts = endpointHandler({ satellites: plugin.api.readLayerCount });
+    const pendingCount = countRows(counts);
+    await countReading.promise;
+    try {
+      const refresh = await feed();
+      assert.equal(refresh.body, fresh);
+      assert.equal(refresh.headers['x-tle-cache'], 'MISS');
+    } finally {
+      staleRead.resolve(stale);
+    }
+
+    assert.deepEqual(await pendingCount, [
+      { layerId: 'satellites', count: 2, at: now },
+    ]);
+    const next = await feed();
+    assert.equal(next.body, fresh);
+    assert.equal(next.headers['x-tle-cache'], 'HIT');
+    assert.equal(upstream.mock.callCount(), 1);
+  },
+);
+
+test(
+  'CelesTrak counts reflect the last usable cache when atomic TLE persistence fails',
+  {
+    skip: 'Swedish fork: CelesTrak runs on its own GP-CSV transport (space/celestrakUpstream.js); its count is tested in src/tooling/spaceProviders.test.mjs',
+  },
+  async (t) => {
+    await cacheDir(t);
+    const raw = path.resolve('.gev-cache/celestrak-stations.json');
+    const at = 1_800_000_000_000;
+    const now = at + 7 * 3600_000;
+    const old = { at, body: tle('25544') };
+    const fresh = old.body + tle('20580');
+    await writeFile(raw, JSON.stringify(old));
+    t.mock.method(Date, 'now', () => now);
+    const upstream = t.mock.method(
+      globalThis,
+      'fetch',
+      async () => new Response(fresh),
+    );
+    t.mock.method(console, 'warn', () => {});
+    const rename = fsp.rename;
+    let interrupt = true;
+    t.mock.method(fsp, 'rename', async (from, to) => {
+      if (interrupt && to === raw) throw new Error('interrupted write');
+      await rename(from, to);
     });
-    assert.equal(response.body, fresh);
-    assert.equal(response.headers['x-tle-cache'], 'MISS');
-  }
 
-  const first = celestrakProxy();
-  await refresh(first);
-  assert.deepEqual(await first.api.readLayerCount(), { count: 2, at: now });
-  assert.deepEqual(JSON.parse(await fsp.readFile(raw, 'utf8')), old);
-  const cold = celestrakProxy();
-  assert.deepEqual(await cold.api.readLayerCount(), { count: 1, at });
+    async function refresh(plugin) {
+      const routes = new Map();
+      plugin.configureServer({
+        middlewares: { use: (route, handler) => routes.set(route, handler) },
+      });
+      const response = await ask(routes.get('/api/celestrak'), {
+        url: '/stations',
+      });
+      assert.equal(response.body, fresh);
+      assert.equal(response.headers['x-tle-cache'], 'MISS');
+    }
 
-  interrupt = false;
-  await refresh(cold);
-  assert.deepEqual(await celestrakProxy().api.readLayerCount(), {
-    count: 2,
-    at: now,
-  });
-  assert.deepEqual(await fsp.readdir('.gev-cache'), [path.basename(raw)]);
-  assert.equal(upstream.mock.callCount(), 2);
-});
+    const first = celestrakProxy();
+    await refresh(first);
+    assert.deepEqual(await first.api.readLayerCount(), { count: 2, at: now });
+    assert.deepEqual(JSON.parse(await fsp.readFile(raw, 'utf8')), old);
+    const cold = celestrakProxy();
+    assert.deepEqual(await cold.api.readLayerCount(), { count: 1, at });
+
+    interrupt = false;
+    await refresh(cold);
+    assert.deepEqual(await celestrakProxy().api.readLayerCount(), {
+      count: 2,
+      at: now,
+    });
+    assert.deepEqual(await fsp.readdir('.gev-cache'), [path.basename(raw)]);
+    assert.equal(upstream.mock.callCount(), 2);
+  },
+);
 
 test('CCTV: no count before the catalog is built, never building it to count', async (t) => {
   const saved = { ...process.env };

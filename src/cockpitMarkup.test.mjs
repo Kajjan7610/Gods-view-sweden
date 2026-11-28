@@ -1299,7 +1299,8 @@ test('the view switcher stands beside the corner column, and the right column st
   );
   assert.match(
     fs.readFileSync(path.join(ROOT, 'src/ui/styles/mobile-shell.css'), 'utf8'),
-    /body\.mobile-shell:not\(\.cockpit-mode\) #view-switcher \{\s*right: 12px;\s*bottom: calc\(var\(--mobile-tab-space\) \+ 106px \+ var\(--world-timeline-lift, 0px\)\);\s*\}/,
+    // Upstream's phone dock (one row above the tab bar) sets the height.
+    /body\.mobile-shell:not\(\.cockpit-mode\) #view-switcher \{\s*right: 12px;\s*bottom: calc\(\s*var\(--mobile-tab-space\) \+ 74px \+ var\(--world-timeline-lift, 0px\)\s*\);\s*\}/,
   );
   // The right panel column stops above it.
   const layout = fs.readFileSync(

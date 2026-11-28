@@ -193,9 +193,16 @@ test('every GP group is asked for as CSV, cached under its own file, and an answ
   t.mock.method(console, 'warn', () => {});
   const formats = [];
   const written = [];
+  // The cache is written to a temporary sibling, then renamed over the file.
   t.mock.method(fsp, 'writeFile', async (file) => {
-    written.push(String(file).split(/[\\/]/).pop());
+    written.push(
+      String(file)
+        .split(/[\\/]/)
+        .pop()
+        .replace(/\.[0-9a-f-]{36}\.tmp$/, ''),
+    );
   });
+  t.mock.method(fsp, 'rename', async () => {});
   let answer = () => new Response(GP);
   t.mock.method(globalThis, 'fetch', async (url) => {
     formats.push(new URL(url).searchParams.getAll('FORMAT').join('&'));
@@ -807,4 +814,57 @@ test('no code asks CelesTrak for the TLE format, and CSV is asked for as documen
     );
   assert.deepEqual(offenders(tleFormat), []);
   assert.deepEqual(offenders(lowercaseCsv), []);
+});
+
+// Swedish fork: the layer panel's satellite count, read from the GP rows the
+// proxy holds for the core groups (server/providers/space/celestrak.js), each
+// object once, without warming a route or asking CelesTrak.
+const gpObject = (id) => ({
+  ...ISS_FIELDS,
+  OBJECT_NAME: `SAT ${id}`,
+  NORAD_CAT_ID: String(id),
+});
+
+test('the satellite count reads the core groups’ GP rows, each object once', async (t) => {
+  isolateDisk(t);
+  t.mock.method(console, 'warn', () => {});
+  const bodies = {
+    stations: gpCsv(gpObject(25544), gpObject(100000), gpObject(42)),
+    visual: gpCsv(gpObject(25544), gpObject(42), gpObject(20580)),
+  };
+  t.mock.method(
+    globalThis,
+    'fetch',
+    async (url) => new Response(bodies[new URL(url).searchParams.get('GROUP')]),
+  );
+  const plugin = celestrakProxy();
+  const request = install(plugin);
+  assert.equal(await plugin.api.readLayerCount(), null, 'nothing cached yet');
+  assert.equal((await request('/api/celestrak', '/stations')).status, 200);
+  assert.equal((await plugin.api.readLayerCount())?.count, 3);
+  assert.equal((await request('/api/celestrak', '/visual')).status, 200);
+  const both = await plugin.api.readLayerCount();
+  assert.equal(both.count, 4, '25544 and 42 counted once');
+  assert.ok(Number.isFinite(both.at));
+});
+
+test('a cold satellite count reads the cached GP files and asks CelesTrak nothing', async (t) => {
+  const savedAt = 1_790_000_000_000;
+  t.mock.method(fsp, 'readFile', async (file) => {
+    if (String(file).endsWith('celestrak-gp-csv-stations.json'))
+      return JSON.stringify({
+        at: savedAt,
+        body: gpCsv(gpObject(25544), gpObject(48274)),
+      });
+    throw Error('no cache');
+  });
+  const upstream = t.mock.method(globalThis, 'fetch', async () =>
+    assert.fail('the count asks CelesTrak nothing'),
+  );
+  const plugin = celestrakProxy();
+  assert.deepEqual(await plugin.api.readLayerCount(), {
+    count: 2,
+    at: savedAt,
+  });
+  assert.equal(upstream.mock.callCount(), 0);
 });

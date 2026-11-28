@@ -49,61 +49,71 @@ function harness(dir) {
   };
 }
 
-test('a current symlink switched mid-request still serves one run', async (t) => {
-  const root = mkdtempSync(path.join(os.tmpdir(), 'aq-field-runs-'));
-  t.after(() => rmSync(root, { recursive: true, force: true }));
-  // Two runs side by side; `current` points at the first.
-  const runA = path.join(root, 'run-a');
-  const runB = path.join(root, 'run-b');
-  cpSync(FIXTURE, runA, { recursive: true });
-  cpSync(FIXTURE, runB, { recursive: true });
-  const manifestB = JSON.parse(
-    readFileSync(path.join(runB, 'manifest.json'), 'utf8'),
-  );
-  manifestB.run = `${manifestB.run}-b`;
-  writeFileSync(path.join(runB, 'manifest.json'), JSON.stringify(manifestB));
-  const grid = 'europe/024/aqi.u16';
-  const bytesA = readFileSync(path.join(runA, grid));
-  // The second run's grid differs in every byte.
-  writeFileSync(
-    path.join(runB, grid),
-    Buffer.from(bytesA.map((byte) => byte ^ 0xff)),
-  );
-  const current = path.join(root, 'current');
-  symlinkSync(runA, current);
-  const runAName = JSON.parse(
-    readFileSync(path.join(runA, 'manifest.json'), 'utf8'),
-  ).run;
+test(
+  'a current symlink switched mid-request still serves one run',
+  {
+    // Swedish fork: Windows makes a symlink only with a privilege, and a
+    // junction in its place resolves differently when swapped.
+    skip:
+      process.platform === 'win32' &&
+      'Windows: symlinks need a privilege; the fork ships no model field',
+  },
+  async (t) => {
+    const root = mkdtempSync(path.join(os.tmpdir(), 'aq-field-runs-'));
+    t.after(() => rmSync(root, { recursive: true, force: true }));
+    // Two runs side by side; `current` points at the first.
+    const runA = path.join(root, 'run-a');
+    const runB = path.join(root, 'run-b');
+    cpSync(FIXTURE, runA, { recursive: true });
+    cpSync(FIXTURE, runB, { recursive: true });
+    const manifestB = JSON.parse(
+      readFileSync(path.join(runB, 'manifest.json'), 'utf8'),
+    );
+    manifestB.run = `${manifestB.run}-b`;
+    writeFileSync(path.join(runB, 'manifest.json'), JSON.stringify(manifestB));
+    const grid = 'europe/024/aqi.u16';
+    const bytesA = readFileSync(path.join(runA, grid));
+    // The second run's grid differs in every byte.
+    writeFileSync(
+      path.join(runB, grid),
+      Buffer.from(bytesA.map((byte) => byte ^ 0xff)),
+    );
+    const current = path.join(root, 'current');
+    symlinkSync(runA, current);
+    const runAName = JSON.parse(
+      readFileSync(path.join(runA, 'manifest.json'), 'utf8'),
+    ).run;
 
-  // Switch `current` to the second run right after the first run's manifest
-  // is opened: between the request's manifest check and its grid read.
-  const open = fsPromises.open;
-  let switched = false;
-  t.mock.method(fsPromises, 'open', async (file, ...rest) => {
-    const handle = await open(file, ...rest);
-    if (!switched && String(file).endsWith('manifest.json')) {
-      switched = true;
-      const next = path.join(root, 'next');
-      symlinkSync(runB, next);
-      renameSync(next, current);
-    }
-    return handle;
-  });
-  syncBuiltinESMExports();
-  t.after(() => {
-    t.mock.restoreAll();
+    // Switch `current` to the second run right after the first run's manifest
+    // is opened: between the request's manifest check and its grid read.
+    const open = fsPromises.open;
+    let switched = false;
+    t.mock.method(fsPromises, 'open', async (file, ...rest) => {
+      const handle = await open(file, ...rest);
+      if (!switched && String(file).endsWith('manifest.json')) {
+        switched = true;
+        const next = path.join(root, 'next');
+        symlinkSync(runB, next);
+        renameSync(next, current);
+      }
+      return handle;
+    });
     syncBuiltinESMExports();
-  });
+    t.after(() => {
+      t.mock.restoreAll();
+      syncBuiltinESMExports();
+    });
 
-  const answer = await harness(current)(
-    `/grid/${grid}?run=${encodeURIComponent(runAName)}`,
-  );
-  assert.equal(switched, true);
-  assert.equal(answer.status, 200);
-  assert.deepEqual(Buffer.from(answer.body), bytesA);
-  // The next request reads the new run, and refuses the old one's grids.
-  const after = await harness(current)(
-    `/grid/${grid}?run=${encodeURIComponent(runAName)}`,
-  );
-  assert.equal(after.status, 409);
-});
+    const answer = await harness(current)(
+      `/grid/${grid}?run=${encodeURIComponent(runAName)}`,
+    );
+    assert.equal(switched, true);
+    assert.equal(answer.status, 200);
+    assert.deepEqual(Buffer.from(answer.body), bytesA);
+    // The next request reads the new run, and refuses the old one's grids.
+    const after = await harness(current)(
+      `/grid/${grid}?run=${encodeURIComponent(runAName)}`,
+    );
+    assert.equal(after.status, 409);
+  },
+);

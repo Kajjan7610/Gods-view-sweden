@@ -69,8 +69,8 @@ OpenStreetMap; ett gratis ArcGIS Location Platform-konto, nyckel med bara
 Basemaps), **ENTSO-E** (flödena i lagret Kraftsystemet, från
 den europeiska transparensplattformen), **NASA FIRMS**
 (bränder, öppna data), **CESIUM ION** (fler kartor, terräng och Googles
-3D-städer; gratis för icke-kommersiella personliga projekt) och
-**AISSTREAM** (fartyg; inga publicerade villkor). **OPENSKY** och **TOMTOM** finns kvar i panelen från
+3D-städer; gratis för icke-kommersiella personliga projekt),
+**AISSTREAM** (fartyg; inga publicerade villkor) och **OPENAQ** (luftkvalitet i resten av världen; Sveriges stationer kommer från SMHI utan nyckel. En gratis nyckel per person som inte får delas; OpenAQ:s villkor och varje mätnäts licens gäller, och OpenAQ ser vilka områden din nyckel frågar om). **OPENSKY** och **TOMTOM** finns kvar i panelen från
 originalet, men deras villkor kräver tillstånd för en app som den här, så
 den svenska versionen använder dem inte. Flyg kommer i stället från
 adsb.lol (öppna data, ODbL), utan nyckel.

@@ -5212,10 +5212,8 @@
   "Search places, layers, flights… or ask GEV  ·  > for commands": "ابحث عن أماكن وطبقات ورحلات جوية… أو اسأل GEV · > للأوامر",
   "No matching command": "لا يوجد أمر مطابق",
   "BROWSE STORIES": "تصفح القصص",
-  "ENTER DEFAULT MODE": "ادخل الوضع الافتراضي",
   "Go deeper": "تعمّق أكثر",
   "Open source. Self-host, fork, add a layer.": "مفتوح المصدر. استضفه بنفسك، أنشئ نسخة، أضف طبقة.",
-  "Default": "الافتراضي",
   "Start with": "ابدأ بـ",
   "Three things to know": "ثلاثة أمور يجب معرفتها",
   "That is all you need to get going.": "هذا كل ما تحتاج إليه للبدء.",
@@ -6278,6 +6276,11 @@
   "Malformed SMHI weather snapshot": "لقطة طقس SMHI مشوّهة",
   "Weather Now (Sweden)": "الطقس الآن (السويد)",
   "SMHI air quality is starting up": "جودة الهواء من SMHI قيد البدء",
+  "Sweden · SMHI": "السويد · SMHI",
+  "Air quality · Sweden": "جودة الهواء · السويد",
+  "About 75 measuring stations, no key needed, rated on the US AQI and the EEA bands": "نحو 75 محطة قياس، دون حاجة إلى مفتاح، مُقيَّمة وفق US AQI وفئات EEA",
+  "Stations worldwide from OpenAQ, with your own free key (one per person, never shared)": "محطات حول العالم من OpenAQ، بمفتاحك المجاني الخاص (مفتاح واحد لكل شخص، لا يُشارَك أبدًا)",
+  "CC BY 4.0 (SMHI) · OpenAQ’s terms and each network’s licence, credited “OpenAQ and the originating network” · the US AQI is calculated by the app": "CC BY 4.0 (SMHI) · شروط OpenAQ وترخيص كل شبكة، مع الإسناد «OpenAQ والشبكة الأصلية» · يحسب التطبيق US AQI",
   "Import {import} MW · export {export} MW": "استيراد {import} ميغاواط · تصدير {export} ميغاواط",
   "from {area} {mw}": "من {area} {mw}",
   "to {area} {mw}": "إلى {area} {mw}",
@@ -6517,9 +6520,5 @@
   "Needs {envVars} — add one in Provider Settings": "يحتاج إلى {envVars} — أضف أحدها في إعدادات المزوّدين",
   "CABLE · {name}": "كابل · {name}",
   "LANDING POINT · {name}": "نقطة إنزال · {name}",
-  "Sweden · SMHI": "السويد · SMHI",
-  "Air quality · Sweden": "جودة الهواء · السويد",
-  "About 75 measuring stations, no key needed, rated on the US AQI and the EEA bands": "نحو 75 محطة قياس، دون حاجة إلى مفتاح، مُقيَّمة وفق US AQI وفئات EEA",
-  "Stations worldwide from OpenAQ, with your own free key (one per person, never shared)": "محطات حول العالم من OpenAQ، بمفتاحك المجاني الخاص (مفتاح واحد لكل شخص، لا يُشارَك أبدًا)",
-  "CC BY 4.0 (SMHI) · OpenAQ’s terms and each network’s licence, credited “OpenAQ and the originating network” · the US AQI is calculated by the app": "CC BY 4.0 (SMHI) · شروط OpenAQ وترخيص كل شبكة، مع الإسناد «OpenAQ والشبكة الأصلية» · يحسب التطبيق US AQI"
+  "Day": "اليوم"
 }

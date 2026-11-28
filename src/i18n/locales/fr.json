@@ -4885,10 +4885,8 @@
   "Search places, layers, flights… or ask GEV  ·  > for commands": "Recherchez des lieux, des couches, des vols… ou interrogez GEV · > pour les commandes",
   "No matching command": "Aucune commande correspondante",
   "BROWSE STORIES": "PARCOURIR LES STORIES",
-  "ENTER DEFAULT MODE": "ENTRER EN MODE PAR DÉFAUT",
   "Go deeper": "Aller plus loin",
   "Open source. Self-host, fork, add a layer.": "Open source. Hébergez-le, forkez-le, ajoutez une couche.",
-  "Default": "Par défaut",
   "Start with": "Commencer par",
   "Three things to know": "Trois choses à savoir",
   "That is all you need to get going.": "C’est tout ce qu’il vous faut pour commencer.",
@@ -5915,6 +5913,11 @@
   "Malformed SMHI weather snapshot": "Instantané météo SMHI mal formé",
   "Weather Now (Sweden)": "Météo actuelle (Suède)",
   "SMHI air quality is starting up": "Qualité de l'air SMHI en cours de démarrage",
+  "Sweden · SMHI": "Suède · SMHI",
+  "Air quality · Sweden": "Qualité de l’air · Suède",
+  "About 75 measuring stations, no key needed, rated on the US AQI and the EEA bands": "Environ 75 stations de mesure, sans clé, évaluées selon l’US AQI et les classes de l’AEE",
+  "Stations worldwide from OpenAQ, with your own free key (one per person, never shared)": "Stations du monde entier d’OpenAQ, avec votre propre clé gratuite (une par personne, jamais partagée)",
+  "CC BY 4.0 (SMHI) · OpenAQ’s terms and each network’s licence, credited “OpenAQ and the originating network” · the US AQI is calculated by the app": "CC BY 4.0 (SMHI) · conditions d’OpenAQ et licence de chaque réseau, avec la mention « OpenAQ et le réseau d’origine » · l’US AQI est calculé par l’application",
   "Import {import} MW · export {export} MW": "Import {import} MW · export {export} MW",
   "from {area} {mw}": "depuis {area} {mw}",
   "to {area} {mw}": "vers {area} {mw}",
@@ -6148,9 +6151,5 @@
   "Needs {envVars} — add one in Provider Settings": "Nécessite {envVars} — en ajouter une dans les paramètres des fournisseurs",
   "CABLE · {name}": "CÂBLE · {name}",
   "LANDING POINT · {name}": "POINT D'ATTERRAGE · {name}",
-  "Sweden · SMHI": "Suède · SMHI",
-  "Air quality · Sweden": "Qualité de l’air · Suède",
-  "About 75 measuring stations, no key needed, rated on the US AQI and the EEA bands": "Environ 75 stations de mesure, sans clé, évaluées selon l’US AQI et les classes de l’AEE",
-  "Stations worldwide from OpenAQ, with your own free key (one per person, never shared)": "Stations du monde entier d’OpenAQ, avec votre propre clé gratuite (une par personne, jamais partagée)",
-  "CC BY 4.0 (SMHI) · OpenAQ’s terms and each network’s licence, credited “OpenAQ and the originating network” · the US AQI is calculated by the app": "CC BY 4.0 (SMHI) · conditions d’OpenAQ et licence de chaque réseau, avec la mention « OpenAQ et le réseau d’origine » · l’US AQI est calculé par l’application"
+  "Day": "Jour"
 }

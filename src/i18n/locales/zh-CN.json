@@ -4667,10 +4667,8 @@
   "Search places, layers, flights… or ask GEV  ·  > for commands": "搜索地点、图层、航班… 或问 GEV · > 输入命令",
   "No matching command": "没有匹配的命令",
   "BROWSE STORIES": "浏览 STORIES",
-  "ENTER DEFAULT MODE": "进入默认模式",
   "Go deeper": "深入了解",
   "Open source. Self-host, fork, add a layer.": "开源。可自行托管、派生、添加图层。",
-  "Default": "默认",
   "Start with": "从这里开始",
   "Three things to know": "需要了解的三件事",
   "That is all you need to get going.": "了解这些就可以开始了。",
@@ -5673,6 +5671,11 @@
   "Malformed SMHI weather snapshot": "SMHI 天气快照格式错误",
   "Weather Now (Sweden)": "当前天气（瑞典）",
   "SMHI air quality is starting up": "SMHI 空气质量正在启动",
+  "Sweden · SMHI": "瑞典 · SMHI",
+  "Air quality · Sweden": "空气质量 · 瑞典",
+  "About 75 measuring stations, no key needed, rated on the US AQI and the EEA bands": "约 75 个监测站，无需密钥，按 US AQI 和欧洲环境署分级评估",
+  "Stations worldwide from OpenAQ, with your own free key (one per person, never shared)": "来自 OpenAQ 的全球监测站，需使用你自己的免费密钥（每人一个，切勿共享）",
+  "CC BY 4.0 (SMHI) · OpenAQ’s terms and each network’s licence, credited “OpenAQ and the originating network” · the US AQI is calculated by the app": "CC BY 4.0（SMHI）· OpenAQ 的条款及各网络的许可，署名“OpenAQ 及原始网络”· US AQI 由应用计算",
   "Import {import} MW · export {export} MW": "输入 {import} MW · 输出 {export} MW",
   "from {area} {mw}": "来自 {area} {mw}",
   "to {area} {mw}": "送往 {area} {mw}",
@@ -5902,9 +5905,5 @@
   "Needs {envVars} — add one in Provider Settings": "需要 {envVars}，请在服务商设置中添加其中一个",
   "CABLE · {name}": "海缆 · {name}",
   "LANDING POINT · {name}": "登陆点 · {name}",
-  "Sweden · SMHI": "瑞典 · SMHI",
-  "Air quality · Sweden": "空气质量 · 瑞典",
-  "About 75 measuring stations, no key needed, rated on the US AQI and the EEA bands": "约 75 个监测站，无需密钥，按 US AQI 和欧洲环境署分级评估",
-  "Stations worldwide from OpenAQ, with your own free key (one per person, never shared)": "来自 OpenAQ 的全球监测站，需使用你自己的免费密钥（每人一个，切勿共享）",
-  "CC BY 4.0 (SMHI) · OpenAQ’s terms and each network’s licence, credited “OpenAQ and the originating network” · the US AQI is calculated by the app": "CC BY 4.0（SMHI）· OpenAQ 的条款及各网络的许可，署名“OpenAQ 及原始网络”· US AQI 由应用计算"
+  "Day": "日期"
 }

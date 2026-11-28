@@ -1089,8 +1089,7 @@ export class LayerPanel {
     const feedState = layerFeedState(stats);
     const stateLabel = t(FEED_STATE_LABEL_KEYS[feedState]);
     // A layer marks source text that is data rather than a catalog name.
-    const source =
-      provenanceMetaSource(layer.id) ?? layerSourceText(layer);
+    const source = provenanceMetaSource(layer.id) ?? layerSourceText(layer);
     const lifecycleState =
       layer.lifecycleState || (layer.enabled ? 'enabled' : 'disabled');
     if (lifecycleState === 'enabling' || lifecycleState === 'disabling') {
