@@ -95,3 +95,33 @@ export function localeChunksPlugin() {
     },
   };
 }
+
+/**
+ * Swedish fork: the dev server's half. `src/i18n/index.js` loads each catalog
+ * with `import('./locales/<code>.json', { with: { type: 'json' } })`, which
+ * Node needs, but Vite's dev server answers that request with the JSON as a
+ * JavaScript module, and the browser refuses it for a JSON import ("Expected
+ * a JSON module script"): the page stayed in English. In the dev server only,
+ * the attribute is dropped from that file's catalog imports, so Vite's own
+ * JSON module answers; a build keeps it, as Rollup bundles the catalogs.
+ */
+const CATALOG_IMPORT_ATTRIBUTE =
+  /(\bimport\(\s*(['"])\.\/locales\/[^'"]+\.json\2)\s*,\s*\{\s*with:\s*\{\s*type:\s*(['"])json\3\s*,?\s*\}\s*,?\s*\}\s*\)/g;
+
+/** `code` with the catalog imports' JSON attribute dropped. */
+export function dropCatalogImportAttributes(code) {
+  return String(code).replace(CATALOG_IMPORT_ATTRIBUTE, '$1)');
+}
+
+export function devCatalogImportPlugin() {
+  return {
+    name: 'dev-catalog-imports',
+    apply: 'serve',
+    enforce: 'pre',
+    transform(code, id) {
+      if (!I18N_ID.test(id)) return null;
+      const next = dropCatalogImportAttributes(code);
+      return next === code ? null : { code: next, map: null };
+    },
+  };
+}

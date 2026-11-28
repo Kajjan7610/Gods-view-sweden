@@ -99,3 +99,29 @@ test('the browser build runs the check; a one-file build skips it', () => {
   assert.equal(errors.length, 1);
   assert.match(errors[0], /index\.js|panel\.js loads at startup/);
 });
+
+// Swedish fork: the dev server drops the catalog imports' JSON attribute,
+// which the browser refuses for the JavaScript module Vite serves.
+test('the dev server drops the JSON attribute from the catalog imports only', async () => {
+  const { devCatalogImportPlugin, dropCatalogImportAttributes } =
+    await import('../../build/localeChunks.js');
+  const { readFileSync } = await import('node:fs');
+  const source = readFileSync(
+    new URL('../i18n/index.js', import.meta.url),
+    'utf8',
+  );
+  const dropped = dropCatalogImportAttributes(source);
+  assert.doesNotMatch(dropped, /locales\/[^'"]+\.json'\s*,\s*\{\s*with/);
+  assert.match(dropped, /import\('\.\/locales\/sv\.json'\)/);
+  const plugin = devCatalogImportPlugin();
+  assert.equal(plugin.apply, 'serve', 'a build keeps the attribute');
+  assert.equal(
+    plugin.transform(source, '/repo/src/i18n/index.js')?.code,
+    dropped,
+  );
+  assert.equal(
+    plugin.transform(source, '/repo/src/other.js'),
+    null,
+    'no other module is touched',
+  );
+});
