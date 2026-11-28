@@ -7,6 +7,7 @@ import { registerDynamicCredit, transitFeedCredit } from './dataCredits.js';
 import {
   GROUND_FLOOR_LIFT_M,
   cachedGroundFloor,
+  cachedMeshFloor,
   coarseFloorCoord,
   neighborFloorM,
   warmGroundFloor,
@@ -23,6 +24,7 @@ const layer = createTransitLayer({
     ground: {
       GROUND_FLOOR_LIFT_M,
       cachedGroundFloor,
+      cachedMeshFloor,
       coarseFloorCoord,
       neighborFloorM,
       warmGroundFloor,

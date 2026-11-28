@@ -2,6 +2,9 @@ import { approxDistanceKm } from '../data/approxDistance.js';
 import { heightsOf } from '../queries/heights.js';
 import { findCamera, findGlobe } from '../render/rendererOf.js';
 
+/** Camera height (m) above which the sampler reads nothing (see below). */
+export const MESH_SAMPLER_MAX_CAMERA_HEIGHT_M = 25_000;
+
 /** Construct an instance-owned meshFloorSampler service with explicit dependencies. */
 export function createMeshFloorSampler({
   groundFloor,
@@ -52,8 +55,9 @@ export function createMeshFloorSampler({
   const MAX_SAMPLE_DIST_KM = 15;
   /** @constant {number} No sampling when the camera is above this height — the
    *  streamed LOD under a high camera is coarse everywhere, so every probe
-   *  would latch junk. */
-  const MAX_CAMERA_HEIGHT_M = 25_000;
+   *  would latch junk. (Swedish fork: exported at module scope, so the
+   *  transit layer's own gate is pinned to it by a test.) */
+  const MAX_CAMERA_HEIGHT_M = MESH_SAMPLER_MAX_CAMERA_HEIGHT_M;
   /** @constant {number} Readings per cell: a cell is probed at most this
    *  many times, each at a point apart from the others, and groundFloor keeps
    *  each reading at its point (a read answers from the nearest one). */
@@ -111,19 +115,39 @@ export function createMeshFloorSampler({
    *   through as well.
    * @param {number} [options.viewerLat] @param {number} [options.viewerLon]
    *   Viewer subpoint (computed once by the caller's poll).
+   * @param {number} [options.max] - Swedish fork: at most this many probes
+   *   (never more than MAX_SAMPLES_PER_CALL), for a caller that rations its
+   *   own budget across calls.
+   * @param {Set<string>} [options.attempted] - Swedish fork: the caller's
+   *   own record of the cells probed, kept across its calls, so a cell is
+   *   probed once while the caller keeps the set (a call makes its own
+   *   otherwise). A cell whose reading is refused, or whose probe misses, is
+   *   otherwise probed again on every call. A cell out of reach is not
+   *   added: it was not probed.
+   * @param {Set<string>} [options.walked] - Swedish fork: where the sampler
+   *   adds every cell it looked at past its gates — probed, passed by as
+   *   already read at that spot, or out of reach — so a caller can offer
+   *   the cells after them next.
+   * @returns {number} Swedish fork: the probes taken. A point skipped (its
+   *   spot already read, too far off, nothing to probe yet) costs nothing.
    */
   function sampleMeshFloorCells(
     viewer,
     points,
-    { sets, viewerLat, viewerLon } = {},
+    { sets, viewerLat, viewerLon, max, attempted: tried, walked } = {},
   ) {
-    if (!meshFloorPreferred()) return;
-    if (!viewer || viewer.isDestroyed?.()) return;
+    if (!meshFloorPreferred()) return 0;
+    if (!viewer || viewer.isDestroyed?.()) return 0;
     const heights = heightsOf(viewer);
     const exclude = Array.isArray(sets) ? sets : undefined;
     // Without depth-texture support every probe throws: nothing to latch.
-    if (!heights?.supported().surface) return;
-    if (!Array.isArray(points) || !points.length) return;
+    if (!heights?.supported().surface) return 0;
+    if (!Array.isArray(points) || !points.length) return 0;
+    const cap =
+      max === undefined || max === Infinity
+        ? MAX_SAMPLES_PER_CALL
+        : Math.min(MAX_SAMPLES_PER_CALL, Math.max(0, Math.floor(max) || 0));
+    if (cap === 0) return 0;
     // Round-5 hardening (the CCTV projectionTilesReady lesson, ported late):
     // while tiles are MID-STREAM a probe returns coarse-LOD heights — real
     // numbers, wildly wrong — and the one-shot latch made them permanent.
@@ -133,14 +157,15 @@ export function createMeshFloorSampler({
     try {
       camH = findCamera(viewer)?.pose().height;
     } catch {
-      return; // mid-teardown
+      return 0; // mid-teardown
     }
-    if (!Number.isFinite(camH) || camH > MAX_CAMERA_HEIGHT_M) return;
-    if (!_surfaceSettled(viewer)) return;
+    if (!Number.isFinite(camH) || camH > MAX_CAMERA_HEIGHT_M) return 0;
+    if (!_surfaceSettled(viewer)) return 0;
     let sampled = 0;
-    const attempted = new Set();
+    const attempted = tried instanceof Set ? tried : new Set();
+    const seen = walked instanceof Set ? walked : null;
     for (const p of points) {
-      if (sampled >= MAX_SAMPLES_PER_CALL) break;
+      if (sampled >= cap) break;
       if (!Number.isFinite(p?.lat) || !Number.isFinite(p?.lon)) continue;
       const cell = coarseFloorCoord(p.lat, p.lon);
       const key = `${cell.lat},${cell.lon}`;
@@ -157,9 +182,11 @@ export function createMeshFloorSampler({
               Math.abs(q.lat - p.lat) < PROBE_APART_DEG &&
               Math.abs(q.lon - p.lon) < PROBE_APART_DEG,
           ))
-      )
+      ) {
+        seen?.add(key);
         continue;
-      attempted.add(key);
+      }
+      seen?.add(key);
       if (
         Number.isFinite(viewerLat) &&
         Number.isFinite(viewerLon) &&
@@ -168,6 +195,9 @@ export function createMeshFloorSampler({
       ) {
         continue; // too far: tiles not streamed there, probe would be a guaranteed miss
       }
+      // Swedish fork: recorded as attempted only once it is probed, so a
+      // caller's own set does not count a cell out of reach as tried.
+      attempted.add(key);
       // Probe where the caller's point is, not at the cell's centre: a
       // centre that falls on a roof would lift everything in the cell.
       _scratchProbe.lon = p.lon;
@@ -223,6 +253,7 @@ export function createMeshFloorSampler({
       )
         probes.push({ lat: p.lat, lon: p.lon });
     }
+    return sampled;
   }
 
   // re-export for callers that want one import site

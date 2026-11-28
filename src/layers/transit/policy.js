@@ -73,6 +73,34 @@ export const HEIGHT_SAMPLE_MAX_ALTITUDE_M = 60_000;
  * ones in view are worth a lookup at all.
  */
 export const FLOOR_WARM_PER_POLL = 300;
+/**
+ * Swedish fork: probes of the drawn 3D mesh per poll, the same bound as
+ * before, now counted as probes actually taken rather than cells offered: a
+ * cell whose spot is already read costs nothing, so the budget buys new
+ * readings where the vehicles are (a bridge deck stands 25 m above the water
+ * the terrain model has there).
+ */
+export const MESH_PROBES_PER_POLL = 40;
+/**
+ * Swedish fork: warm cells a floor pass offers the mesh sampler, nearest the
+ * camera first, so finding the cells still unread stays a short walk.
+ */
+export const MESH_OFFER_PER_PASS = 512;
+/**
+ * Swedish fork: the mesh sampler reads nothing with the camera above this
+ * height (services/meshFloorSampler.js MAX_CAMERA_HEIGHT_M), so a pass up
+ * there builds no mesh queue.
+ */
+export const MESH_SAMPLE_MAX_CAMERA_M = 25_000;
+/**
+ * Swedish fork: a cell tried without a reading kept (its probe missed, or the
+ * reading was refused against the terrain prior, as on a quay under a cliff)
+ * rests 1, 2, 4… polls, at most this many, before it is tried again, so a few
+ * such cells near the camera cannot hold the budget from the ones that read.
+ */
+export const MESH_MISS_MAX_REST_POLLS = 8;
+/** Swedish fork: missed cells remembered for that rest, the oldest let go. */
+export const MESH_MISS_CELLS_KEPT = 4096;
 /** How soon after a warm the layer looks again to see which cells landed. */
 export const FLOOR_REREAD_MS = 900;
 /** Re-reads before a poll's cycle gives up and waits for the next poll. */

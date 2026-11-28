@@ -492,6 +492,21 @@ git merge origin/main
 
 ## Logg över justeringar
 
+### 2026-11-28 (bussar på brobanan, inte i vattnet)
+- I 3D-läget ritades bussar på Västerbron på vattnet under brobanan, och
+  förarvyn följde med ned. Terrängmodellen har inga broar, och de flesta
+  av brons rutor fick aldrig någon höjd från Googles 3D-modell: lagret
+  mätte de 40 första rutorna i flottans tur var 15:e sekund, och varje
+  ruta tog en plats även när den redan var mätt. Nu går den valda bussens
+  rutor först, sedan rutan där varje fordon i bild är, sedan resten, de
+  närmaste kameran först; budgeten (fortfarande högst 40 mätningar per
+  omgång) räknar bara mätningar som görs, en ruta mäts högst en gång per
+  omgång och en ruta som inte ger något väntar några omgångar. Uppmätt vid
+  Västerbron: före låg bussarna kvar på vattnet även efter tre minuter,
+  nu ritas de på brobanan när brons rutor mätts, oftast inom en och en
+  halv minut. Den första bussen över en sträcka som ingen buss passerat
+  kan fortfarande ligga lågt några sekunder per ny ruta.
+
 ### 2026-11-26 (cockpit utan påhittade rader, svenska namn i omloppsvyn)
 - Flygets cockpit visade "OPTISKT PLAN · 01" och "VISIRLÅS · AKTIVT" i
   visirets hörn. Ingetdera betydde något. Hörnen visas nu bara på ett

@@ -468,17 +468,42 @@ export function createRendering({ state, services, parts }) {
 
   /**
    * Sample the rendered mesh under floor cells, seeing through this layer's
-   * own sets.
+   * own sets, in the order given.
    * @param {object[]} cells
+   * @param {{max?: number, attempted?: Set<string>, walked?: Set<string>}}
+   *   [options] Swedish fork: at most `max` probes; `attempted` the cells
+   *   probed and `walked` the cells looked at while the caller keeps them
+   *   (services/meshFloorSampler.js).
+   * @returns {number} Swedish fork: the probes taken, as the sampler says;
+   *   a cell whose spot is already read costs none, so the caller's budget
+   *   buys new readings.
    */
-  function sampleMeshFloors(cells) {
-    if (!sampleMeshFloorCells) return;
-    const sets = setIds();
-    for (let i = 0; i < cells.length; i += 8)
-      sampleMeshFloorCells(state._viewer, cells.slice(i, i + 8), {
-        sets,
-        ...viewerSubpoint(),
-      });
+  function sampleMeshFloors(cells, { max = Infinity, attempted, walked } = {}) {
+    if (!sampleMeshFloorCells || !cells.length) return 0;
+    // One call: the sampler walks the cells in order and stops at its own
+    // per-call cap or at `max`, whichever comes first.
+    return sampleMeshFloorCells(state._viewer, cells, {
+      sets: setIds(),
+      ...viewerSubpoint(),
+      max,
+      attempted,
+      walked,
+    });
+  }
+
+  /**
+   * Swedish fork: false while the globe says the drawn surface is still
+   * streaming, when the mesh sampler reads nothing
+   * (services/meshFloorSampler.js); true otherwise, and for a globe that
+   * cannot say, where the sampler decides for itself.
+   * @returns {boolean}
+   */
+  function surfaceSettled() {
+    try {
+      return findGlobe(state._viewer)?.isSettled?.('surface') !== false;
+    } catch {
+      return false; // mid-teardown
+    }
   }
 
   /**
@@ -1299,7 +1324,9 @@ export function createRendering({ state, services, parts }) {
     startFrames,
     stopFrames,
     cameraHeightM,
+    viewerSubpoint,
     globeSurface,
+    surfaceSettled,
     sampleMeshFloors,
     resumePlayback,
     maintainPresentation,

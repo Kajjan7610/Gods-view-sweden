@@ -88,6 +88,7 @@ export function createApplicationTransit({
       ground: {
         GROUND_FLOOR_LIFT_M: groundFloor.GROUND_FLOOR_LIFT_M,
         cachedGroundFloor: groundFloor.cachedGroundFloor,
+        cachedMeshFloor: groundFloor.cachedMeshFloor,
         coarseFloorCoord: groundFloor.coarseFloorCoord,
         neighborFloorM: groundFloor.neighborFloorM,
         warmGroundFloor: groundFloor.warmGroundFloor,

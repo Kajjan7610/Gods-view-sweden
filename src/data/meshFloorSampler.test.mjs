@@ -367,3 +367,97 @@ test('sampler: a spot refused while the DEM prior was evicted is probed again', 
   sampler.sampleMeshFloorCells(scene, [onDeck], opts);
   assert.equal(groundFloor.cachedMeshFloor(onDeck.lat, onDeck.lon), 129.0);
 });
+
+// Swedish fork (2026-11-28): the transit layer rations its probes across its
+// own calls, so the sampler takes a `max` and says how many it took. Points
+// skipped for free (a spot already read, a cell too far off) cost nothing:
+// that is what lets a caller's budget reach the cells still unread, such as
+// a bridge deck's.
+test('sampler: `max` caps the probes, and the count says how many were taken', async () => {
+  reset();
+  const cells = [nextSite(), nextSite(), nextSite()];
+  for (const cell of cells) await seedDem(cell, 24.0);
+  const scene = fakeScene(() => 52.0); // a deck 28 m over the water
+  const opts = { viewerLat: cells[0].lat, viewerLon: cells[0].lon };
+  assert.equal(sampleMeshFloorCells(scene, cells, { ...opts, max: 2 }), 2);
+  assert.equal(scene.asked.length, 2);
+  assert.equal(cachedMeshFloor(cells[0].lat, cells[0].lon), 52.0);
+  assert.equal(cachedMeshFloor(cells[2].lat, cells[2].lon), null, 'past the cap');
+  assert.equal(sampleMeshFloorCells(scene, cells, { ...opts, max: 0 }), 0);
+  assert.equal(scene.asked.length, 2, 'a zero budget probes nothing');
+});
+
+test('sampler: a spot already read costs nothing, so the next cell is reached', async () => {
+  reset();
+  const [read, unread] = [nextSite(), nextSite()];
+  await seedDem(read, 24.0);
+  await seedDem(unread, 24.0);
+  const scene = fakeScene(() => 52.0);
+  const opts = { viewerLat: read.lat, viewerLon: read.lon };
+  assert.equal(sampleMeshFloorCells(scene, [read], opts), 1);
+  assert.equal(sampleMeshFloorCells(scene, [read, unread], { ...opts, max: 1 }), 1);
+  assert.deepEqual(
+    scene.asked.map((a) => a.point.lat),
+    [read.lat, unread.lat],
+    'the second call passed the read spot by and probed the unread cell',
+  );
+  assert.equal(cachedMeshFloor(unread.lat, unread.lon), 52.0);
+});
+
+test('sampler: a call that cannot probe says so and takes nothing', async () => {
+  reset();
+  const cell = nextSite();
+  await seedDem(cell, 24.0);
+  const opts = { viewerLat: cell.lat, viewerLon: cell.lon };
+  const streaming = fakeScene(() => 52.0, { tilesLoaded: false });
+  assert.equal(sampleMeshFloorCells(streaming, [cell], opts), 0);
+  assert.equal(streaming.asked.length, 0);
+  const scene = fakeScene(() => 52.0);
+  assert.equal(
+    sampleMeshFloorCells(scene, [{ lat: cell.lat + 1, lon: cell.lon }], opts),
+    0,
+    'a cell beyond the sampling range is no probe',
+  );
+});
+
+test('sampler: a caller’s own `attempted` set tries a refused cell once while it keeps the set', async () => {
+  reset();
+  const cell = nextSite();
+  await seedDem(cell, 24.0);
+  const scene = fakeScene(() => 200.0); // refused: 176 m over the prior
+  const opts = { viewerLat: cell.lat, viewerLon: cell.lon };
+  const attempted = new Set();
+  for (let i = 0; i < 5; i++) sampleMeshFloorCells(scene, [cell], { ...opts, attempted });
+  assert.equal(scene.asked.length, 1, 'once while the caller keeps the set');
+  assert.ok(attempted.has(`${cell.lat},${cell.lon}`));
+  sampleMeshFloorCells(scene, [cell], { ...opts, attempted: new Set() });
+  assert.equal(scene.asked.length, 2, 'and again with a fresh one');
+});
+
+test('sampler: a fractional or non-number `max` never probes past it', async () => {
+  reset();
+  const cells = [nextSite(), nextSite(), nextSite()];
+  for (const cell of cells) await seedDem(cell, 24.0);
+  const opts = { viewerLat: cells[0].lat, viewerLon: cells[0].lon };
+  const scene = fakeScene(() => 52.0);
+  assert.equal(sampleMeshFloorCells(scene, cells, { ...opts, max: 1.5 }), 1);
+  assert.equal(sampleMeshFloorCells(scene, cells, { ...opts, max: Number.NaN }), 0);
+  assert.equal(scene.asked.length, 1);
+});
+
+test('sampler: `walked` gets every cell looked at; `attempted` only the ones probed', async () => {
+  reset();
+  const [read, unread] = [nextSite(), nextSite()];
+  await seedDem(read, 24.0);
+  await seedDem(unread, 24.0);
+  const scene = fakeScene(() => 52.0);
+  const opts = { viewerLat: read.lat, viewerLon: read.lon };
+  sampleMeshFloorCells(scene, [read], opts);
+  const far = { lat: read.lat + 1, lon: read.lon };
+  const attempted = new Set();
+  const walked = new Set();
+  assert.equal(sampleMeshFloorCells(scene, [read, far, unread], { ...opts, attempted, walked }), 1);
+  const key = (c) => `${c.lat},${c.lon}`;
+  assert.deepEqual([...walked].sort(), [key(read), key(far), key(unread)].sort());
+  assert.deepEqual([...attempted], [key(unread)], 'the read spot and the far cell were not probed');
+});
