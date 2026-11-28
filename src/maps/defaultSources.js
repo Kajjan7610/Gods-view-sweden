@@ -81,7 +81,9 @@ export function createDefaultMapSources({
         ...(descriptor.id === 'esri-imagery'
           ? {
               // Esri is credited by its imagery layer, "Powered by Esri —
-              // Source: …", in Data attribution while it is shown.
+              // Source: …", in Data attribution while it is shown. Swedish
+              // fork: and on the map, as Esri's attribution rules ask.
+              credit: ESRI_ATTRIBUTION_HTML,
               constructionFallback: {
                 id: 'osm',
                 message: 'Esri Satellite is unavailable; using OSM',

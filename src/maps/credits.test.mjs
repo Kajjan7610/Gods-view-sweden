@@ -18,13 +18,14 @@ function viewerWithCredits() {
   return { viewer, credits };
 }
 
-test("a map source's own credit is listed in Data attribution while it is shown, never on the map", () => {
+// Swedish fork: on the map line, as Esri and OSM's tile policy ask.
+test("a map source's own credit is on the map line while it is shown", () => {
   const { viewer, credits } = viewerWithCredits();
   const mapCredits = createMapCredits(viewer);
   mapCredits.show('<a href="https://example.com/maps">Example Maps</a>');
   assert.deepEqual(
     [...credits],
-    [{ text: 'Example Maps', href: 'https://example.com/maps', inline: false }],
+    [{ text: 'Example Maps', href: 'https://example.com/maps', inline: true }],
   );
   mapCredits.show(null);
   assert.equal(credits.size, 0);

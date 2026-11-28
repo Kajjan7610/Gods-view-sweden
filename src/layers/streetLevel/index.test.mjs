@@ -69,16 +69,18 @@ function deferred() {
 const posingViewer = () =>
   fakePhotoViewer({ pose: { position: { lon: -121.49, lat: 38.58 } } });
 
-test("Mapillary's credit is in the Data attribution list while it is on, never on the map", async (t) => {
+// Swedish fork: Mapillary's Terms (§ 11) ask for its logo, visibly shown.
+test("Mapillary's credit and logo are on the map while it is on", async (t) => {
   const { layer, viewer } = await startLayer(t);
-  const listed = () => viewer.credits.filter((credit) => !credit.showOnScreen);
+  const onMap = () => viewer.credits.filter((credit) => credit.showOnScreen);
   assert.equal(viewer.credits.length, 1, 'credited while on');
-  assert.equal(listed().length, 1, 'in the list, not on the map');
-  assert.match(listed()[0].html, /CC BY-SA 4\.0/);
+  assert.equal(onMap().length, 1, 'on the map');
+  assert.match(onMap()[0].html, /CC BY-SA 4\.0/);
+  assert.match(onMap()[0].html, /mapillary-logo/);
   layer.setParams({ mapillary: false });
   assert.deepEqual(viewer.credits, [], 'goes with the switch');
   layer.setParams({ mapillary: true });
-  assert.equal(listed().length, 1);
+  assert.equal(onMap().length, 1);
   layer.disable();
   assert.deepEqual(viewer.credits, [], 'goes with the layer');
 });
@@ -662,8 +664,13 @@ async function withStreetView(
 
 test("Street View's Google credit is on the map while it is lit, and goes with it", async (t) => {
   const { layer, viewer } = await withStreetView(t);
-  const onMap = () => viewer.credits.filter((credit) => credit.showOnScreen);
-  assert.deepEqual(onMap(), [], 'Mapillary lit: nothing on the map');
+  // Swedish fork: Mapillary's own credit is on the map too; this test
+  // follows Google's.
+  const onMap = () =>
+    viewer.credits.filter(
+      (credit) => credit.showOnScreen && /Google/.test(credit.html),
+    );
+  assert.deepEqual(onMap(), [], 'Mapillary lit: no Google credit');
   layer.setProviderEnabled('google', true);
   await settle();
   assert.equal(onMap().length, 1);

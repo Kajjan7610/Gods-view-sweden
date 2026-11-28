@@ -81,7 +81,9 @@ export function createMapillaryProvider({ source, photoViewer = null }) {
       source.hasToken?.() !== false || Boolean(source.graphEndpoint),
     pickPrefix: PICK_PREFIX.root,
     colors: COLORS,
-    credit: Object.freeze({ html: MAPILLARY_CREDIT_HTML }),
+    // Swedish fork: on the map with Mapillary's logo, as its Terms (§ 11)
+    // ask of an app that shows its imagery or coverage.
+    credit: Object.freeze({ html: MAPILLARY_CREDIT_HTML, onMap: true }),
 
     create(context) {
       const state = createProviderState(context);
