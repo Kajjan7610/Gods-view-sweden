@@ -497,7 +497,6 @@ test('SMHI is credited in the data credits with its licence', () => {
   assert.ok(credit, 'an SMHI air quality credit');
   assert.match(credit.html, /SMHI/);
   assert.match(credit.html, /CC BY 4\.0/);
-  assert.match(credit.html, /creativecommons\.org\/licenses\/by\/4\.0/);
 });
 
 test('the card lists the Swedish stations on screen and on the near side of the globe', async () => {

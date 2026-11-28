@@ -529,11 +529,30 @@ export function createAirQualityLayer({
     state.status === 'no-key' ||
     state.status === 'disabled' ||
     state.status === 'warming';
+  /**
+   * Swedish fork: whether a network is still starting up, also while it is
+   * asked again: what it said stands until it answers.
+   */
+  const isStartingUp = (state) =>
+    state.notice !== null &&
+    (state.status === 'warming' || state.status === 'loading');
   /** Swedish fork: the states of the asked networks still starting up. */
-  const warming = () =>
-    asked()
-      .map(stateOf)
-      .filter((state) => state.status === 'warming');
+  const startingUp = () => asked().map(stateOf).filter(isStartingUp);
+  /**
+   * Swedish fork: whether a network that needs no key may still show
+   * stations in this view: asked and not answered yet (or waiting for the
+   * camera's first view), asked again, or starting up.
+   */
+  const keylessPending = () =>
+    asked().some((entry) => {
+      if (entry.requiresKeyId) return false;
+      const { status, settled } = stateOf(entry);
+      return (
+        status === 'loading' ||
+        status === 'warming' ||
+        (status === 'idle' && !settled)
+      );
+    });
   /**
    * Whether the source offers a view that asks other providers than this
    * one does (the US AQI asks every network, a pollutant view those
@@ -566,14 +585,16 @@ export function createAirQualityLayer({
   ];
   /**
    * Whether a key is all that stands between the layer and its stations.
-   * Swedish fork: not while a keyless network is starting up; its stations
-   * are on their way.
+   * Swedish fork: not while a network that needs no key may still show
+   * stations (SMHI not answered yet, or starting up), nor while any network
+   * is starting up: their stations are on their way.
    */
   const keyRequired = () =>
     _enabled &&
     missingKeys().length > 0 &&
     !asked().some(answered) &&
-    !warming().length;
+    !keylessPending() &&
+    !startingUp().length;
   const nextRetryAt = () => {
     const at = Math.min(
       ...asked().map((entry) => stateOf(entry).retryAt ?? Infinity),
@@ -2784,8 +2805,9 @@ export function createAirQualityLayer({
                           m: covered.eligible,
                         })
                       : '';
-        // Swedish fork: a network starting up says so, in its own words.
-        const line = state.status === 'warming' ? t(state.notice) : text;
+        // Swedish fork: a network starting up says so, in its own words,
+        // also while it is asked again.
+        const line = isStartingUp(state) ? t(state.notice) : text;
         return line
           ? [{ id: `provider-${entry.id}`, muted: true, text: line }]
           : [];
@@ -3092,17 +3114,22 @@ export function createAirQualityLayer({
         });
       const error = lastError();
       // Swedish fork: what a network starting up said, as English data.
-      const notice = warming()[0]?.notice || null;
+      const notice = startingUp()[0]?.notice || null;
       return {
         count: _readings.length,
         source: sourceLabel(),
         lastUpdate: _lastUpdate,
         // Until the first network answers in this view the Layers row shows
         // progress; a refresh in flight after that does not flicker it.
+        // Swedish fork: an answer that is only guidance (no key, off, or
+        // starting up) does not end it while another network is still asked.
         loading:
           _enabled &&
           isLoading() &&
-          !asked().some((entry) => stateOf(entry).settled),
+          !asked().some((entry) => {
+            const state = stateOf(entry);
+            return state.settled && !isParked(state);
+          }),
         error,
         // Swedish fork: a network starting up is guidance, not a fault
         // (loadingFeedback.js GUIDANCE_STATUSES): the Layers row says what

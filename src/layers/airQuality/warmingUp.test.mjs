@@ -3,7 +3,9 @@
 // in the reader's language, as guidance and not a failed feed, shows the
 // stations of the networks that answered, and asks SMHI again once the
 // Retry-After has passed (at a refresh: the layer keeps no timer for it);
-// switched off, or in a hidden page, it does not ask.
+// switched off, or in a hidden page, it does not ask. Before SMHI first
+// answers the row shows loading: KEY REQUIRED only once no network that
+// needs no key can show anything.
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
@@ -13,6 +15,8 @@ import {
   createSmhiAirQualityProvider,
   createSmhiAirQualitySource,
 } from './source.js';
+import { createReferenceSources } from '../../sources/reference.js';
+import { LayerPanel, layerKeyRequirementTooltip } from '../../ui/layerPanel.js';
 import { setLocale } from '../../i18n/index.js';
 import { LayerLifecycle } from '../../data/lifecycle.js';
 import {
@@ -261,6 +265,117 @@ test('with nothing else to show and no OpenAQ key, the row says SMHI is starting
     ['OpenAQ: add a key in Provider Settings', STARTING_UP],
   );
   assert.equal(layer.getRowControls().summary.status, '');
+});
+
+/**
+ * The app's own air quality (the reference composition), on a fresh server:
+ * OpenAQ's route says it has no key, SMHI's answers `smhi()` (a response, or
+ * a promise of one).
+ */
+function freshApp(t, smhi) {
+  t.mock.method(console, 'warn', () => {});
+  t.mock.method(globalThis, 'fetch', async (url) =>
+    String(url) === '/api/air-quality-se'
+      ? smhi()
+      : Response.json({ error: 'no_key' }, { status: 428 }),
+  );
+  const layer = createAirQualityLayer({
+    source: createReferenceSources()['air-quality'],
+    overlayHost: { setEntries() {}, setVisible() {}, clearSource() {} },
+  });
+  layer.init(scene());
+  layer.enable();
+  t.after(() => layer.destroy());
+  /** The Layers row as the layer manager publishes it (getAll). */
+  const row = () => ({
+    id: layer.id,
+    name: layer.name,
+    enabled: true,
+    requiresKeyId: layer.requiresKeyId || null,
+    stats: { count: 0, lastUpdate: null, ...layer.getStats() },
+  });
+  return { layer, row };
+}
+
+test('while SMHI’s first answer is pending the row says loading, never KEY REQUIRED', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  let answer;
+  const pending = new Promise((resolve) => (answer = resolve));
+  const { layer, row } = freshApp(t, () => pending);
+  const first = layer.update();
+  await flush();
+  // OpenAQ has said it needs its key; SMHI's request is still open. The
+  // first update resolves after its five seconds, as the manager sees it.
+  t.mock.timers.tick(5_000);
+  assert.equal(await first, true);
+  let stats = layer.getStats();
+  assert.equal(stats.keyRequired, false);
+  assert.equal(stats.loadingLabel, undefined);
+  assert.equal(stats.loading, true);
+  assert.equal(stats.error, null);
+  assert.equal(
+    LayerPanel.prototype._buildMetaText(row()),
+    'OpenAQ · Worldwide · SMHI · Sweden · loading...',
+  );
+  assert.equal(layerKeyRequirementTooltip(row()), '');
+  assert.equal(layer.getRowControls().summary.status, 'Loading');
+  // SMHI says it is starting up: the row says so, still no KEY REQUIRED.
+  answer(warmingUp());
+  await flush();
+  stats = layer.getStats();
+  assert.equal(stats.keyRequired, false);
+  assert.equal(stats.loading, false);
+  assert.equal(stats.statusMessage, STARTING_UP);
+  assert.equal(
+    LayerPanel.prototype._buildMetaText(row()),
+    `OpenAQ · Worldwide · SMHI · Sweden · ${STARTING_UP}`,
+  );
+  assert.equal(layerKeyRequirementTooltip(row()), '');
+});
+
+test('asked again after its warm-up, SMHI still reads as starting up until it answers', async (t) => {
+  t.mock.timers.enable({ apis: ['Date'], now: NOW });
+  let answer = () => warmingUp();
+  const { layer, row } = freshApp(t, () => answer());
+  await layer.update();
+  await flush();
+  // The Retry-After has passed and SMHI's second answer is on its way.
+  t.mock.timers.tick(120_000);
+  let release;
+  answer = () => new Promise((resolve) => (release = resolve));
+  const again = layer.update();
+  await flush();
+  assert.equal(layer.getStats().keyRequired, false);
+  assert.equal(layer.getStats().statusMessage, STARTING_UP);
+  assert.equal(layer.getRowControls().summary.lines.at(-1).text, STARTING_UP);
+  release(stations());
+  await again;
+  await flush();
+  assert.equal(layer.getStats().count, 1);
+  assert.equal(layer.getStats().statusMessage, undefined);
+  assert.equal(layer.getStats().keyRequired, false);
+  assert.doesNotMatch(
+    LayerPanel.prototype._buildMetaText(row()),
+    /KEY REQUIRED/,
+  );
+});
+
+test('KEY REQUIRED once no network that needs no key can show anything', async (t) => {
+  const { layer, row } = freshApp(t, () =>
+    Response.json({ error: 'smhi_air_quality_unavailable' }, { status: 502 }),
+  );
+  await layer.update();
+  await flush();
+  const stats = layer.getStats();
+  assert.equal(stats.keyRequired, true);
+  assert.equal(stats.loadingLabel, 'KEY REQUIRED');
+  assert.equal(stats.loading, false);
+  // SMHI's failure is said too; the toggle names the key to add.
+  assert.equal(stats.error, 'Air quality provider unavailable');
+  assert.equal(
+    layerKeyRequirementTooltip(row()),
+    'Needs OPENAQ_API_KEY — add it in Provider Settings',
+  );
 });
 
 test('SMHI is asked again only once its Retry-After has passed; its stations end the notice', async (t) => {

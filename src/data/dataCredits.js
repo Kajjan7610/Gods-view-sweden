@@ -643,8 +643,8 @@ export const DATA_CREDITS = [
     key: 'smhi-air-quality',
     html:
       'Air quality (Sweden): ' +
-      '<a href="https://datavardluft.smhi.se/" target="_blank" rel="noopener">SMHI Datavärdskap luft</a> ' +
-      '(<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>)',
+      // One link: the list splits a credit at each link (dataCredits below).
+      '<a href="https://datavardluft.smhi.se/" target="_blank" rel="noopener">SMHI Datavärdskap luft</a> (CC BY 4.0)',
   },
   {
     key: 'polisen-events',
