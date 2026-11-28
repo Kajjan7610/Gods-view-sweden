@@ -45,6 +45,8 @@ const PRODUCTS = Object.freeze({
     source: 'EUMETSAT',
     attribution: 'EUMETSAT MTG Lightning Imager via EUMETView',
     display: Object.freeze({
+      // Swedish fork: the source the layer's row names (display.js).
+      source: 'EUMETSAT',
       credit: 'EUMETSAT · MTG Lightning Imager',
       units: 'flashes / 5 min',
       legend: Object.freeze(
@@ -85,6 +87,8 @@ const PRODUCTS = Object.freeze({
     source: 'SMHI',
     attribution: 'SMHI (CC BY 4.0), resampled to latitude/longitude',
     display: Object.freeze({
+      // Swedish fork: the source the layer's row names (display.js).
+      source: 'SMHI',
       credit: 'SMHI · CC BY 4.0 · resampled',
       units: 'dBZ',
       legend: SMHI_RADAR_LEGEND,
@@ -108,6 +112,8 @@ const PRODUCTS = Object.freeze({
     attribution:
       'EUMETNET OPERA (CC BY 4.0), reduced to 2 km and resampled to latitude/longitude',
     display: Object.freeze({
+      // Swedish fork: the source the layer's row names (display.js).
+      source: 'EUMETNET OPERA',
       credit: 'EUMETNET OPERA · CC BY 4.0 · resampled',
       units: 'dBZ',
       legend: OPERA_RADAR_LEGEND,

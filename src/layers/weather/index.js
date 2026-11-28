@@ -39,6 +39,16 @@ function presentWeatherProblem(problem) {
 
 const RADAR_PRODUCTS = Object.freeze(['radar', 'radar-nordic', 'radar-europe']);
 const LIGHTNING_PRODUCTS = Object.freeze(['lightning', 'lightning-europe']);
+/**
+ * Swedish fork: who observes each of the fork's products, named before a
+ * manifest names it (server/providers/weather.js, display.source); NOAA's
+ * products keep NOAA nowCOAST.
+ */
+const FORK_PRODUCT_SOURCES = Object.freeze({
+  'radar-nordic': 'SMHI',
+  'radar-europe': 'EUMETNET OPERA',
+  'lightning-europe': 'EUMETSAT',
+});
 const STOPS = [
   [10, '#00ecec'],
   [20, '#0000f6'],
@@ -194,6 +204,30 @@ export function createWeatherLayer({
   let unregisterClock = null;
   let frameRequest = null;
   let noFrame = false;
+  // Swedish fork: an unavailable answer's display (its source, coverage,
+  // legend and notes: SMHI's, EUMETNET OPERA's or EUMETSAT's), which the row
+  // and panel read while no manifest has come, and whether the source is
+  // down. What the row says of it is read when the row is drawn: an
+  // observation is retained only while one is shown.
+  let unavailableDisplay = null;
+  let sourceDown = false;
+  const shownDisplay = () =>
+    manifest
+      ? weatherDisplay(manifest)
+      : (unavailableDisplay ?? weatherDisplay(null));
+  const currentError = () => {
+    if (sourceDown)
+      return shownTime()
+        ? msg('Weather source unavailable; previous observation retained')
+        : msg('Weather imagery unavailable');
+    // A first frame that failed retains nothing.
+    if (
+      error === msg('Frame unavailable; previous observation retained') &&
+      !shownTime()
+    )
+      return msg('Weather imagery unavailable');
+    return error;
+  };
   // A product's own gap, and the delay after which its latest frame reads
   // late. A feed whose frames come further apart holds each frame, and waits
   // for the next, as long as its frames are apart (see atLeastFrameSpacing).
@@ -366,7 +400,15 @@ export function createWeatherLayer({
         ? 'Lightning density'
         : 'Satellite clouds',
     icon: radar ? '◉' : lightning ? 'ϟ' : '☁',
-    source: sourceName ?? 'NOAA nowCOAST · OBSERVED',
+    // Swedish fork: the row of a layer that is off names the source of the
+    // product it shows (SMHI's radar, EUMETSAT's lightning), not NOAA's.
+    get source() {
+      return (
+        sourceName ??
+        FORK_PRODUCT_SOURCES[product] ??
+        'NOAA nowCOAST · OBSERVED'
+      );
+    },
     updateInterval: lightning ? 600_000 : 120_000,
     // The row and the Weather readout read the scene time; the panel reads
     // them again when it moves.
@@ -434,6 +476,8 @@ export function createWeatherLayer({
       rendering?.cancelPrefetch?.();
       rendering?.clear();
       manifest = null;
+      unavailableDisplay = null;
+      sourceDown = false;
       loading = false;
       error = null;
     },
@@ -457,12 +501,16 @@ export function createWeatherLayer({
         if (!enabled || controller.signal.aborted || request !== controller)
           return enabled && !signal?.aborted && request !== controller;
         if (snapshot.unavailable) {
-          error = msg(
-            'Weather source unavailable; previous observation retained',
-          );
+          // Swedish fork: the row names the product's own source, not NOAA's
+          // (see currentError for what it says).
+          unavailableDisplay = weatherDisplay(snapshot);
+          sourceDown = true;
+          error = null;
           return true;
         }
         manifest = snapshot;
+        unavailableDisplay = null;
+        sourceDown = false;
         error = null;
         // The shown frame may stay; its credit follows the refreshed manifest.
         rendering?.updateSnapshot?.(snapshot);
@@ -477,6 +525,8 @@ export function createWeatherLayer({
       } catch (cause) {
         if (controller.signal.aborted || request !== controller)
           return enabled && !signal?.aborted && request !== controller;
+        // Swedish fork: the proxy's own failure is said, not the source's.
+        sourceDown = false;
         error = cause?.message || msg('Weather unavailable');
         return true;
       } finally {
@@ -523,6 +573,8 @@ export function createWeatherLayer({
         request = null;
         rendering?.cancelPrefetch?.();
         manifest = null;
+        unavailableDisplay = null;
+        sourceDown = false;
         error = null;
         loading = false;
         rendering?.clear();
@@ -584,7 +636,7 @@ export function createWeatherLayer({
       const shared = clockState();
       const followLatest = isLatest();
       // Source-described text is data: shown as is, never translated.
-      const display = weatherDisplay(manifest);
+      const display = shownDisplay();
       const missing =
         noFrame &&
         shared.mode === 'history' &&
@@ -625,7 +677,7 @@ export function createWeatherLayer({
             : t('{minutes}m ago', { minutes: age });
       const diagnostic = rendering?.getDiagnostics();
       // Errors are stored in English (stats, diagnostics); shown translated.
-      const problem = error || diagnostic?.error;
+      const problem = currentError() || diagnostic?.error;
       const shownProblem = problem ? presentWeatherProblem(problem) : null;
       const shownHost = hostStatus ? t(hostStatus) : null;
       const b = manifest?.bounds;
@@ -935,13 +987,17 @@ export function createWeatherLayer({
       return controls;
     },
     getStats() {
-      const { source } = weatherDisplay(manifest);
+      // Swedish fork: an unavailable answer's display names the row too, and
+      // before any answer the fork's products name their own source.
+      const source =
+        shownDisplay().source ??
+        (sourceName === null ? FORK_PRODUCT_SOURCES[product] : undefined);
       return {
         count: shownTime() ? 1 : 0,
         countLabel: isLatest() ? t('Observed') : t('History'),
         lastUpdate: shownTime() ? Date.parse(shownTime()) : null,
         loading,
-        error: error || rendering?.getDiagnostics().error || null,
+        error: currentError() || rendering?.getDiagnostics().error || null,
         stale: Boolean(manifest?.stale || observationDelayed()),
         ...(source === undefined && sourceName === null
           ? { source: 'NOAA nowCOAST' }

@@ -499,6 +499,25 @@ git merge origin/main
 
 ## Logg över justeringar
 
+### 2026-11-28 (regnradarn och blixtarna säger rätt källa)
+- Raden för Regnradar och Blixtar sa "NOAA nowCOAST" även när SMHI:s
+  nordiska radar, OPERA:s europeiska radar eller EUMETSAT:s blixtar visades,
+  och likaså när lagret var avstängt eller laddade. Serverns beskrivning av
+  de tre produkterna saknade källnamnet som raden läser. Nu står SMHI,
+  EUMETNET OPERA respektive EUMETSAT där, även innan första svaret kommit.
+- När källan svarat att den är nere visar panelen produktens egen täckning,
+  färgskala och förklaring i stället för NOAA:s ("Kontinentala USA"). Känt
+  kvar: medan det allra första svaret laddas, eller svaret efter byte av
+  produkt, visar panelen en kort stund originalets NOAA-texter.
+- När källan inte svarade, till exempel strax efter en omstart av servern
+  innan något sparats, stod det "OTILLGÄNGLIG · NOAA nowCOAST · Väderkälla
+  otillgänglig; föregående observation behålls", fast ingen bild hade
+  visats. Nu namnges rätt källa, och raden säger att en tidigare bild
+  behålls bara medan en bild faktiskt visas. Annars står det "Väderbilder
+  otillgängliga", också när den allra första bildrutan misslyckas. Ett fel i
+  appens egen server sägs som det felet. Lagret frågar igen vid nästa
+  uppdatering, och servern försöker högst var 30:e sekund.
+
 ### 2026-11-28 (synk: originalets flygnummer i sökrutan)
 - Originalets ändring #1988 är inläst: en rad som ser ut som en
   anropssignal eller ett flygnummer med bokstäver före siffrorna (BA117,

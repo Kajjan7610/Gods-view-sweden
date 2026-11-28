@@ -1229,3 +1229,23 @@ test('European lightning reads its own WMS and describes itself', async () => {
   assert.equal(map.searchParams.get('styles'), '');
   assert.equal(map.searchParams.get('time'), time);
 });
+
+// Swedish fork: the Nordic, European and lightning products name their own
+// source in the display the layer's row reads, answering or not.
+test('fork products name their own source in the display, even unavailable', async () => {
+  const { request } = install({
+    fetchImpl: async () => {
+      throw new Error('upstream down');
+    },
+  });
+  for (const [product, source] of [
+    ['radar-nordic', 'SMHI'],
+    ['radar-europe', 'EUMETNET OPERA'],
+    ['lightning-europe', 'EUMETSAT'],
+  ]) {
+    const value = body(await request(`/manifest?product=${product}`));
+    assert.equal(value.unavailable, true, product);
+    assert.equal(value.source, source, product);
+    assert.equal(value.display?.source, source, product);
+  }
+});

@@ -3139,3 +3139,128 @@ test('a feed names the source behind each product, before any manifest does', (t
   });
   assert.equal(unnamed.source, 'NOAA nowCOAST · OBSERVED');
 });
+
+// Swedish fork: SMHI's Nordic radar is named SMHI on the row, answering or
+// not, and an observation is said to be retained only while one is shown.
+test("a fork product's row names its own source and retains only a shown frame", async (t) => {
+  const clock = createWeatherClock();
+  // As the server describes radar-nordic (server/providers/weather.js).
+  const display = {
+    source: 'SMHI',
+    credit: 'SMHI · CC BY 4.0 · resampled',
+    coverage: 'Sweden and the Nordics',
+  };
+  const answering = { ...snapshot, product: 'radar', display };
+  const down = {
+    product: 'radar',
+    times: [],
+    latest: null,
+    bounds: null,
+    source: 'SMHI',
+    display,
+    unavailable: true,
+  };
+  let value = down;
+  const h = layerHarness({ clock, feed: { getSnapshot: async () => value } });
+  t.after(() => {
+    h.layer.destroy();
+    clock.destroy();
+  });
+  // Down before any frame: named SMHI, and nothing retained.
+  await h.layer.update();
+  let stats = h.layer.getStats();
+  assert.equal(stats.source, 'SMHI');
+  assert.equal(stats.error, 'Weather imagery unavailable');
+  // The panel reads the down answer's display, not NOAA's coverage.
+  assert.equal(
+    h.layer.getRowControls().summary.coverage,
+    'Sweden and the Nordics',
+  );
+  // Answering: still SMHI, never NOAA's name.
+  value = answering;
+  const update = h.layer.update();
+  await flush();
+  h.stages.at(-1).finish();
+  await update;
+  stats = h.layer.getStats();
+  assert.equal(stats.source, 'SMHI');
+  assert.equal(stats.error, null);
+  // Down again with a frame shown: that frame is retained.
+  value = down;
+  await h.layer.update();
+  stats = h.layer.getStats();
+  assert.equal(stats.source, 'SMHI');
+  assert.equal(
+    stats.error,
+    'Weather source unavailable; previous observation retained',
+  );
+  // The timeline leaves the frames: nothing is shown, so nothing retained.
+  await seekTo(clock, '2026-09-15T08:00:00.000Z');
+  assert.equal(h.layer.getStats().count, 0);
+  assert.equal(h.layer.getStats().error, 'Weather imagery unavailable');
+});
+
+// Swedish fork: before any answer the fork's products name their own source,
+// a proxy failure is said as itself, and a failed first frame retains nothing.
+test("the fork's products name their source before any answer; failures say what failed", async (t) => {
+  const feed = { getSnapshot: async () => snapshot };
+  const quiet = () => ({ getDiagnostics: () => ({}), setAlpha() {} });
+  assert.equal(
+    createWeatherLayer({ feed, radarProduct: 'radar-nordic' }).source,
+    'SMHI',
+  );
+  assert.equal(
+    createWeatherLayer({ feed, radarProduct: 'radar-europe' }).source,
+    'EUMETNET OPERA',
+  );
+  assert.equal(
+    createWeatherLayer({
+      feed,
+      id: 'weather-lightning',
+      lightningProduct: 'lightning-europe',
+    }).source,
+    'EUMETSAT',
+  );
+  assert.equal(
+    createWeatherLayer({ feed, createRendering: quiet }).source,
+    'NOAA nowCOAST · OBSERVED',
+  );
+  const clock = createWeatherClock();
+  let fail = 'down';
+  const h = layerHarness({
+    clock,
+    feed: {
+      getSnapshot: async () => {
+        if (fail === 'proxy') throw new Error('Weather HTTP 502');
+        if (fail === 'down')
+          return {
+            product: 'radar',
+            times: [],
+            latest: null,
+            bounds: null,
+            display: { source: 'SMHI' },
+            unavailable: true,
+          };
+        return snapshot;
+      },
+    },
+  });
+  t.after(() => {
+    h.layer.destroy();
+    clock.destroy();
+  });
+  await h.layer.update();
+  assert.equal(h.layer.getStats().error, 'Weather imagery unavailable');
+  // The proxy fails after the source said it was down: the proxy is named.
+  fail = 'proxy';
+  await h.layer.update();
+  assert.equal(h.layer.getStats().error, 'Weather HTTP 502');
+  // The first frame fails: nothing shown, so nothing is retained.
+  fail = null;
+  const update = h.layer.update();
+  await flush();
+  h.stages.at(-1).finish(false);
+  await update;
+  assert.equal(h.layer.getStats().count, 0);
+  assert.equal(h.layer.getStats().error, 'Weather imagery unavailable');
+});
