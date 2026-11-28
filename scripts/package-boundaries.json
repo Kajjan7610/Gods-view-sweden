@@ -361,6 +361,7 @@
       "src/search/gridReference.js",
       "src/search/coordinateParser.js",
       "src/search/placeSuggestions.js",
+      "src/search/privateLine.js",
       "src/ui/stores/station.js",
       "src/ui/views/panels/StationPanel.vue",
       "src/ui/stores/live.js",

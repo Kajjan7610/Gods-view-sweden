@@ -1,4 +1,6 @@
 import { normalizePhotonFeature, photonSearchUrl } from '../keylessGeocoder.js';
+// Swedish fork: the narrow check the original's removed one is replaced with.
+import { mayBePrivateLine } from './privateLine.js';
 import {
   requestWithDeadline,
   waitForSignal,
@@ -209,10 +211,13 @@ export function createPlaceSuggester({
         .slice(0, MAX_QUERY_CHARS);
       // A line longer than a place's name is never sent: a pasted sentence
       // or phrase is no place.
+      // Swedish fork: nor one that may hold an e-mail address, a personal
+      // number, a long number or a key (privateLine.js).
       if (
         !enabled ||
         text.length < minPlaceChars(text) ||
-        text.split(/\s+/).length > suggestMaxWords(text)
+        text.split(/\s+/).length > suggestMaxWords(text) ||
+        mayBePrivateLine(text)
       )
         return [];
       const language = (uiLanguage() || 'en').slice(0, 2).toLowerCase();

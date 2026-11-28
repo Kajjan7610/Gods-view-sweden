@@ -427,3 +427,21 @@ test('a view becomes a bias only with a place and a height up to 4,000 km', () =
   ])
     assert.equal(photonBias(near), null, JSON.stringify(near));
 });
+
+test('a line that may be private is never sent for suggestions, a callsign is', async () => {
+  const { asked, service } = photonDouble('sv', () => [place('Västerås')]);
+  for (const line of [
+    'kaj@example.se',
+    '800101-1234',
+    '070-123 45 67',
+    '+46 70 123',
+    'sk-abc123def456',
+  ])
+    assert.deepEqual(await service.suggest(line), [], line);
+  assert.equal(asked.length, 0);
+  // Nothing held sets the spacing or the pause: the next line is asked now.
+  const started = Date.now();
+  assert.equal((await service.suggest('BAW15K')).length, 1);
+  assert.equal(asked.length, 1);
+  assert.ok(Date.now() - started < 400, 'asked without waiting for a turn');
+});

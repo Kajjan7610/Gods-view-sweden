@@ -1687,6 +1687,8 @@
   "src/data/wikidataCities.test.mjs",
   "scripts/build-wikidata-cities.mjs",
   "src/search/placeSuggestions.test.mjs",
+  "src/search/privateLine.js",
+  "src/search/privateLine.test.mjs",
   "scripts/wikidataPlaceTiles.mjs",
   "src/tooling/wikidataPlaceTiles.test.mjs",
   "src/ui/omnibarIntent.test.mjs",

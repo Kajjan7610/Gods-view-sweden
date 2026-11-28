@@ -393,10 +393,16 @@ licens ska helst ersättas med en dokumenterad källa eller godkännas:
 - **Photon (komoot, ortssökning och ortsförslag):** komoots publika
   instans, fri att använda i måttlig omfattning (fair use, ingen
   massanvändning); datan är OpenStreetMaps (ODbL 1.0) och källan anges som
-  "Photon (komoot)". Förslagen frågar högst en gång per halv sekund. Sedan
-  synken 2026-11-28 skickas det man skriver som det är: originalet tog bort
-  sökrutans kontroll av text som kan vara privat (e-post, långa nummer,
-  lösenord och nycklar), så skriv inte sådant i sökrutan. I det svenska gränssnittet skickas också kartvyns mitt
+  "Photon (komoot)". Förslagen frågar högst en gång per halv sekund.
+  Originalet tog bort sökrutans kontroll av text som kan vara privat. Sedan
+  2026-11-28 har forken en smal egen kontroll för förslagen medan man skriver:
+  en rad med en e-postadress, ett personnummer, ett långt nummer (nio siffror
+  eller fler som bara skiljs av mellanslag, streck, punkt, snedstreck,
+  parentes eller plus, utom husnummer och postnummer mellan gata och ort),
+  ett "+46"-prefix eller en nyckelliknande sträng ger inga förslag. Den
+  hinner inte stoppa det som skrevs innan regeln slog till, känner inte igen
+  lösenord, och en sökning med Enter skickar raden som den är, så skriv inte
+  sådant i sökrutan. I det svenska gränssnittet skickas också kartvyns mitt
   avrundad till 0,1 grad, aldrig användarens position.
 - **NASA FIRMS (bränder, originalets lager):** öppna data. NASA uppmuntrar
   fri användning och publicering; källan anges som "NASA FIRMS"
@@ -493,6 +499,42 @@ git merge origin/main
 
 ## Logg över justeringar
 
+### 2026-11-28 (ortsförslagen håller inne text som kan vara privat)
+- Originalet tog bort sökrutans kontroll av privat text (se synken nedan).
+  Forken har nu en egen, smal kontroll, men bara för ortsförslagen, som
+  frågar Photon medan man skriver och innan man tryckt Enter.
+- Förslag hämtas inte för en rad med en e-postadress (från "@"), ett svenskt
+  person- eller samordningsnummer (från strecket efter datumet, eller de
+  första åtta siffrorna i tolvsiffrig form), nio siffror eller fler som bara
+  skiljs av mellanslag, streck, punkt, snedstreck, parentes eller plus
+  (telefon-, kort-, konto- och IBAN-nummer), ett internationellt
+  telefonprefix ("+46", "(+46)") eller ett ord som ser ut som en nyckel eller
+  token. Alla sorters streck och minustecken räknas, och siffror i andra
+  skriftsystem räknas som de siffror de är.
+- Ett husnummer och ett postnummer mellan gatans och ortens namn
+  ("Kungsgatan 12-14 111 35 Stockholm") räknas inte som ett långt nummer,
+  och inte heller ett amerikanskt ZIP+4-nummer efter delstaten. En adress som
+  slutar med postnumret får förslag först när orten börjar skrivas, så att
+  ett kontonummer efter ett ord inte läses som en adress. Står ett ord som
+  "konto", "kontonr", "kort", "telefon" eller "nr" på raden gäller inte
+  undantaget.
+- Kontrollen påverkar inte postnummer, de flesta adresser och ortnamn. De
+  vanliga formerna av anropssignaler och flygnummer (SK1415, BAW15K, N123AB)
+  skickas inte till Photon alls; sökrutan känner igen dem innan förslagen
+  frågas. En rad som hålls inne ger bara inga förslag. Enter söker på den som
+  vanligt, och Ask GEV får den som i originalet.
+- Kontrollen läser raden vid varje tangenttryck. Det som skrevs innan en
+  regel slog till kan redan ha frågats: delen av en e-postadress före "@",
+  upp till åtta siffror av ett telefon-, kort- eller kontonummer, och av ett
+  personnummer datumets början (till exempel "80010" eller "1980010") eller,
+  skrivet utan streck, datumet och någon siffra till. Den känner inte igen
+  lösenord, bara långa nyckelliknande strängar.
+- Några ovanliga rader får inga förslag fast de är platser, till exempel ett
+  åttasiffrigt postnummer utan streck som ser ut som ett datum, ortnamn
+  skrivna med "@" och adresser som skriver ut "nr" före husnumret. Enter
+  söker på dem som vanligt.
+- Ny fil: `src/search/privateLine.js`, med tester.
+
 ### 2026-11-28 (synk med originalet: 48 nya ändringar)
 - Originalet (bilawalsidhu/gods-eye-view) är inläst fram till 2026-11-28:
   bland annat ett nytt gränssnitt mellan lagren och lagerpanelen, en
@@ -510,8 +552,9 @@ git merge origin/main
 - Esri, OpenStreetMaps kartrutor och Mapillary står kvar på kartan, fast
   originalet nu lägger alla källor utom Googles i listan Data attribution:
   deras villkor kräver att de syns på kartan.
-- Originalet tog bort sökrutans kontroll av text som kan vara privat, och
-  det gäller nu även här; se Photon under källorna.
+- Originalet tog bort sökrutans kontroll av text som kan vara privat. Forken
+  har i stället en smal egen kontroll för ortsförslagen; se posten ovan och
+  Photon under källorna.
 - Nytt valfritt: en egen gratisnyckel från OpenAQ (KOPPLA PÅ) ger
   luftkvalitetsstationer i resten av världen. Den stannar på servern.
 
@@ -1515,9 +1558,15 @@ före den. Alla är rättade, granskade av oberoende granskare och provade.
   informationen är offentlig och får spridas och kopieras fritt.
 - Platsförslag medan man skriver: platsdelen av det man skriver skickas
   från webbläsaren till komoots publika Photon-tjänst i Tyskland,
-  tillsammans med IP-adressen. Sedan synken 2026-11-28 skickas också
-  e-post, långa nummer och koder om man skriver dem; originalet tog bort
-  kontrollen som höll inne sådan text. En tom `PHOTON_URL` stänger av både sökning och förslag.
+  tillsammans med IP-adressen. Originalet tog bort kontrollen som höll inne
+  privat text; forkens smalare kontroll (`src/search/privateLine.js`) ger
+  inga förslag för e-postadresser, personnummer, långa nummer (nio siffror
+  eller fler som bara skiljs av mellanslag, streck, punkt, snedstreck,
+  parentes eller plus, utom husnummer och postnummer mellan gata och ort),
+  "+46"-prefix och nyckelliknande strängar. Det som skrevs innan en regel
+  slog till kan redan ha frågats, lösenord känns inte igen, och en sökning
+  med Enter skickar raden som den är. En tom `PHOTON_URL` stänger av både
+  sökning och förslag.
 - Ortnamn från Wikidata (CC0): orter med 1 000–14 999 invånare, cirka
   7 MB i 732 rutor som bara läses när de behövs.
 - Trafik i Cairns (TransLink, CC BY 4.0) är med. Adelaide Metro anger
