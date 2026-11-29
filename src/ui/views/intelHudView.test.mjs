@@ -637,3 +637,25 @@ test('worldClock replay and recording shift the HUD between LIVE, REPLAY and REC
   assert.equal(root.hasAttribute('data-recording'), false);
   assert.equal(root.querySelector('.hud-rec-label').textContent, 'LIVE');
 });
+
+// Swedish fork: the world clock notifies every frame while a replay plays;
+// the HUD presents only a change of its state (live, playing, a jump,
+// recording), and the one-second timer moves the timestamp.
+test('the clock presents the HUD only when its state changes', async (t) => {
+  const { hud } = mount(t);
+  await nextTick();
+  hud._syncTimeState();
+  let presented = 0;
+  const present = hud._present.bind(hud);
+  hud._present = (patch) => {
+    presented++;
+    return present(patch);
+  };
+  for (let i = 0; i < 60; i++) hud._syncTimeState();
+  assert.equal(presented, 0, 'sixty notifications, nothing changed');
+  hud.setRecording(true);
+  assert.ok(presented >= 1, 'recording is presented');
+  const recorded = presented;
+  for (let i = 0; i < 60; i++) hud._syncTimeState();
+  assert.equal(presented, recorded);
+});

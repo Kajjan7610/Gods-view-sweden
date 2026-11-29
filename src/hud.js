@@ -379,6 +379,8 @@ export class IntelHUD {
     this._dataManager = null;
     this._dataManagerUnsubscribe = null;
     this._clockUnsubscribe = null;
+    /** Swedish fork: the clock state last presented (_syncTimeState). */
+    this._timeStateKey = null;
     this._summaryDirty = true;
     this._summaryRequest = null;
     this._summaryUnconfigured = false;
@@ -542,8 +544,15 @@ export class IntelHUD {
   /** Sync live/replay clock & recording status into the presented HUD view. */
   _syncTimeState() {
     if (this._destroyed || !this._view) return;
+    // Swedish fork: the world clock notifies every frame while a replay
+    // plays. Only a change of live, playing, a jump or recording is
+    // presented here; the one-second timer moves the timestamp and offset.
+    const clock = worldClock.getState();
+    const key = `${clock?.live}|${clock?.playing}|${clock?.jumps}|${this._recording}`;
+    if (key === this._timeStateKey) return;
+    this._timeStateKey = key;
     const patch = this._timeViewPatch();
-    if (!worldClock.getState()?.live) {
+    if (!clock?.live) {
       patch.timestamp = this._formatUTC();
     }
     this._present(patch);
