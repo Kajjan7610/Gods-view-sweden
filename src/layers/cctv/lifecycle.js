@@ -288,6 +288,8 @@ export function createLifecycle({
       // records are normally built WITH their prior (correct first paint in
       // every regime); a cold/slow upstream loses the race and the batch
       // applies post-hoc via applyLateGroundPriors instead of hanging init.
+      // Swedish fork: the wait is 0 (GROUND_PRIOR_INIT_WAIT_MS): only a batch
+      // the page already holds is built in; any other applies late.
       const priorsPromise = parts.ground.resolveGroundPriors(catalog);
       const priors = await Promise.race([
         priorsPromise,

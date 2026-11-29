@@ -190,7 +190,9 @@ export const PROBE_MIN_RANGE_M = 12;
 // second), so the ~7,350 cameras' batch takes about two minutes and never
 // came in within the original's 8 s: the layer stood on ENABLING for those
 // 8 s for nothing. A batch the page already holds still wins the race (it
-// needs no request); every other batch applies late, as it did after 8 s.
+// needs no request); every other batch applies late (applyLateGroundPriors),
+// even one that needs a request or two, whose icons then settle about a
+// second after they first show.
 
 export const GROUND_PRIOR_INIT_WAIT_MS = 0;
 
