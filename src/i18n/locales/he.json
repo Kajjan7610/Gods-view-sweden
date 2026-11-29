@@ -4187,6 +4187,7 @@
   "Esri satellite imagery in 2D and saver mode. Free ArcGIS Location Platform API key with only Basemaps, restricted to http://localhost:4173; without it the 2D map is OpenStreetMap": "צילומי לוויין של Esri במצב 2D ובמצב חיסכון. מפתח API חינמי של ArcGIS Location Platform עם Basemaps בלבד, מוגבל ל-http://localhost:4173; בלעדיו מפת ה-2D היא OpenStreetMap",
   "Measured {time}": "נמדד {time}",
   "SMHI air quality is starting up": "איכות האוויר של SMHI בהפעלה",
+  "Sweden": "שוודיה",
   "Sweden · SMHI": "שוודיה · SMHI",
   "Air quality · Sweden": "איכות אוויר · שוודיה",
   "About 75 measuring stations, no key needed, rated on the US AQI and the EEA bands": "כ-75 תחנות מדידה, ללא צורך במפתח, מדורגות לפי US AQI והקטגוריות של EEA",

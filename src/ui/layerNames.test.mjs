@@ -55,8 +55,14 @@ for (const locale of ['es', 'ru']) {
 
 test('a provider name carries the fallback or stale state it answered in', () => {
   assert.equal(sourceStatusLabel('Plane Finder', null), 'Plane Finder');
-  assert.equal(sourceStatusLabel('adsb.lol', 'fallback'), 'adsb.lol · FALLBACK');
-  assert.equal(sourceStatusLabel('OpenSky Network', 'stale'), 'OpenSky Network · STALE');
+  assert.equal(
+    sourceStatusLabel('adsb.lol', 'fallback'),
+    'adsb.lol · FALLBACK',
+  );
+  assert.equal(
+    sourceStatusLabel('OpenSky Network', 'stale'),
+    'OpenSky Network · STALE',
+  );
   setLocale('ru');
   try {
     assert.equal(
@@ -64,6 +70,20 @@ test('a provider name carries the fallback or stale state it answered in', () =>
       `adsb.lol · ${t('FALLBACK')}`,
     );
     assert.notEqual(t('FALLBACK'), 'FALLBACK');
+  } finally {
+    setLocale('en');
+  }
+});
+
+// Swedish fork: the air-quality row names its networks with a region the
+// reader's language has a word for.
+test('the air-quality networks read in the reader’s language', () => {
+  setLocale('sv');
+  try {
+    assert.equal(
+      sourceLabel('OpenAQ · Worldwide · SMHI · Sweden'),
+      'OpenAQ · Hela världen · SMHI · Sverige',
+    );
   } finally {
     setLocale('en');
   }

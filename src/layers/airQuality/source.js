@@ -397,7 +397,9 @@ export function createSmhiAirQualityProvider({ fetchImpl, now } = {}) {
     title: msg('Sweden · SMHI'),
     label: msg('Air quality · Sweden'),
     network: 'SMHI',
-    sourceLabel: 'SMHI · Sweden',
+    // The Layers row translates each part it knows (ui/layerNames.js), so
+    // "Sweden" is a catalog key: the row reads "SMHI · Sverige" in Swedish.
+    sourceLabel: `SMHI · ${msg('Sweden')}`,
     direct: true,
     parameters: SMHI_AIR_QUALITY_POLLUTANTS,
     source: createSmhiAirQualitySource({ fetchImpl, now }),
