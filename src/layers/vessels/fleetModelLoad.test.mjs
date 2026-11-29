@@ -41,7 +41,7 @@ const SHIP = Object.freeze({
  * served from public/ (503 while `network.up` is false) and listed in
  * `requests`; no fleet set is loaded at the start.
  */
-function shipBelow(t, { height, ship = true }) {
+function shipBelow(t, { height, ship = true, trueSize = false, fields = {} }) {
   let clock = 0;
   t.mock.method(performance, 'now', () => clock);
   t.mock.method(console, 'info', () => {});
@@ -104,8 +104,11 @@ function shipBelow(t, { height, ship = true }) {
   const eye = { height };
   const preRenders = new Set();
   const stock = () => ({ enabled: true, suppress: () => () => {} });
-  const viewer = {};
+  // Swedish fork: `trueSize` gives a renderer with true-size handoffs and a
+  // 1300 px tall view.
+  const viewer = trueSize ? { canvas: { clientHeight: 1300 } } : {};
   const { draw, unbind } = bindFakeDraw(viewer, {
+    ...(trueSize ? { capabilities: new Set(['iconTrueSize']) } : {}),
     camera: {
       pose: () => ({
         lon: SEA.lon,
@@ -154,7 +157,7 @@ function shipBelow(t, { height, ship = true }) {
   // The icon set, the models, the pass before each frame.
   layer.init(viewer);
   const reconcile = () =>
-    layer.testing._reconcileVesselsForTest(viewer, [{ ...SHIP }]);
+    layer.testing._reconcileVesselsForTest(viewer, [{ ...SHIP, ...fields }]);
   if (ship) reconcile();
   t.after(() => {
     layer.destroy(viewer);
@@ -295,4 +298,25 @@ test('Vessels turned off before the set is asked for leaves nothing to fetch it'
   app.run(5);
   assert.deepEqual(app.requests, []);
   assert.equal(fleetModelSetLoading(), null);
+});
+
+// Swedish fork: with true-size handoffs a ship takes its model by its size on
+// screen, so the set is asked for as far out as its hull could be pre-warmed
+// (a 200 m ship: about 25 km in a 1300 px view), not from upstream's 22 km
+// floor for model candidates: a ship of no known length waits for the keep
+// distance, as before.
+test('with true-size handoffs a long ship asks for the set from afar, one of no length does not', (t) => {
+  const long = shipBelow(t, {
+    height: 10_000,
+    trueSize: true,
+    fields: { length: 200 },
+  });
+  long.run(1);
+  assert.equal(long.fetched('catalog.json'), 1, 'a 200 m ship 10 km away');
+});
+
+test('with true-size handoffs a ship of no known length waits for the keep distance', (t) => {
+  const plain = shipBelow(t, { height: 10_000, trueSize: true });
+  plain.run(2);
+  assert.deepEqual(plain.requests, [], 'no length, 10 km away: nothing');
 });

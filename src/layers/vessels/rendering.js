@@ -774,7 +774,14 @@ export function createRendering({
     // The candidates' margin (gatherModelItems): a vessel may come that much
     // nearer before the next look.
     const keepM = fleet.policy.keepM;
-    const limitSq = keepM * keepM * 1.44;
+    const keepSq = keepM * keepM * 1.44;
+    // With true-size handoffs a vessel takes its model by its size on screen,
+    // which can be past keepM: ask as far out as this vessel's hull could be
+    // pre-warmed (its AIS length until the set gives its model's), not as far
+    // as gatherModelItems' 22 km floor for candidates.
+    const viewportHeight = iconTrueSize
+      ? Number(canvasOf(state.viewer)?.clientHeight) || 0
+      : 0;
     for (const record of state.records.all) {
       // As modelItem draws them: no virtual aid, not ridden, there yet.
       const waterline = getVisual(record).waterline;
@@ -782,8 +789,22 @@ export function createRendering({
         !waterline ||
         record.virtual === true ||
         isCockpitSubject(record) ||
-        !seenYet(record) ||
-        distanceSquared(eye.position, waterline) > limitSq
+        !seenYet(record)
+      )
+        continue;
+      const sizeM = iconTrueSize
+        ? vesselTrueSizeM(record, null, { force: true })
+        : 0;
+      const askM =
+        1.2 *
+        modelHandoffRangeM(
+          sizeM,
+          MODEL_HANDOFF_MIN_PREWARM_PX,
+          eye,
+          viewportHeight,
+        );
+      if (
+        distanceSquared(eye.position, waterline) > Math.max(keepSq, askM * askM)
       )
         continue;
       modelSetAsked = true;
