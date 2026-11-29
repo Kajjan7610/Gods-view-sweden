@@ -5935,5 +5935,7 @@
   "Dual Reg": "デュアルレジ",
   "Vault": "ヴォールト",
   "Dual Bezel": "デュアルベゼル",
-  "Classic": "クラシック"
+  "Classic": "クラシック",
+  "© OpenStreetMap contributors": "© OpenStreetMap 貢献者",
+  "Remove the pin at {place}": "{place}のピンを削除"
 }

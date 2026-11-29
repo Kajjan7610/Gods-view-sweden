@@ -352,6 +352,12 @@ export async function searchAndFlyTo(viewer, query, options = {}) {
     types = recovered.types || [];
     viewport = placesViewportToBounds(recovered.viewport) || viewport;
   } else if (!result) return null;
+  // Swedish fork: the service that found the place, when its geocoder names
+  // one (src/search/defaults.js); a place recovered near the view names none.
+  const named =
+    !recovered && typeof result?.provider === 'string'
+      ? { provider: result.provider }
+      : {};
 
   const requestedRange = finitePositive(options.range);
   const duration = finitePositive(options.duration) || 3.0;
@@ -391,6 +397,8 @@ export async function searchAndFlyTo(viewer, query, options = {}) {
         longitude: lng,
         navigationMode: 'natural-region-swath',
         rangeM: swath.rangeM,
+        // Swedish fork: which service found it.
+        ...named,
       };
     }
     // An administrative geocode can carry a viewport far larger than the place
@@ -428,6 +436,8 @@ export async function searchAndFlyTo(viewer, query, options = {}) {
         longitude: lng,
         navigationMode,
         rangeM: null,
+        // Swedish fork: which service found it.
+        ...named,
       };
     }
   }
@@ -490,6 +500,8 @@ export async function searchAndFlyTo(viewer, query, options = {}) {
     ...(isUnavailableCapability(buildingBounds)
       ? { outlineUnavailable: true, message: 'Detailed outline unavailable' }
       : {}),
+    // Swedish fork: which service found it.
+    ...named,
   };
 }
 

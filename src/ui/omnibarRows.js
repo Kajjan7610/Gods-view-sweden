@@ -1192,6 +1192,9 @@ export function createOmnibar({ layers = [], isEntity = () => false } = {}) {
       types: Array.isArray(found.types) ? found.types : [],
       extent: Array.isArray(found.extent) ? found.extent : null,
       source: 'photon',
+      // Swedish fork: its town, region and country, for the host's picked
+      // places (`placePicks`, src/app/controls.js).
+      detail: found.detail || null,
       label: t('Go to {place}', { place: found.name }),
       hint: found.detail || t('Place'),
     }));

@@ -3,13 +3,15 @@
 // caller gives, with the caller's other services kept, and the page's world
 // focus to frame a Transit vehicle when its ride is left. They hand the
 // search box a lookup of flight numbers on the catalog's aircraft layers
-// (flightNumbers.js), and its airline rows on the catalog's Live Flights
-// layer (airlineRows.js), unless a caller gives its own.
+// (flightNumbers.js), its airline rows on the catalog's Live Flights
+// layer (airlineRows.js) and its picked places to the address pin
+// (addressPin.js), unless a caller gives its own.
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import '../testSupport/stubMgrs.mjs';
 import { installVueDom } from '../testSupport/vueDom.mjs';
 import { bindFakeCesiumCamera } from '../testSupport/fakeCameraPort.mjs';
+import { fakeDrawPort } from '../testSupport/fakeDrawPort.mjs';
 import { WORLD_FOCUS_REQUEST_EVENT } from '../worldFocus.js';
 
 const { createStandaloneControls } = await import('./controls.js');
@@ -220,4 +222,83 @@ test('the search box’s airline rows read the catalog’s own Live Flights laye
 test('a caller’s own host rows win', () => {
   const own = { rows: () => [], run: async () => true };
   assert.equal(settingsOf({ hostRows: own }).hostRows, own);
+});
+
+// Swedish fork: what is picked in the search box reaches the standalone
+// app's address pin (addressPin.js), through app/controls.js to the shell.
+test('the search box’s picks reach the address pin, which the controls’ end takes down', () => {
+  let cleanups = 0;
+  const { placePicks } = settingsOf({
+    defer: (cleanup) => {
+      cleanups += 1;
+      cleanup();
+    },
+  });
+  assert.equal(typeof placePicks?.picked, 'function');
+  assert.equal(typeof placePicks?.destroy, 'function');
+  assert.ok(cleanups > 0);
+  // Taken down already: a pick puts up nothing and throws nothing.
+  assert.doesNotThrow(() =>
+    placePicks.picked({ lat: 59.6, lon: 16.5, source: 'typed' }),
+  );
+});
+
+test('a caller’s own picked places win', () => {
+  const own = { picked() {} };
+  assert.equal(settingsOf({ placePicks: own }).placePicks, own);
+});
+
+test('the address pin asks the scene’s own ground floor for a cold cell, never its mesh read', () => {
+  const asks = [];
+  const meshReads = [];
+  let placePicks = null;
+  class Controls {
+    constructor(_viewer, given) {
+      placePicks = given.placePicks;
+    }
+    hasShareState = false;
+    orbitController = { stop() {} };
+    hud = { destroy() {} };
+    dispose() {}
+  }
+  const cleanups = [];
+  createStandaloneControls({
+    scene: {
+      // Under the 3D tiles: the globe is hidden.
+      viewer: bindFakeCesiumCamera(
+        { isDestroyed: () => false, camera: { setView() {} } },
+        { draw: fakeDrawPort(), globe: { isGlobeVisible: () => false } },
+      ),
+      mapStackController: {},
+      operations: {
+        surface: {
+          controlServices: {},
+          terrain: { cachedRealEllipsoidalGround: () => null },
+          groundFloor: {
+            coarseFloorCoord: (lat, lon) => ({
+              lat: Number(lat.toFixed(3)),
+              lon: Number(lon.toFixed(3)),
+            }),
+            resolveGroundFloorCells(points) {
+              asks.push(points);
+              return new Promise(() => {});
+            },
+            // Prefers the mesh under the 3D tiles: never the pin's.
+            cachedGroundFloor: (...args) => meshReads.push(args),
+          },
+        },
+        searchAndFlyTo() {},
+        requests: { regional: {}, weather: {} },
+      },
+    },
+    loaderStatus: {},
+    Controls,
+    catalog: { get: (id) => ({ id }) },
+    defer: (cleanup) => cleanups.push(cleanup),
+  });
+  placePicks.picked({ lat: 59.6113, lon: 16.5443, source: 'typed' });
+  assert.deepEqual(asks, [[{ lat: 59.6113, lon: 16.5443 }]]);
+  assert.deepEqual(meshReads, []);
+  // The controls' end takes the waiting pin down, timer and all.
+  for (const cleanup of cleanups.reverse()) cleanup();
 });

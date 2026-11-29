@@ -6061,5 +6061,7 @@
   "Dual Reg": "Dual-Raster",
   "Vault": "Tresor",
   "Dual Bezel": "Doppelrahmen",
-  "Classic": "Klassisch"
+  "Classic": "Klassisch",
+  "© OpenStreetMap contributors": "© OpenStreetMap-Mitwirkende",
+  "Remove the pin at {place}": "Pin bei {place} entfernen"
 }

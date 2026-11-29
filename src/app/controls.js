@@ -47,6 +47,11 @@ export { START_VIEW };
  * {...actions, signal}) → Promise|void}`, `actions` being `isLayerOn(id)`,
  * `setLayer(id, enabled)` and `setLayerParams(id, params)` as a user's click
  * (see docs/CODE-BOUNDARIES.md, "Host rows provider").
+ * Swedish fork: `placePicks`, optional, tells the host where a place pick in
+ * the search box took the camera: `{picked(place)}`, called with `{name,
+ * detail?, lat, lon, types?, navigationMode?, provider?, source}` once a
+ * place row or a chip that flies to a place has gone there; other picks tell
+ * nothing (see docs/CODE-BOUNDARIES.md, "Picked places hook").
  */
 export function createApplicationControls({
   scene: { viewer, mapStackController, operations, viewerDrawsEntity },
@@ -59,6 +64,8 @@ export function createApplicationControls({
   entityLookup = null,
   // Swedish fork: the host's own rows in the search box.
   hostRows = null,
+  // Swedish fork: the host hears what is picked in the search box.
+  placePicks = null,
   defer,
   initialShareCode = null,
   localePicker = true,
@@ -88,6 +95,8 @@ export function createApplicationControls({
     entityLookup,
     // Swedish fork: the host's own rows in the search box.
     hostRows,
+    // Swedish fork: the host hears what is picked in the search box.
+    placePicks,
     // A share code to open at start-up instead of the page's address.
     initialShareCode,
     localePicker,

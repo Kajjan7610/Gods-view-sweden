@@ -114,6 +114,8 @@
   "src/standalone/flightNumbers.test.mjs",
   "src/data/airlines.test.mjs",
   "src/standalone/airlineRows.test.mjs",
+  "src/standalone/addressPin.test.mjs",
+  "src/ui/omnibarPlacePicks.test.mjs",
   "src/layers/flights/airlineFilter.test.mjs",
   "src/standalone/tools.js",
   "build/vite.js",

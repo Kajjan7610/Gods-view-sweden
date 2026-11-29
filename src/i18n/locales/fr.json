@@ -6187,5 +6187,7 @@
   "Dual Reg": "Double repère",
   "Vault": "Coffre",
   "Dual Bezel": "Double cadre",
-  "Classic": "Classique"
+  "Classic": "Classique",
+  "© OpenStreetMap contributors": "© les contributeurs d’OpenStreetMap",
+  "Remove the pin at {place}": "Retirer l’épingle de {place}"
 }

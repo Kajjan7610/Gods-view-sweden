@@ -115,6 +115,24 @@ function hostRowsWith(hostRows, actions) {
 }
 
 /**
+ * Swedish fork: the host's ear for where a place pick in the search box took
+ * the camera (the `placePicks` option of createApplicationControls,
+ * src/app/controls.js), or
+ * null unless it has `picked`. `lastLookup()` reads the place lookup's state
+ * as it stands (src/ui/locationSearch.js), for a line the field looked up.
+ * @param {?{picked: Function}} placePicks
+ * @param {() => ?object} readLookup
+ * @returns {?{picked: (place: ?object) => unknown, lastLookup: () => ?object}}
+ */
+function placePicksWith(placePicks, readLookup) {
+  if (typeof placePicks?.picked !== 'function') return null;
+  return {
+    picked: (place) => placePicks.picked(place),
+    lastLookup: () => readLookup() ?? null,
+  };
+}
+
+/**
  * Central UI orchestrator for the God's Eye View application.
  *
  * Responsibilities:
@@ -150,6 +168,9 @@ export class StyleManager extends ShellFacade {
    * @param {?{rows: Function, run: Function}} [options.hostRows] - Swedish
    *   fork: the host's own rows in the search box (createApplicationControls
    *   in src/app/controls.js).
+   * @param {?{picked: Function}} [options.placePicks] - Swedish fork: the
+   *   host hears what is picked in the search box (createApplicationControls
+   *   in src/app/controls.js).
    */
   constructor(
     viewer,
@@ -159,6 +180,8 @@ export class StyleManager extends ShellFacade {
       entityLookup = null,
       // Swedish fork: the host's own rows in the search box.
       hostRows = null,
+      // Swedish fork: the host hears what is picked in the search box.
+      placePicks = null,
       services,
       requestServices,
       initialShareCode = null,
@@ -266,6 +289,11 @@ export class StyleManager extends ShellFacade {
           this._dataManager?.setLayerParams(id, params, { origin: 'user' }) ===
           true,
       }),
+      // Swedish fork: what the field picks, told to the host, with the
+      // place lookup's state for a line it looked up.
+      placePicks: placePicksWith(placePicks, () =>
+        this._locationNavigation?._locationLookup?.getState?.(),
+      ),
     });
     // Scrolling at a screen edge steps through that side's rail panels.
     this._removeRailEdgeScroll = installRailEdgeScroll();

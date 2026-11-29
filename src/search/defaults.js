@@ -10,6 +10,24 @@ import { createPresetGeocoder } from './presetGeocoder.js';
 import { createAlpsGeocoder } from './alpsGeocoder.js';
 
 /**
+ * Swedish fork: a geocoder whose places name the service that found them
+ * (`provider`), so the search box can credit OpenStreetMap's answers and
+ * keep Google's off its own marks (src/standalone/addressPin.js).
+ * @param {{geocode: Function}} geocoder
+ * @param {'google'|'photon'|'nominatim'} provider
+ */
+function naming(geocoder, provider) {
+  return {
+    async geocode(query, options) {
+      const outcome = await geocoder.geocode(query, options);
+      return outcome?.place
+        ? { ...outcome, place: { ...outcome.place, provider } }
+        : outcome;
+    },
+  };
+}
+
+/**
  * Coordinates, bundled names and the unqualified Alps first — all offline —
  * then Google when configured, then keyless Photon, then the local Nominatim
  * route as a last resort. Transport stays local to setup.
@@ -43,8 +61,9 @@ export function createDefaultPlaceSearch({
       createCoordinateGeocoder(),
       ...(presets ? [createPresetGeocoder({ presets })] : []),
       createAlpsGeocoder(),
+      // Swedish fork: each network geocoder's places name it (`naming`).
       ...(selected
-        ? [selected]
+        ? [naming(selected, 'nominatim')]
         : [
             // Google answers through the local proxy, which holds the server
             // key: its Geocoding web service refuses referrer-restricted keys,
@@ -54,48 +73,57 @@ export function createDefaultPlaceSearch({
             // has no Google: the proxy's "not configured" reads as an
             // unanswered provider, which stops the chain caching the negative
             // Photon or Nominatim then produces.
-            createGoogleGeocoder({
-              request(query, { bias, signal }) {
-                if (!resolveApiKey?.()) return null;
-                const params = new URLSearchParams({ address: query });
-                if (bias) params.set('bounds', bias);
-                return fetchImpl(
-                  `${endpoints.geocode || '/api/google/geocode'}?${params}`,
-                  { signal },
-                );
-              },
-            }),
+            naming(
+              createGoogleGeocoder({
+                request(query, { bias, signal }) {
+                  if (!resolveApiKey?.()) return null;
+                  const params = new URLSearchParams({ address: query });
+                  if (bias) params.set('bounds', bias);
+                  return fetchImpl(
+                    `${endpoints.geocode || '/api/google/geocode'}?${params}`,
+                    { signal },
+                  );
+                },
+              }),
+              'google',
+            ),
             // `endpoints.photon === null` is the operator's "no Photon".
             ...(endpoints.photon === null
               ? []
               : [
-                  createPhotonGeocoder({
-                    fetchImpl,
-                    endpoint: endpoints.photon ?? undefined,
-                  }),
+                  naming(
+                    createPhotonGeocoder({
+                      fetchImpl,
+                      endpoint: endpoints.photon ?? undefined,
+                    }),
+                    'photon',
+                  ),
                 ]),
             // Last resort: the local Nominatim route, which answers with no key when
             // neither of the two above did. It speaks the same result shape, so it
             // rides the existing Google adapter rather than needing its own.
-            createGoogleGeocoder({
-              async request(query, { bias, signal }) {
-                // The app's own route says up front when Nominatim is off.
-                const capability = nominatimConfigured
-                  ? await nominatimConfigured()
-                  : null;
-                // A search cancelled during the probe starts no request.
-                signal?.throwIfAborted();
-                if (capability === false) return null;
-                const params = new URLSearchParams({ q: query });
-                if (bias) params.set('bounds', bias);
-                return fetchImpl(
-                  `${endpoints.nominatim || '/api/geocode'}?${params}`,
-                  {
-                    signal,
-                  },
-                );
-              },
-            }),
+            naming(
+              createGoogleGeocoder({
+                async request(query, { bias, signal }) {
+                  // The app's own route says up front when Nominatim is off.
+                  const capability = nominatimConfigured
+                    ? await nominatimConfigured()
+                    : null;
+                  // A search cancelled during the probe starts no request.
+                  signal?.throwIfAborted();
+                  if (capability === false) return null;
+                  const params = new URLSearchParams({ q: query });
+                  if (bias) params.set('bounds', bias);
+                  return fetchImpl(
+                    `${endpoints.nominatim || '/api/geocode'}?${params}`,
+                    {
+                      signal,
+                    },
+                  );
+                },
+              }),
+              'nominatim',
+            ),
           ]),
     ],
   });

@@ -6061,5 +6061,7 @@
   "Dual Reg": "Dubbelpassning",
   "Vault": "Valv",
   "Dual Bezel": "Dubbelram",
-  "Classic": "Klassisk"
+  "Classic": "Klassisk",
+  "© OpenStreetMap contributors": "© OpenStreetMap-bidragsgivare",
+  "Remove the pin at {place}": "Ta bort nålen vid {place}"
 }

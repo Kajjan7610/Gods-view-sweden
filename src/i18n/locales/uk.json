@@ -6313,5 +6313,7 @@
   "Dual Reg": "Подвійні мітки",
   "Vault": "Сховище",
   "Dual Bezel": "Подвійна рамка",
-  "Classic": "Класичний"
+  "Classic": "Класичний",
+  "© OpenStreetMap contributors": "© учасники OpenStreetMap",
+  "Remove the pin at {place}": "Прибрати мітку: {place}"
 }

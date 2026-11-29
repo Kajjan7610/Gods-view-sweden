@@ -240,6 +240,11 @@ keyless Photon fallback. The application passes this service to location
 controls, annotation resolution and voice/radio actions. Those consumers retain
 framing, landmark recovery, footprint matching and playback decisions. Existing
 reverse geocoding and nearby/text-search routes remain separate.
+Swedish fork: the default chain's network geocoders name themselves on the
+places they answer (`provider`: `google`, `photon`, `nominatim`;
+`src/search/defaults.js`), and `searchAndFlyTo` passes that name on unless
+it recovered the place near the view, so the search box can tell
+OpenStreetMap's answers from Google's ("Picked places hook").
 
 ## Entity lookup provider
 
@@ -320,6 +325,46 @@ given; `signal` aborts when anything newer happens in the field, and
 nothing it reports is shown then. A `false` answer or a rejection shows the
 field's error. The standalone app's rows show one airline's aircraft alone
 on Live Flights (`src/standalone/airlineRows.js`).
+
+## Picked places hook
+
+Swedish fork: a host may hear where a place picked in the search box took
+the camera by passing `placePicks` to `createApplicationControls`
+(`src/app/controls.js`), next to `hostRows`:
+
+```js
+placePicks = {
+  picked(place) => void,
+}
+place = {
+  name: string, // the place as its row or chip names it
+  detail?: string | null, // a suggestion's town, region and country
+  lat: number,
+  lon: number,
+  types?: string[], // its kinds, as geocodeNavigationMode reads them
+  navigationMode?: string, // how the lookup of a typed line framed it
+  provider?: string | null, // the geocoder that found a looked-up line
+  source: 'photon' | 'typed' | 'lookup' | 'wikidata' | 'preset' | null,
+}
+```
+
+`picked` comes once a place row or a chip that flies to a place has taken
+the camera there, with its place: a suggestion's own spot and kinds
+(`photon`), typed coordinates (`typed`), a chip's place with the kinds and
+source it kept (a preset city or landmark is `preset`, a bundled town has
+none), or, for a line Enter looked up before suggestions came, the spot,
+`navigationMode` and `provider` the place lookup found for that line
+(`lookup`; the lookup's state, `src/ui/locationSearch.js`, read as its search
+returns, and nothing when it holds another line by then). Its `name` is then
+the line as the row showed it, not as the service that found it wrote it.
+`provider` names the geocoder (`photon`, `nominatim`, `google`) when the
+place search's own does (`src/search/defaults.js`); a place recovered near
+the view, and the offline geocoders, name none. Only the newest place pick
+tells its place; one that fails, is refused or is overtaken by the next place
+pick tells none. Other rows and chips (layers, aircraft, commands, plans,
+counts) tell nothing. Anything the host throws is ignored. The standalone
+app's picked places put a pin on a picked house address, shop or typed spot,
+which the next place pick takes away (`src/standalone/addressPin.js`).
 
 ## Panel controls
 

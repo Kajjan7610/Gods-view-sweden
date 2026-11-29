@@ -499,6 +499,46 @@ git merge origin/main
 
 ## Logg över justeringar
 
+### 2026-11-29 (en nål visar exakt var en sökt adress ligger)
+- Väljer man en husadress, en butik eller en annan enskild plats i
+  sökrutan, eller skriver koordinater, flyger kameran dit som förut och en
+  nål markerar den exakta punkten: ett huvud som syns över husen, på en
+  nål upp ur marken, och en ring runt huvudet som pulserar tre gånger
+  medan kameran kommer fram och sedan står still. Etiketten visar platsen
+  som raden namngav den ("Exempelgata 79, Västerås"),
+  "© OpenStreetMap-bidragsgivare" och ×; hela etiketten tar bort nålen.
+  Orter, stadsdelar, län, gator, flygplatser och naturområden ramas in
+  som förut och får ingen nål.
+- Nålen finns kvar tills man väljer en ny plats i sökrutan (ett förslag,
+  koordinater, en tidigare plats, en ort eller sevärdhet i listan eller en
+  sökning med Enter som hittar en plats), klickar på etiketten (med
+  tangentbordet: dess knapp i listan över synliga kartmål) eller laddar
+  om sidan. Ett lager, ett flygplan, ett kommando eller en fråga låter
+  den vara.
+- Nålen sparas inte i delningslänken, i webbläsaren eller i någon logg.
+  Inget om platsen slås upp (ingen adress baklänges, inga
+  byggnadsuppgifter).
+- Höjden är appens egen terräng, aldrig Googles 3D-modell:
+  Re:Earth-höjden för platsens ruta (cirka 111 m), annars jordklotets
+  terräng när det visas. Saknas rutans höjd frågar nålen själv efter den
+  (flygturer till förslag och koordinater gör det inte i dag), med punkten
+  avrundad till rutan, via appens terrängväg. Den frågar Re:Earth om rutor
+  den inte har och sparar svaren i 30 dagar i sin cache (.gev-cache) på
+  den egna datorn.
+- I 3D-läget döljs nålen tills höjden kommit. Går den inte att få blir
+  det ingen nål hellre än en på fel hus. När jordklotet visas (sparläget,
+  2D-kartor) sätts nålen på dess terräng och flyttas till rutans höjd när
+  den kommer.
+- Huvud och ring ritas över allt; nålen göms där ett hus står framför den,
+  så att den sticker upp ur rätt tak. Efter pulsen, och när höjden
+  kommit, körs inget för nålens skull.
+- Söker man med Enter innan förslagen kommit får platsen en nål bara om
+  OpenStreetMap (Photon eller Nominatim) hittade den. Svar från Googles
+  geokodning visas aldrig som nål.
+- Sökrutan fick en ny krok, `placePicks` (docs/CODE-BOUNDARIES.md), och
+  platssökningen säger nu vilken tjänst som hittade en plats. Ingen ny
+  extern källa.
+
 ### 2026-11-29 (flygplanens 3D-modeller hämtas först när de behövs)
 - Liveflyg och Militärflyg hämtade alla 122 fordonsmodeller (cirka 2,3 MB,
   över hälften fartyg, bojar, bussar och tåg) så fort lagret slogs på, även

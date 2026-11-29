@@ -3,7 +3,9 @@ import { computed, nextTick, onBeforeUnmount, onMounted, onUpdated, ref, watch }
 import { storeToRefs } from 'pinia';
 import { getLocale, t, tn } from '../../../i18n/index.js';
 import { EXCLUSIVE_SURFACE_CLASSES } from '../../../exclusiveSurfaces.js';
-import { CALLSIGN, createOmnibar, drawAsked, escapeRegExp, readLine, VILLAGES } from '../../omnibarRows.js';
+// Swedish fork: titleCase names a line looked up as typed for the host's
+// picked places (see rowPlace).
+import { CALLSIGN, createOmnibar, drawAsked, escapeRegExp, readLine, titleCase, VILLAGES } from '../../omnibarRows.js';
 import { lookupMatches } from '../../entityLookup.js';
 import { FEATURE_GUIDES, layerGuide, layerSettingsGuide, startGuide } from '../../omnibarGuide.js';
 import { citiesInRegion, createPlaceSuggester, inExtent, minPlaceChars } from '../../../search/placeSuggestions.js';
@@ -493,6 +495,55 @@ const strip = computed(() => {
   return all.length ? { title, chips: all } : null;
 });
 
+// Swedish fork: the host hears where a place pick took the camera (the
+// `placePicks` option, src/app/controls.js): a place row, or a chip that
+// flies to a place, once it has gone there. Other picks tell nothing. Place
+// picks are counted, so only the newest tells its place.
+let picks = 0;
+function tellPicked(place) {
+  try {
+    controls.value?.placePicks?.picked?.(place);
+  } catch {
+    // The host's mark is the host's own.
+  }
+}
+/**
+ * Swedish fork: where a place row took the camera, as the host hears it: the
+ * row's own spot and kinds, or for a line looked up as typed, where the
+ * lookup found it and how it framed it; null when the lookup holds another
+ * line by now.
+ */
+function rowPlace(item) {
+  if (item.coords)
+    return {
+      name: item.place,
+      detail: item.detail ?? null,
+      lat: item.coords.latitude,
+      lon: item.coords.longitude,
+      ...(Array.isArray(item.types) && { types: item.types }),
+      source: item.source || 'typed',
+    };
+  const asked = String(item.place ?? '').trim();
+  let lookup = null;
+  try {
+    lookup = controls.value?.placePicks?.lastLookup?.();
+  } catch {
+    // A host that cannot say what the lookup found tells no place.
+  }
+  const found = lookup?.status === 'found' && lookup.query === asked ? lookup.destination : null;
+  if (!found) return null;
+  // The service that found it, when the lookup names one (src/search/defaults.js).
+  return { name: titleCase(asked), lat: found.latitude, lon: found.longitude, navigationMode: found.navigationMode ?? null, provider: found.provider ?? null, source: 'lookup' };
+}
+/** Swedish fork: a place chip's place, with the kinds and source it kept. */
+const chipPlace = (chip) => ({
+  name: chip.name,
+  lat: chip.latitude,
+  lon: chip.longitude,
+  ...(Array.isArray(chip.placeTypes) && { types: chip.placeTypes }),
+  source: chip.source ?? null,
+});
+
 /**
  * Fly to a place by its coordinates, as a looked-up place row does. Only the
  * coordinates go: with its name, "Paris, Texas" would fly to the city
@@ -503,13 +554,17 @@ async function goTo({ latitude, longitude, placeTypes, extent }) {
   const location = locationStore.controls;
   if (!location || location.destroyed) throw new Error();
   searchedFor.value = query.value;
-  await location.search(`${latitude}, ${longitude}`);
-  return true;
+  // Swedish fork: only a search that found the place went there, as a
+  // row's does (choose); a refused one tells the host nothing.
+  return (await location.search(`${latitude}, ${longitude}`)) === true;
 }
 
 function chooseChip(chip, { viaKey = false } = {}) {
   if (screenIsOwned()) return;
   supersede();
+  // Swedish fork: a chip that flies to a place is a place pick: a recent,
+  // nearby or bundled place, a preset city or landmark.
+  const pick = ['place', 'city', 'landmark'].includes(chip.kind) ? ++picks : null;
   busy.value = false;
   // A chip is a new request: the last one's error goes.
   error.value = '';
@@ -545,15 +600,25 @@ function chooseChip(chip, { viaKey = false } = {}) {
   // Preset cities and landmarks are the app's own data, not Photon's.
   rememberPlace(chip.kind === 'city' || chip.kind === 'landmark' ? { ...chip, source: 'preset' } : chip);
   reset({ blur: !keepsFocus(viaKey) });
-  if (chip.kind === 'city' || chip.kind === 'landmark') return;
+  if (chip.kind === 'city' || chip.kind === 'landmark') {
+    // Swedish fork: the preset place the camera is going to, for the host.
+    tellPicked(chipPlace({ ...chip, source: 'preset' }));
+    return;
+  }
   // A refused flight shows its error under the field, as a row's does.
   const current = generation;
-  goTo(chip).catch((failure) => {
-    if (current === generation)
-      error.value = failure?.reason
-        ? t('Unable to complete this action: {reason}', { reason: failure.reason })
-        : t('Unable to complete this action. Please try again.');
-  });
+  goTo(chip)
+    .then((went) => {
+      // Swedish fork: a place chip tells its place once the camera goes
+      // there.
+      if (went && pick !== null && pick === picks) tellPicked(chipPlace(chip));
+    })
+    .catch((failure) => {
+      if (current === generation)
+        error.value = failure?.reason
+          ? t('Unable to complete this action: {reason}', { reason: failure.reason })
+          : t('Unable to complete this action. Please try again.');
+    });
 }
 
 /** A vertical wheel scrolls the strip sideways. */
@@ -955,6 +1020,8 @@ async function choose(item, { viaKey = false } = {}) {
   // Swedish fork: a disabled row (a host's) does nothing.
   if (item.disabled) return;
   supersede();
+  // Swedish fork: a place row is a place pick.
+  const pick = item.kind === 'place' ? ++picks : null;
   const current = generation;
   const controller = new AbortController();
   running = controller;
@@ -983,6 +1050,9 @@ async function choose(item, { viaKey = false } = {}) {
         // one (undefined) keeps the line, as the plan path does.
         if (result !== true || locationView.value?.searchOrigin !== 'omnibar' || searchError.value) return;
       }
+      // Swedish fork: where a place row took the camera, for the host.
+      const went = pick !== null && pick === picks ? rowPlace(item) : null;
+      if (went) tellPicked(went);
       // A typed spot is the user's own; a looked-up place keeps its source.
       if (coords && item.kind === 'place') rememberPlace({ name: place, ...coords, ...framingOf(item), source: item.source || 'typed' });
     } else if (item.kind === 'layer') {
