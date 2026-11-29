@@ -617,12 +617,17 @@ body.cockpit-mode #cockpit-cloud-effects.active {
 .gev-credits-list > li {
   overflow-wrap: anywhere;
 }
-.gev-credits-list a {
+/* Swedish fork: and the linked credits in the "On the map now" card (the
+   OpenStreetMap link), which drew the browser's default blue on the dark
+   panel. */
+.gev-credits-list a,
+.gev-credits-active-marks a {
   color: rgba(235, 238, 242, 0.88);
   text-decoration: underline;
   text-decoration-color: rgba(235, 238, 242, 0.3);
 }
-.gev-credits-list a:hover {
+.gev-credits-list a:hover,
+.gev-credits-active-marks a:hover {
   color: #ffffff;
   text-decoration-color: rgba(255, 255, 255, 0.7);
 }
