@@ -6275,5 +6275,30 @@
   "CABLE · {name}": "КАБЕЛЬ · {name}",
   "LANDING POINT · {name}": "ТОЧКА ВЫХОДА НА БЕРЕГ · {name}",
   "Day": "День",
-  "Callsign {callsign} · probably {flight}": "Позывной {callsign} · вероятно, {flight}"
+  "Callsign {callsign} · probably {flight}": "Позывной {callsign} · вероятно, {flight}",
+  "{airline} only · {shown} of {total}": "Только {airline} · {shown} из {total}",
+  "Show all airlines": "Показать все авиакомпании",
+  "Show all {count} {airline} flights here": {
+    "one": "Показать {count} рейс {airline} здесь",
+    "few": "Показать все {count} рейса {airline} здесь",
+    "many": "Показать все {count} рейсов {airline} здесь",
+    "other": "Показать все {count} рейса {airline} здесь"
+  },
+  "Show {airline} flights on the map": "Показать рейсы {airline} на карте",
+  "No {airline} flights loaded here": "Здесь нет загруженных рейсов {airline}",
+  "Show all airlines again": "Снова показать все авиакомпании",
+  "Live Flights · airline filter": "Рейсы онлайн · фильтр по авиакомпании",
+  "adsb.lol · whole view · nearest {count} of {seen} searched": {
+    "one": "adsb.lol · весь вид · поиск среди ближайших {count} из {seen}",
+    "few": "adsb.lol · весь вид · поиск среди ближайших {count} из {seen}",
+    "many": "adsb.lol · весь вид · поиск среди ближайших {count} из {seen}",
+    "other": "adsb.lol · весь вид · поиск среди ближайших {count} из {seen}"
+  },
+  "adsb.lol · about {percent} of the view · nearest {count} of {seen} searched": {
+    "one": "adsb.lol · ок. {percent} вида · поиск среди ближайших {count} из {seen}",
+    "few": "adsb.lol · ок. {percent} вида · поиск среди ближайших {count} из {seen}",
+    "many": "adsb.lol · ок. {percent} вида · поиск среди ближайших {count} из {seen}",
+    "other": "adsb.lol · ок. {percent} вида · поиск среди ближайших {count} из {seen}"
+  },
+  "Of {seen} aircraft read around the view, only the {count} nearest the map centre are searched for the airline.": "Из {seen} самолётов, полученных вокруг вида, авиакомпания ищется только среди {count} ближайших к центру карты."
 }

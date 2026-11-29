@@ -1,11 +1,4 @@
-// Airline designators, IATA (two characters) to ICAO (three letters), for
-// airlines common in Nordic airspace. Compiled by God's Eye View Sverige from
-// individual facts, checked against Wikidata (CC0, P229/P230) and
-// cross-checked against the Virtual Radar Server standing-data airline list
-// (CC0 1.0, github.com/vradarserver/standing-data) on 2026-11-28. Codes are
-// facts assigned by IATA and ICAO; this is not an official IATA or ICAO list.
-// IATA codes are not unique and change, and a flight's ATC callsign can
-// differ from its flight number.
+// The airline table and its provenance: src/data/airlines.js.
 
 /**
  * Swedish fork: an IATA flight number typed in the search box ("SK1415",
@@ -33,94 +26,10 @@
  */
 import { t } from '../i18n/index.js';
 import { MAX_LOOKUP_MATCHES } from '../ui/entityLookup.js';
-
-/** A table frozen through: the table and each row's designators. */
-const frozenTable = (rows) =>
-  Object.freeze(
-    Object.fromEntries(
-      Object.entries(rows).map(([iata, icao]) => [iata, Object.freeze(icao)]),
-    ),
-  );
-
-/**
- * 69 IATA airline codes and the ICAO designators the flights under each fly
- * as, the most common first; a code can cover several operators (SK: SAS,
- * SAS Connect, SAS Link). Only airlines with an IATA code, and only
- * designators whose callsigns were verified; E4 (Enter Air) is left out, as
- * it reads like the road E4 ("E45").
- */
-export const AIRLINE_DESIGNATORS = frozenTable({
-  SK: ['SAS', 'SZS', 'SVS'], // Scandinavian Airlines, SAS Connect, SAS Link
-  DY: ['NOZ'], // Norwegian Air Shuttle
-  D8: ['NSZ'], // Norwegian Air Sweden
-  WF: ['WIF'], // Widerøe
-  AY: ['FIN'], // Finnair
-  FI: ['ICE'], // Icelandair
-  BT: ['BTI'], // airBaltic
-  RC: ['FLI'], // Atlantic Airways
-  GL: ['GRL'], // Air Greenland
-  EZ: ['SUS'], // Sun-Air of Scandinavia
-  DK: ['VKG'], // Sunclass Airlines
-  '6B': ['BLX'], // TUI fly Nordic
-  LH: ['DLH'], // Lufthansa
-  EN: ['DLA'], // Air Dolomiti
-  VL: ['LHX'], // Lufthansa City Airlines
-  EW: ['EWG', 'EWL'], // Eurowings, Eurowings Europe
-  '4Y': ['OCN'], // Discover Airlines
-  DE: ['CFG'], // Condor
-  OS: ['AUA'], // Austrian Airlines
-  LX: ['SWR'], // SWISS
-  WK: ['EDW'], // Edelweiss Air
-  SN: ['BEL'], // Brussels Airlines
-  KL: ['KLM', 'KLC'], // KLM, KLM Cityhopper
-  AF: ['AFR', 'HOP'], // Air France, Air France Hop
-  HV: ['TRA'], // Transavia
-  TO: ['TVF'], // Transavia France
-  BA: ['BAW'], // British Airways
-  EI: ['EIN'], // Aer Lingus
-  IB: ['IBE'], // Iberia
-  VY: ['VLG'], // Vueling
-  TP: ['TAP'], // TAP Air Portugal
-  AZ: ['ITY'], // ITA Airways
-  LO: ['LOT'], // LOT Polish Airlines
-  QS: ['TVS'], // Smartwings
-  A3: ['AEE'], // Aegean Airlines
-  OU: ['CTN'], // Croatia Airlines
-  JU: ['ASL'], // Air Serbia
-  LG: ['LGL'], // Luxair
-  // Ryanair DAC, Malta Air, Buzz, Ryanair UK, Lauda Europe
-  FR: ['RYR', 'MAY', 'RYS', 'RUK', 'LDA'],
-  U2: ['EZY', 'EJU', 'EZS'], // easyJet, easyJet Europe, easyJet Switzerland
-  EC: ['EJU'], // easyJet Europe
-  DS: ['EZS'], // easyJet Switzerland
-  W6: ['WZZ'], // Wizz Air
-  W4: ['WMT'], // Wizz Air Malta
-  W9: ['WUK'], // Wizz Air UK
-  PC: ['PGT'], // Pegasus
-  XQ: ['SXS'], // SunExpress
-  XC: ['CAI'], // Corendon Airlines
-  XR: ['CXI'], // Corendon Airlines Europe
-  EK: ['UAE'], // Emirates
-  QR: ['QTR'], // Qatar Airways
-  TK: ['THY'], // Turkish Airlines
-  EY: ['ETD'], // Etihad
-  CA: ['CCA'], // Air China
-  MU: ['CES'], // China Eastern
-  CZ: ['CSN'], // China Southern
-  HU: ['CHH'], // Hainan Airlines
-  TG: ['THA'], // Thai Airways
-  SQ: ['SIA'], // Singapore Airlines
-  NH: ['ANA'], // All Nippon Airways
-  JL: ['JAL'], // Japan Airlines
-  KE: ['KAL'], // Korean Air
-  UA: ['UAL'], // United Airlines
-  DL: ['DAL'], // Delta Air Lines
-  AA: ['AAL'], // American Airlines
-  AC: ['ACA'], // Air Canada
-  ET: ['ETH'], // Ethiopian Airlines
-  AI: ['AIC'], // Air India
-  FZ: ['FDB'], // flydubai
-});
+// The table lives in src/data/airlines.js, shared with the airline rows and
+// the Live Flights airline filter; it is exported here as before.
+import { AIRLINE_DESIGNATORS } from '../data/airlines.js';
+export { AIRLINE_DESIGNATORS };
 
 /** The longest line read, in characters: a flight number is far shorter. */
 const MAX_LINE_CHARS = 200;

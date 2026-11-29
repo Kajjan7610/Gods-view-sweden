@@ -17,7 +17,9 @@ import {
   createDefaultLayerState,
   decodeLayerStateParams,
   encodeLayerStateParams,
+  layerOptionsForRestore,
   nextLayerStateToken,
+  normalizeAirlineFilter,
   normalizeLayerState,
   parseStoredLayerState,
   serializeStoredLayerState,
@@ -558,6 +560,7 @@ test('unknown and forbidden option fields are ignored while missing options use 
     models3dMode: 'all',
     selectedFlightsTrackingId: null,
     selectedMilitaryTrackingId: null,
+    airlines: null,
   });
   assert.deepEqual(decoded.options.radio, { filter: 'news', volume: 0.35 });
 
@@ -906,10 +909,11 @@ test('a share link that carries 3D OFF still restores OFF at both aircraft layer
     shareCreatedAtMs: 1_000,
   });
   assert.deepEqual(calls.flights, [
-    { models3d: false, models3dMode: 'proximity' },
+    { models3d: false, models3dMode: 'proximity', airlines: null },
   ]);
+  // The Military layer is handed the airline filter too, and takes none.
   assert.deepEqual(calls.military, [
-    { models3d: false, models3dMode: 'proximity' },
+    { models3d: false, models3dMode: 'proximity', airlines: null },
   ]);
   assert.equal(coordinator.getDurableState().options.flights.models3d, false);
   coordinator.destroy();
@@ -1574,6 +1578,7 @@ test('later explicit params during init replace options without cancelling visib
     models3dMode: 'proximity',
     selectedFlightsTrackingId: null,
     selectedMilitaryTrackingId: null,
+    airlines: null,
   });
   assert.equal(
     results.find((result) => result.layerId === 'flights').succeeded,
@@ -1628,6 +1633,7 @@ test('explicit navigation preserves unrelated visibility and option restoration'
     {
       models3d: true,
       models3dMode: 'all',
+      airlines: null,
     },
   ]);
   assert.equal(
@@ -1695,6 +1701,7 @@ test('startup gesture clears passive Follow but preserves slow layer and display
     models3dMode: 'all',
     irBoost: true,
     selectedFlightsTrackingId: null,
+    airlines: null,
   });
   assert.deepEqual(manager.getLayerParams('radio'), {
     filter: 'genre:r&b',
@@ -1768,7 +1775,7 @@ test('shared flight selection is deferred until destination refresh and then fol
   });
   await coordinator.start({ shareLayerState: state, shareCreatedAtMs: 1_000 });
   assert.deepEqual(paramsCalls, [
-    { models3d: true, models3dMode: 'proximity' },
+    { models3d: true, models3dMode: 'proximity', airlines: null },
   ]);
 
   const result = await coordinator.restoreShareTrackingSelection();
@@ -2741,6 +2748,133 @@ test('the recent-imagery split is share-link only: never stored locally, and a s
     parseStoredLayerState(previous).options['recent-imagery'].split,
     50,
   );
+});
+
+// Swedish fork: the Live Flights airline filter (src/layers/flights/
+// airlineFilter.js) travels as its designators under `f.a`, in share links
+// only.
+const flightOptions = (lo) =>
+  decodeLayerStateParams(
+    new URLSearchParams([
+      ['v', '2'],
+      ['l', 'f'],
+      ['lo', lo],
+    ]),
+  ).options.flights;
+
+test('the airline filter round-trips under f.a in a share link and is never stored locally', () => {
+  const state = createDefaultLayerState();
+  state.enabledLayerIds = ['flights'];
+  state.options.flights.airlines = 'SAS-SZS-SVS';
+  const encoded = encode(state);
+  assert.ok(
+    new URLSearchParams(encoded)
+      .get('lo')
+      .split('_')
+      .includes('f.a.SAS-SZS-SVS'),
+    encoded,
+  );
+  assert.deepEqual(
+    decodeLayerStateParams(new URLSearchParams(encoded)),
+    normalizeLayerState(state),
+  );
+  // Every airline, the default, writes nothing.
+  assert.doesNotMatch(
+    new URLSearchParams(encode(createDefaultLayerState())).get('lo') || '',
+    /(^|_)f\.a\./,
+  );
+  // One search's choice, not a preference: stored, it is every airline.
+  assert.equal(
+    JSON.parse(serializeStoredLayerState(state)).o.flights.airlines,
+    null,
+  );
+  assert.equal(
+    parseStoredLayerState(
+      JSON.stringify({
+        v: 2,
+        l: ['flights'],
+        o: { flights: { airlines: 'SAS-SZS-SVS' } },
+      }),
+    ).options.flights.airlines,
+    null,
+  );
+  // Military Flights mirrors these options, so it is handed the filter too
+  // (and takes none: src/layers/flights/airlineFilter.test.mjs).
+  assert.equal(
+    layerOptionsForRestore(normalizeLayerState(state), 'military').airlines,
+    'SAS-SZS-SVS',
+  );
+});
+
+test('an airline filter is three capital letters per designator, each once, at most eight; anything else is none', () => {
+  for (const [value, expected] of [
+    ['SAS-SZS-SVS', 'SAS-SZS-SVS'],
+    ['NOZ-NSZ', 'NOZ-NSZ'],
+    ['RYR', 'RYR'],
+    [' NOZ-NSZ ', 'NOZ-NSZ'],
+    ['SAS-SAS-SZS', 'SAS-SZS'],
+    ['AAA-BBB-CCC-DDD-EEE-FFF-GGG-HHH', 'AAA-BBB-CCC-DDD-EEE-FFF-GGG-HHH'],
+    ['AAA-BBB-CCC-DDD-EEE-FFF-GGG-HHH-III', null],
+    ['sas-szs-svs', null],
+    ['SAS-SZ', null],
+    ['SK', null],
+    ['SAS-', null],
+    ['-SAS', null],
+    ['SAS--SZS', null],
+    ['SAS_SZS', null],
+    ['SAS.SZS', null],
+    ['SAS SZS', null],
+    ['SAS,SZS', null],
+    ['SA1', null],
+    ['ÅÄÖ', null],
+    ['', null],
+    [null, null],
+    [undefined, null],
+    [42, null],
+    [['SAS'], null],
+  ])
+    assert.equal(normalizeAirlineFilter(value), expected, String(value));
+  // A link's value reads the same way: a bad one is no filter, and the rest
+  // of the link still reads.
+  assert.equal(flightOptions('f.a.NOZ-NSZ').airlines, 'NOZ-NSZ');
+  for (const bad of [
+    'f.a.sas',
+    'f.a.SAS-SZ',
+    'f.a.',
+    'f.a.SAS-SZS-SVS-',
+    'f.a.SAS.SZS',
+  ])
+    assert.equal(flightOptions(bad).airlines, null, bad);
+  assert.equal(flightOptions('f.a.sas_f.m.a').models3dMode, 'all');
+});
+
+test('a filter set at Live Flights goes into the share link, and cleared leaves it', async () => {
+  const storage = memoryStorage();
+  const manager = productionManager();
+  const coordinator = new LayerStateCoordinator(manager, shareSink(), {
+    storage,
+  });
+  await coordinator.start();
+  await manager.setEnabled('flights', true, { origin: 'user' });
+  manager.setLayerParams(
+    'flights',
+    { airlines: 'SAS-SZS-SVS' },
+    { origin: 'user' },
+  );
+  assert.equal(
+    coordinator.getDurableState().options.flights.airlines,
+    'SAS-SZS-SVS',
+  );
+  assert.ok(encode(coordinator.getDurableState()).includes('f.a.SAS-SZS-SVS'));
+  assert.equal(
+    storage.writes.some(([, value]) => value.includes('SAS-SZS-SVS')),
+    false,
+    'never stored locally',
+  );
+  manager.setLayerParams('flights', { airlines: null }, { origin: 'user' });
+  assert.equal(coordinator.getDurableState().options.flights.airlines, null);
+  assert.equal(encode(coordinator.getDurableState()).includes('f.a.'), false);
+  coordinator.destroy();
 });
 
 test('wildlife confirmed and every taxa preset round-trip through the full share codec', () => {

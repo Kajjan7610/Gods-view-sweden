@@ -299,6 +299,8 @@ export const SHARE_VIEW_LAYER_OPTION_ABSENT = Object.freeze({
     models3dMode: 'proximity',
     selectedFlightsTrackingId: null,
     selectedMilitaryTrackingId: null,
+    // Swedish fork: no airline filter (src/layers/flights/airlineFilter.js).
+    airlines: null,
   }),
   satellites: Object.freeze({
     catalog: 'core',

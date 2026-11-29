@@ -5906,5 +5906,21 @@
   "CABLE · {name}": "海纜 · {name}",
   "LANDING POINT · {name}": "登陸點 · {name}",
   "Day": "日期",
-  "Callsign {callsign} · probably {flight}": "呼號 {callsign} · 可能是 {flight}"
+  "Callsign {callsign} · probably {flight}": "呼號 {callsign} · 可能是 {flight}",
+  "{airline} only · {shown} of {total}": "僅 {airline} · {shown} / {total}",
+  "Show all airlines": "顯示所有航空公司",
+  "Show all {count} {airline} flights here": {
+    "other": "顯示此處 {airline} 的 {count} 個航班"
+  },
+  "Show {airline} flights on the map": "在地圖上顯示 {airline} 航班",
+  "No {airline} flights loaded here": "此處未加載 {airline} 航班",
+  "Show all airlines again": "重新顯示所有航空公司",
+  "Live Flights · airline filter": "實時航班 · 航空公司篩選",
+  "adsb.lol · whole view · nearest {count} of {seen} searched": {
+    "other": "adsb.lol · 整個視圖 · 在 {seen} 架中最近的 {count} 架中查找"
+  },
+  "adsb.lol · about {percent} of the view · nearest {count} of {seen} searched": {
+    "other": "adsb.lol · 視圖約 {percent} · 在 {seen} 架中最近的 {count} 架中查找"
+  },
+  "Of {seen} aircraft read around the view, only the {count} nearest the map centre are searched for the airline.": "在視圖周圍讀取的 {seen} 架飛機中，僅在離地圖中心最近的 {count} 架中查找該航空公司。"
 }

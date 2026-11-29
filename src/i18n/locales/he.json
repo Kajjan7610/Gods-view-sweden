@@ -6152,5 +6152,27 @@
   "CABLE · {name}": "כבל · {name}",
   "LANDING POINT · {name}": "נקודת נחיתה · {name}",
   "Day": "יום",
-  "Callsign {callsign} · probably {flight}": "אות קריאה {callsign} · כנראה {flight}"
+  "Callsign {callsign} · probably {flight}": "אות קריאה {callsign} · כנראה {flight}",
+  "{airline} only · {shown} of {total}": "רק {airline} · {shown} מתוך {total}",
+  "Show all airlines": "הצגת כל חברות התעופה",
+  "Show all {count} {airline} flights here": {
+    "one": "הצגת {count} טיסה של {airline} כאן",
+    "two": "הצגת {count} טיסות של {airline} כאן",
+    "other": "הצגת כל {count} הטיסות של {airline} כאן"
+  },
+  "Show {airline} flights on the map": "הצגת טיסות {airline} במפה",
+  "No {airline} flights loaded here": "אין כאן טיסות {airline} טעונות",
+  "Show all airlines again": "הצגת כל חברות התעופה שוב",
+  "Live Flights · airline filter": "טיסות חיות · סינון לפי חברת תעופה",
+  "adsb.lol · whole view · nearest {count} of {seen} searched": {
+    "one": "adsb.lol · כל התצוגה · חיפוש ב-{count} הקרובים מתוך {seen}",
+    "two": "adsb.lol · כל התצוגה · חיפוש ב-{count} הקרובים מתוך {seen}",
+    "other": "adsb.lol · כל התצוגה · חיפוש ב-{count} הקרובים מתוך {seen}"
+  },
+  "adsb.lol · about {percent} of the view · nearest {count} of {seen} searched": {
+    "one": "adsb.lol · כ-{percent} מהתצוגה · חיפוש ב-{count} הקרובים מתוך {seen}",
+    "two": "adsb.lol · כ-{percent} מהתצוגה · חיפוש ב-{count} הקרובים מתוך {seen}",
+    "other": "adsb.lol · כ-{percent} מהתצוגה · חיפוש ב-{count} הקרובים מתוך {seen}"
+  },
+  "Of {seen} aircraft read around the view, only the {count} nearest the map centre are searched for the airline.": "מתוך {seen} מטוסים שנקראו סביב התצוגה, החיפוש אחר חברת התעופה נעשה רק בין {count} הקרובים ביותר למרכז המפה."
 }

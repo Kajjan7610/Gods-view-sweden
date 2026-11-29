@@ -6152,5 +6152,27 @@
   "CABLE · {name}": "CABLE SUBMARINO · {name}",
   "LANDING POINT · {name}": "PUNTO DE AMARRE · {name}",
   "Day": "Día",
-  "Callsign {callsign} · probably {flight}": "Indicativo {callsign} · probablemente {flight}"
+  "Callsign {callsign} · probably {flight}": "Indicativo {callsign} · probablemente {flight}",
+  "{airline} only · {shown} of {total}": "Solo {airline} · {shown} de {total}",
+  "Show all airlines": "Mostrar todas las aerolíneas",
+  "Show all {count} {airline} flights here": {
+    "one": "Mostrar {count} vuelo de {airline} aquí",
+    "many": "Mostrar los {count} vuelos de {airline} aquí",
+    "other": "Mostrar los {count} vuelos de {airline} aquí"
+  },
+  "Show {airline} flights on the map": "Mostrar vuelos de {airline} en el mapa",
+  "No {airline} flights loaded here": "No hay vuelos de {airline} cargados aquí",
+  "Show all airlines again": "Volver a mostrar todas las aerolíneas",
+  "Live Flights · airline filter": "Vuelos en vivo · filtro por aerolínea",
+  "adsb.lol · whole view · nearest {count} of {seen} searched": {
+    "one": "adsb.lol · vista completa · {count} más cercanas de {seen} filtradas",
+    "many": "adsb.lol · vista completa · {count} más cercanas de {seen} filtradas",
+    "other": "adsb.lol · vista completa · {count} más cercanas de {seen} filtradas"
+  },
+  "adsb.lol · about {percent} of the view · nearest {count} of {seen} searched": {
+    "one": "adsb.lol · ~{percent} de la vista · {count} más cercanas de {seen} filtradas",
+    "many": "adsb.lol · ~{percent} de la vista · {count} más cercanas de {seen} filtradas",
+    "other": "adsb.lol · ~{percent} de la vista · {count} más cercanas de {seen} filtradas"
+  },
+  "Of {seen} aircraft read around the view, only the {count} nearest the map centre are searched for the airline.": "De {seen} aeronaves leídas alrededor de la vista, la aerolínea solo se busca entre las {count} más cercanas al centro del mapa."
 }

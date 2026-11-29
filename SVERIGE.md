@@ -499,6 +499,42 @@ git merge origin/main
 
 ## Logg över justeringar
 
+### 2026-11-29 (visa ett flygbolags alla flyg: filter på Liveflyg)
+- Skriv ett flygbolag i sökrutan, som "SAS", "Norwegian", "Ryanair" eller
+  "SAS-flyg", så erbjuds raden "Visa alla 23 SAS-flyg här" när Liveflyg är
+  på, eller "Visa SAS-flyg på kartan" när lagret är av (då slås det på).
+  Kartan visar sedan bara det bolagets plan. Lagerraden visar "Bara SAS · 23
+  av 140" och en knapp som visar alla flygbolag igen. Samma rad i sökrutan
+  säger "Visa alla flygbolag igen" när filtret redan gäller. Finns inga plan
+  från bolaget laddade står det "Inga SAS-flyg laddade här", nedtonat.
+- Bolaget kan också skrivas som kod med versaler: IATA ("SK", "D8") eller
+  ICAO ("SZS", "NSZ"). Då kommer raden efter ortsraden och Enter söker orten
+  som förut. Ett namn i ord tar över Enter ("SAS" och "KLM" räknas som namn),
+  men inte namn som också är en ort eller ett vanligt ord ("Emirates",
+  "Iberia", "Condor", "Edelweiss").
+- Ett bolag räknas med alla sina koder: SAS är SAS, SAS Connect och SAS Link,
+  Norwegian både NOZ och NSZ. Ett plan hör till bolaget när anropssignalen
+  börjar med en av dess ICAO-koder följd av en siffra, även med bokstäver
+  efter (RYR9QV räknas till Ryanair).
+- Siffran gäller plan som är laddade i appen: inzoomat 250 NM runt kartans
+  mitt, utzoomat hela vyn men högst de 2 000 närmaste (då säger lagerraden
+  "sökt bland 2 000 närmaste"). Filtret gäller bara Liveflyg, inte
+  Militärflyg eller Lokal ADS-B, och nödlägen undantas inte. Planet du
+  följer behålls även om det flyger för ett annat bolag. Medan filtret
+  gäller hittar flygnummer i sökrutan bara det bolagets plan.
+- Filtret ligger i adressen och delningslänken (`f.a.SAS-SZS-SVS`) men sparas
+  inte i webbläsaren; laddas samma adress om kommer det tillbaka. Öppnas en
+  länk som följer ett plan från ett annat bolag än filtret kan det ta en
+  hämtning (upp till en halv minut) innan planet följs.
+- Kända småsaker: tangentbordsfokus hamnar på sidan när filterknapparna
+  försvinner, och på ryska och ukrainska saknar "Visa alla 21 …" ordet "alla"
+  (språkens böjning av 21, 31 osv.).
+- Sökrutan har fått en allmän krok för egna rader (`hostRows`, beskriven i
+  docs/CODE-BOUNDARIES.md) i originalets kod. Bolagslogiken ligger i forkens
+  `src/standalone/airlineRows.js`, filtret i
+  `src/layers/flights/airlineFilter.js` och bolagstabellen med namn i
+  `src/data/airlines.js`.
+
 ### 2026-11-29 (flygnummer i sökrutan hittar laddade flygplan)
 - Ett flygnummer i sökrutan, som SK1415, "SK 1415", DY4321, "D8 2860",
   "FR 123", "W6 1234" eller "U2 1234", hittar nu flygplanet om det redan är

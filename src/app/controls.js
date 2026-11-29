@@ -41,6 +41,12 @@ export { START_VIEW };
  * one its layer will not draw at that time (no position then), its `lat`
  * and `lon` where it was last seen, if known, and its `detail` saying so.
  * Without it the search box finds only what is already loaded.
+ * Swedish fork: `hostRows`, optional, adds the host's own rows to the search
+ * box for a typed line: `{rows(text, actions) → [{id, label, hint?, icon?,
+ * enter?, disabled?, position?: 'first' | 'after-place'}], run(row,
+ * {...actions, signal}) → Promise|void}`, `actions` being `isLayerOn(id)`,
+ * `setLayer(id, enabled)` and `setLayerParams(id, params)` as a user's click
+ * (see docs/CODE-BOUNDARIES.md, "Host rows provider").
  */
 export function createApplicationControls({
   scene: { viewer, mapStackController, operations, viewerDrawsEntity },
@@ -51,6 +57,8 @@ export function createApplicationControls({
   catalog,
   placeSearch,
   entityLookup = null,
+  // Swedish fork: the host's own rows in the search box.
+  hostRows = null,
   defer,
   initialShareCode = null,
   localePicker = true,
@@ -78,6 +86,8 @@ export function createApplicationControls({
     mapStackController,
     placeSearch,
     entityLookup,
+    // Swedish fork: the host's own rows in the search box.
+    hostRows,
     // A share code to open at start-up instead of the page's address.
     initialShareCode,
     localePicker,

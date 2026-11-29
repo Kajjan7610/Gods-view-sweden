@@ -6521,5 +6521,36 @@
   "CABLE · {name}": "كابل · {name}",
   "LANDING POINT · {name}": "نقطة إنزال · {name}",
   "Day": "اليوم",
-  "Callsign {callsign} · probably {flight}": "رمز النداء {callsign} · على الأرجح {flight}"
+  "Callsign {callsign} · probably {flight}": "رمز النداء {callsign} · على الأرجح {flight}",
+  "{airline} only · {shown} of {total}": "{airline} فقط · {shown} من {total}",
+  "Show all airlines": "عرض كل شركات الطيران",
+  "Show all {count} {airline} flights here": {
+    "zero": "عرض رحلات {airline} هنا ({count})",
+    "one": "عرض رحلة {airline} هنا ({count})",
+    "two": "عرض رحلتي {airline} هنا ({count})",
+    "few": "عرض كل رحلات {airline} هنا ({count})",
+    "many": "عرض كل رحلات {airline} هنا ({count})",
+    "other": "عرض كل رحلات {airline} هنا ({count})"
+  },
+  "Show {airline} flights on the map": "عرض رحلات {airline} على الخريطة",
+  "No {airline} flights loaded here": "لا توجد رحلات {airline} محمّلة هنا",
+  "Show all airlines again": "عرض كل شركات الطيران مجددًا",
+  "Live Flights · airline filter": "تتبّع الرحلات المباشر · تصفية حسب شركة الطيران",
+  "adsb.lol · whole view · nearest {count} of {seen} searched": {
+    "zero": "adsb.lol · العرض كاملًا · البحث في أقرب {count} من {seen}",
+    "one": "adsb.lol · العرض كاملًا · البحث في أقرب {count} من {seen}",
+    "two": "adsb.lol · العرض كاملًا · البحث في أقرب {count} من {seen}",
+    "few": "adsb.lol · العرض كاملًا · البحث في أقرب {count} من {seen}",
+    "many": "adsb.lol · العرض كاملًا · البحث في أقرب {count} من {seen}",
+    "other": "adsb.lol · العرض كاملًا · البحث في أقرب {count} من {seen}"
+  },
+  "adsb.lol · about {percent} of the view · nearest {count} of {seen} searched": {
+    "zero": "adsb.lol · نحو {percent} من العرض · البحث في أقرب {count} من {seen}",
+    "one": "adsb.lol · نحو {percent} من العرض · البحث في أقرب {count} من {seen}",
+    "two": "adsb.lol · نحو {percent} من العرض · البحث في أقرب {count} من {seen}",
+    "few": "adsb.lol · نحو {percent} من العرض · البحث في أقرب {count} من {seen}",
+    "many": "adsb.lol · نحو {percent} من العرض · البحث في أقرب {count} من {seen}",
+    "other": "adsb.lol · نحو {percent} من العرض · البحث في أقرب {count} من {seen}"
+  },
+  "Of {seen} aircraft read around the view, only the {count} nearest the map centre are searched for the airline.": "من بين {seen} طائرة قُرئت حول العرض، يُبحث عن شركة الطيران في أقرب {count} إلى وسط الخريطة فقط."
 }

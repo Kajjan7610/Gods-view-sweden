@@ -279,6 +279,48 @@ does not hold yet is centred on once and picked with the layer's `pickById`
 followed. Rejections are ignored. Without the option the search box finds
 only what is already loaded.
 
+## Host rows provider
+
+Swedish fork: a host may add its own rows to the search box for a typed line
+by passing `hostRows` to `createApplicationControls` (`src/app/controls.js`),
+next to `entityLookup`:
+
+```js
+hostRows = {
+  rows(text, actions) => Array<{
+    id: string, // unique among its rows
+    label: string, // shown as given: the host translates it
+    hint?: string,
+    icon?: string, // a Material Symbols name the page's subset carries
+    enter?: boolean, // Enter may run it when it leads the list
+    disabled?: boolean, // shown, never run
+    position?: 'first' | 'after-place', // default: after-place
+  }>,
+  run(row, { ...actions, signal }) => Promise<boolean | void> | boolean | void,
+}
+actions = {
+  isLayerOn(id) => boolean,
+  setLayer(id, enabled) => Promise, // as a user's click
+  setLayerParams(id, params) => boolean, // origin 'user'; false: refused
+}
+```
+
+`rows` is asked synchronously with every typed line (never an empty one, nor
+while voice has the field) and again on focus and after a row runs, so it
+must answer `[]` at once for a line it does not handle, and change nothing;
+one that throws adds no rows. A row placed `first` leads the list; any other
+comes right after the first place row, or first when there is none. A row
+Enter may not run never leads a list that has rows of its own: the list's
+first row keeps the lead, and Enter. Rows without an id or a label are left
+out, an id is listed once, three at most (`withHostRows` in
+`src/ui/omnibarRows.js`). Enter runs one only when it leads and is marked
+`enter` and not `disabled` (`src/ui/omnibarEnter.js`); a disabled row is
+`aria-disabled`, dimmed, and does nothing. `run` gets the row as it was
+given; `signal` aborts when anything newer happens in the field, and
+nothing it reports is shown then. A `false` answer or a rejection shows the
+field's error. The standalone app's rows show one airline's aircraft alone
+on Live Flights (`src/standalone/airlineRows.js`).
+
 ## Panel controls
 
 `gods-eye-view/ui/panels` owns collapse-button binding, nearest-panel Escape

@@ -1445,6 +1445,49 @@ test('air-quality compact links retain the view and open on the US AQI by defaul
   }
 });
 
+// Swedish fork: the Live Flights airline filter is text under its owner,
+// and a link without it, every older one too, shows every airline.
+test('the Live Flights airline filter round-trips in a compact link; absent it is every airline', () => {
+  assert.equal(SHARE_VIEW_LAYER_OPTION_ABSENT.flights.airlines, null);
+  const layerState = createDefaultLayerState();
+  layerState.enabledLayerIds = ['flights'];
+  const without = payloadBytes(assertRoundTrip({ layerState }));
+  layerState.options.flights.airlines = 'SAS-SZS-SVS';
+  const hash = assertRoundTrip({ layerState });
+  assert.equal(
+    decodeOk(hash).state.layerState.options.flights.airlines,
+    'SAS-SZS-SVS',
+  );
+  const bytes = payloadBytes(hash);
+  const text = [...'SAS-SZS-SVS'].map((char) => char.charCodeAt(0));
+  assert.ok(
+    bytes.some((_, at) => text.every((code, k) => bytes[at + k] === code)),
+    'written as its designators',
+  );
+  assert.ok(bytes.length > without.length);
+  // A value that is no filter is an unknown option, and no filter.
+  const writer = new WireWriter();
+  writer.bytes.push(1);
+  const flights = layerTokenNumber('f');
+  const enabled = new Array(Math.floor(flights / 8) + 1).fill(0);
+  enabled[Math.floor(flights / 8)] = 1 << (flights % 8);
+  writer.bytesField(10, enabled);
+  const option = LAYER_STATE_TOKEN_ALPHABET.indexOf('a');
+  const bad = [...'sas-szs'].map((char) => char.charCodeAt(0));
+  const blob = new WireWriter()
+    .varint(flights)
+    .varint(option * 2 + 1)
+    .varint(bad.length);
+  blob.bytes.push(...bad);
+  writer.bytesField(11, blob.finish());
+  const result = decodeOk(hashOf(writer.finish()));
+  assert.deepEqual(result.state.layerState.enabledLayerIds, ['flights']);
+  assert.equal(result.state.layerState.options.flights.airlines, null);
+  assert.deepEqual(result.unknownFields, [
+    { scope: 'layer-option', code: `${flights}.${option}` },
+  ]);
+});
+
 test('the world time is written only away from live, and may lie ahead', () => {
   const at = (worldTime) =>
     decodeShareView(encodeShareView({ sharedAtMs: NOW_MS, worldTime }), {

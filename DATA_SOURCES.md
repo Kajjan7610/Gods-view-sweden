@@ -560,10 +560,11 @@ titles are shortened to model codes and colour aliases are added. The records de
 products (optics, resolution, night vision) only, never endpoints, stream paths or access data. CC0 requires no attribution; the CCTV HUD
 credits it anyway as `SPECS: CCTV-DATABASE.COM` beside any spec line it renders.
 
-### Airline designators (`src/standalone/flightNumbers.js`)
+### Airline designators (`src/data/airlines.js`)
 
 Swedish fork. The search box reads a typed IATA flight number (SK1415, "D8 2860") as the
-callsigns of aircraft already loaded in the Flights layer (SAS1415, NSZ2860), from a table of
+callsigns of aircraft already loaded in the Flights layer (SAS1415, NSZ2860), and an airline
+named or coded ("SAS", "Norwegian", "SK") as a filter on Live Flights, from a table of
 69 airline codes common in Nordic airspace: each IATA code (two characters) and the ICAO
 designators (three letters) the flights under it fly as. A code can cover several operators (SK
 covers SAS, SAS Connect and SAS Link). God's Eye View Sverige compiled the pairs on 2026-11-28
@@ -574,9 +575,14 @@ was taken from IATA's or ICAO's code services, adsbdb, OpenFlights or Wikipedia'
 codes are facts assigned by IATA and ICAO; this is not an official IATA or ICAO list. Unlike the
 snapshots above, the table is our own compilation, not another party's dataset, and it is **MIT**
 with the code. Only airlines with an IATA code are listed (no state, military, police, ambulance
-or business-jet operators), and it holds no personal data. Nothing is fetched at runtime: the
-lookup reads only aircraft already loaded in the app (Live Flights, and for a line that is also a
-six-character hex code, Military Flights and Local ADS-B). IATA codes are not unique and are
+or business-jet operators), and it holds no personal data. The airlines' names the search box
+answers to ("SAS", "Norwegian", "easyJet") are the same kind of fact, listed with the codes;
+names that are also an everyday word or place ("Delta", "United", "Tui") are left out or, for
+"Condor", "Edelweiss", "Iberia" and "Emirates", never take Enter from the place search. No
+other source is asked: the lookup and the airline filter read only aircraft already loaded in
+the app (Live Flights, and for a line that is also a six-character hex code, Military Flights
+and Local ADS-B); widening or clearing the filter only brings Live Flights' own next poll
+forward. IATA codes are not unique and are
 reassigned, and a flight's callsign can differ from its flight number, so the row says
 "probably"; the table should be re-checked at each IATA season change (late March, late
 October).

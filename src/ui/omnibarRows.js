@@ -905,6 +905,70 @@ const guideRow = (key, guide, label, icon = 'east', flags = {}) => ({
   ...flags,
 });
 
+/** Swedish fork: the most rows a host adds for one line (withHostRows). */
+const MAX_HOST_ROWS = 3;
+
+/**
+ * Swedish fork: the host's own rows for a line (`context.hostRows`, from the
+ * `hostRows` option of createApplicationControls, src/app/controls.js), as
+ * rows of kind 'host', added to a list already in Enter's order: one the host
+ * places first (`position: 'first'`) leads it, any other comes right after
+ * the first place row, or first when there is none. A row Enter may not run
+ * never leads a list that has rows of its own: the list's first row keeps
+ * the lead, and with it Enter. A row without an id or a label is left out,
+ * an id is listed once, and MAX_HOST_ROWS are added at most. Enter runs one
+ * only when it leads and the host marks it `enter` and not `disabled`
+ * (mayRunOnEnter in omnibarEnter.js). The host's own row is kept as
+ * `hostRow`, for its `run`.
+ * @param {Array<object>} list
+ * @param {unknown} given
+ * @param {(row: object) => boolean} [mayRun] Whether Enter may run a row.
+ * @returns {Array<object>}
+ */
+function withHostRows(list, given, mayRun = () => false) {
+  if (!Array.isArray(given) || !given.length) return list;
+  const seen = new Set();
+  const first = [];
+  const afterPlace = [];
+  for (const row of given) {
+    if (first.length + afterPlace.length === MAX_HOST_ROWS) break;
+    if (
+      typeof row?.id !== 'string' ||
+      !row.id ||
+      typeof row.label !== 'string' ||
+      !row.label.trim() ||
+      seen.has(row.id)
+    )
+      continue;
+    seen.add(row.id);
+    (row.position === 'first' ? first : afterPlace).push({
+      key: `host:${row.id}`,
+      kind: 'host',
+      icon:
+        typeof row.icon === 'string' && /^[a-z0-9_]+$/.test(row.icon)
+          ? row.icon
+          : 'bolt',
+      label: row.label,
+      hint: typeof row.hint === 'string' ? row.hint : '',
+      enter: row.enter === true,
+      disabled: row.disabled === true,
+      hostRow: row,
+    });
+  }
+  if (!first.length && !afterPlace.length) return list;
+  const place = list.findIndex((item) => item.kind === 'place');
+  const at = place === -1 ? 0 : place + 1;
+  const shown = [
+    ...first,
+    ...list.slice(0, at),
+    ...afterPlace,
+    ...list.slice(at),
+  ];
+  if (list.length && shown[0] !== list[0] && !mayRun(shown[0]))
+    return [list[0], ...shown.filter((row) => row !== list[0])];
+  return shown;
+}
+
 /**
  * The Omnibar's reader for one set of layers: what a line asks for, the rows
  * it offers, and what may go to the place service.
@@ -1496,6 +1560,8 @@ export function createOmnibar({ layers = [], isEntity = () => false } = {}) {
   /**
    * The rows for what is typed, in the order shown, and the one Enter runs
    * before any is chosen (-1 for none).
+   * Swedish fork: `context.hostRows` are the host's own rows for the line
+   * (withHostRows).
    * @param {string} typed
    * @param {{
    *   places?: Array<object>,
@@ -1503,6 +1569,7 @@ export function createOmnibar({ layers = [], isEntity = () => false } = {}) {
    *   selection?: ?{title: string, layerName: string, canFollow: boolean, canCockpit: boolean},
    *   viewPlace?: ?{name: string, state?: string, country?: string},
    *   counted?: ?{count: number, what: string, placeName: string, place: object, layer: object},
+   *   hostRows?: Array<object>,
    * }} context
    * @returns {{rows: Array<object>, defaultIndex: number}}
    */
@@ -1518,11 +1585,18 @@ export function createOmnibar({ layers = [], isEntity = () => false } = {}) {
     const { parsed } = read(line);
     const enterContext = { named: Boolean(exactCommand(line)) };
     const finish = (list) => {
-      const ordered = orderForEnter(
+      let ordered = orderForEnter(
         withLookup(withPlaceWord(list, line), line, context.found),
         line,
         parsed,
         enterContext,
+      );
+      // Swedish fork: the host's own rows, where it places them, by the one
+      // Enter rule.
+      ordered = withHostRows(
+        ordered,
+        context.hostRows,
+        (row) => enterDefault([row], line, parsed, enterContext) === 0,
       );
       return {
         rows: ordered,

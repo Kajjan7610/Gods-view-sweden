@@ -2,7 +2,11 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { formatNumber, setLocale } from '../../i18n/index.js';
-import { createControls, flightsQuotaRow } from './controls.js';
+import {
+  airlineFilterChips,
+  createControls,
+  flightsQuotaRow,
+} from './controls.js';
 
 // Lock ends are local times: read them as a Swedish user would.
 process.env.TZ = 'Europe/Stockholm';
@@ -93,7 +97,10 @@ test('sv: a paced disc says its age on the line and why in the tooltip, only whi
   // Ages round to the nearest minute; under half a minute none is told.
   for (const [ageMs, info] of [
     [29_000, 'adsb.lol · 250 NM runt kartans mitt · 137 plan'],
-    [31_000, 'adsb.lol · 250 NM runt kartans mitt · 137 plan · för 1 min sedan'],
+    [
+      31_000,
+      'adsb.lol · 250 NM runt kartans mitt · 137 plan · för 1 min sedan',
+    ],
     [
       3 * MINUTE + 40_000,
       'adsb.lol · 250 NM runt kartans mitt · 137 plan · för 4 min sedan',
@@ -105,8 +112,7 @@ test('sv: a paced disc says its age on the line and why in the tooltip, only whi
     ],
   ])
     assert.equal(
-      row({ observedAtMs: NOW - ageMs, quota: quota({ cache: 'PACED' }) })
-        .info,
+      row({ observedAtMs: NOW - ageMs, quota: quota({ cache: 'PACED' }) }).info,
       info,
       String(ageMs),
     );
@@ -357,6 +363,29 @@ test('the whole line stays within 72 characters in every language and state', (t
         capped: { count: 12345, of: 12345 },
       },
     },
+    // Swedish fork: with an airline filter, the nearest were searched.
+    wholeViewNearestFiltered: {
+      filtered: true,
+      observedAtMs: NOW - 20_000,
+      quota: {
+        ...counted,
+        discs: { shown: 6, total: 6 },
+        view: { covered: 100, clipped: false },
+        outerReadAt: NOW - 59 * MINUTE,
+        capped: { count: 12345, of: 12345 },
+      },
+    },
+    partOfViewNearestFiltered: {
+      filtered: true,
+      observedAtMs: NOW - 20_000,
+      quota: {
+        ...counted,
+        discs: { shown: 5, total: 6 },
+        view: { covered: 99, clipped: true },
+        outerReadAt: NOW - 59 * MINUTE,
+        capped: { count: 12345, of: 12345 },
+      },
+    },
   };
   for (const locale of [
     'en',
@@ -455,7 +484,6 @@ test('the layer row reads the feed it was given', () => {
   flightState.feed._lastQuota = null;
   assert.equal(getRowControls(), null);
 });
-
 
 // Swedish fork: a whole view, read from a centre disc and outer discs that
 // share the flights' pace (with a key and five outer discs, every 442 s and
@@ -645,5 +673,174 @@ test('sv: zoomed out without a key, the tooltip says how often the middle is rea
       }),
     }).infoTitle,
     `${MIDDLE} Dagens kvot räcker till att hålla områdena närmast kartans mitt aktuella, 3 av 6; de andra läses inte. ${REST} ${KEYLESS} ${BUDGET}`,
+  );
+});
+
+// Swedish fork: Live Flights for one airline (airlineFilter.js): the row
+// says which and how many of the aircraft read, and shows every airline again.
+test('sv: with an airline filter the row has its chips whatever the source, and the line is as without it', (t) => {
+  inLocale(t, 'sv');
+  const flightState = {
+    _cockpitContactMode: false,
+    feed: {
+      _lastSource: 'OpenSky Network',
+      _count: 12,
+      _lastUpdate: Date.now(),
+      _lastQuota: null,
+    },
+  };
+  let filter = { airlines: 'SAS-SZS-SVS', airline: 'SAS', hidden: 125 };
+  const parts = { airlineFilter: { current: () => filter } };
+  const { getRowControls } = createControls({ flightState, parts }).methods;
+  const controls = getRowControls();
+  assert.deepEqual(controls, {
+    chips: [
+      {
+        id: 'airline-filter',
+        label: 'Bara SAS · 12 av 137',
+        active: true,
+        params: { airlines: null },
+      },
+      {
+        id: 'airline-filter-clear',
+        label: 'Visa alla flygbolag',
+        icon: 'close',
+        action: true,
+        params: { airlines: null },
+      },
+    ],
+    legend: [],
+  });
+  // Read twice, the same row, and nothing it read has changed.
+  const feed = structuredClone(flightState.feed);
+  assert.deepEqual(getRowControls(), controls);
+  assert.deepEqual(flightState.feed, feed);
+  // From adsb.lol, the quota line beside them, as it reads without a filter.
+  flightState.feed._lastSource = 'adsb.lol';
+  flightState.feed._lastQuota = quota();
+  const withLine = getRowControls();
+  assert.equal(withLine.info, 'adsb.lol · 250 NM runt kartans mitt · 12 plan');
+  assert.equal(withLine.infoTitle, `${KEYLESS} ${BUDGET}`);
+  assert.deepEqual(
+    withLine.chips.map((chip) => chip.id),
+    ['airline-filter', 'airline-filter-clear'],
+  );
+  // Without a filter: no chips, and from OpenSky no row at all.
+  filter = null;
+  assert.deepEqual(getRowControls().chips, []);
+  flightState.feed._lastSource = 'OpenSky Network';
+  flightState.feed._lastQuota = null;
+  assert.equal(getRowControls(), null);
+});
+
+test('en: the airline chips name the airline as given and count with the locale’s digits', () => {
+  setLocale('en');
+  assert.deepEqual(airlineFilterChips(null), []);
+  const [only, clear] = airlineFilterChips({
+    airline: 'Norwegian',
+    shown: 1,
+    total: 2513,
+  });
+  assert.equal(only.label, 'Norwegian only · 1 of 2,513');
+  assert.equal(clear.label, 'Show all airlines');
+  assert.equal(clear.icon, 'close');
+  // Designators the table names no airline for stand as they are.
+  assert.equal(
+    airlineFilterChips({ airline: 'ABC, DEF', shown: 0, total: 40 })[0].label,
+    'ABC, DEF only · 0 of 40',
+  );
+});
+
+test('sv: with an airline filter, of the nearest the server kept the line and the tooltip say they were searched, not shown', (t) => {
+  inLocale(t, 'sv');
+  const capped = { count: 2000, of: 2513 };
+  const nearest = row({
+    count: 41,
+    filtered: true,
+    quota: view({ outerReadAt: NOW - 24 * MINUTE, capped }),
+  });
+  assert.equal(
+    nearest.info,
+    `adsb.lol · hela vyn · sökt bland ${formatNumber(2000)} närmaste av ${formatNumber(2513)}`,
+  );
+  assert.equal(
+    nearest.infoTitle,
+    `${MIDDLE} Av ${formatNumber(2513)} plan som lästs runt vyn söks flygbolaget bara bland de ${formatNumber(2000)} som är närmast kartans mitt. Planen som visas lästes för upp till 24 min sedan. ${KEYLESS} ${BUDGET}`,
+  );
+  assert.equal(
+    row({
+      count: 41,
+      filtered: true,
+      quota: view({ view: { covered: 82, clipped: false }, capped }),
+    }).info,
+    `adsb.lol · ca ${percent(82)} av vyn · sökt bland ${formatNumber(2000)} närmaste av ${formatNumber(2513)}`,
+  );
+  // Nothing left out by the server: how many are shown, as ever.
+  assert.equal(
+    row({
+      count: 41,
+      filtered: true,
+      quota: view({ outerReadAt: NOW - 24 * MINUTE }),
+    }).info,
+    'adsb.lol · hela vyn · 41 plan · upp till 24 min gamla',
+  );
+});
+
+test('the layer row says the nearest were searched while a filter is set, and counts no total once every aircraft was dropped', (t) => {
+  inLocale(t, 'sv');
+  const flightState = {
+    _cockpitContactMode: false,
+    feed: {
+      _lastSource: 'adsb.lol',
+      _count: 41,
+      _lastUpdate: Date.now(),
+      _lastQuota: view({ capped: { count: 2000, of: 2513 } }),
+    },
+  };
+  let filter = { airlines: 'SAS-SZS-SVS', airline: 'SAS', hidden: 1959 };
+  const parts = { airlineFilter: { current: () => filter } };
+  const { getRowControls } = createControls({ flightState, parts }).methods;
+  const filtered = getRowControls();
+  assert.equal(
+    filtered.info,
+    `adsb.lol · hela vyn · sökt bland ${formatNumber(2000)} närmaste av ${formatNumber(2513)}`,
+  );
+  assert.equal(
+    filtered.chips[0].label,
+    `Bara SAS · 41 av ${formatNumber(2000)}`,
+  );
+  // The clock outside the source's coverage, or a disc past its age: every
+  // aircraft dropped, and none is left out of an answer shown.
+  flightState.feed._count = 0;
+  flightState.feed._lastUpdate = null;
+  assert.equal(getRowControls().chips[0].label, 'Bara SAS · 0 av 0');
+  // Without a filter, the nearest kept are the ones shown.
+  filter = null;
+  flightState.feed._count = 2000;
+  flightState.feed._lastUpdate = Date.now();
+  assert.equal(
+    getRowControls().info,
+    `adsb.lol · hela vyn · ${formatNumber(2000)} närmaste av ${formatNumber(2513)} plan`,
+  );
+});
+
+test('en: the filtered lines in English', () => {
+  setLocale('en');
+  const capped = { count: 2000, of: 2513 };
+  assert.equal(
+    row({ count: 41, filtered: true, quota: view({ capped }) }).info,
+    'adsb.lol · whole view · nearest 2,000 of 2,513 searched',
+  );
+  assert.equal(
+    row({
+      count: 41,
+      filtered: true,
+      quota: view({ view: { covered: 82, clipped: false }, capped }),
+    }).info,
+    'adsb.lol · about 82% of the view · nearest 2,000 of 2,513 searched',
+  );
+  assert.match(
+    row({ count: 41, filtered: true, quota: view({ capped }) }).infoTitle,
+    /Of 2,513 aircraft read around the view, only the 2,000 nearest the map centre are searched for the airline\./,
   );
 });

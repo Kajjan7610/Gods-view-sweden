@@ -93,3 +93,48 @@ test("the host's entity lookup reaches the shell beside its place search", () =>
   assert.equal(options.entityLookup, entityLookup);
   assert.equal(options.placeSearch, placeSearch);
 });
+
+// Swedish fork: the host's own rows in the search box reach the shell beside
+// its entity lookup, and none are given unless the host gives them.
+test("the host's own rows reach the shell beside its entity lookup", () => {
+  const optionsOf = (given) => {
+    let options;
+    class Controls {
+      constructor(_viewer, settings) {
+        options = settings;
+      }
+      hasShareState = true;
+      orbitController = { stop() {} };
+      hud = { destroy() {} };
+      dispose() {}
+    }
+    const cleanups = [];
+    createApplicationControls({
+      scene: {
+        viewer: bindFakeCesiumCamera({
+          isDestroyed: () => false,
+          camera: { setView() {} },
+        }),
+        mapStackController: {},
+        operations: {
+          surface: { controlServices: {} },
+          searchAndFlyTo() {},
+          requests: { regional: {}, weather: {} },
+        },
+      },
+      loaderStatus: {},
+      Controls,
+      catalog: { get: (id) => ({ id }) },
+      defer: (cleanup) => cleanups.push(cleanup),
+      ...given,
+    });
+    for (const cleanup of cleanups.reverse()) cleanup();
+    return options;
+  };
+  const hostRows = { rows: () => [], run: async () => true };
+  const entityLookup = async () => [];
+  const options = optionsOf({ hostRows, entityLookup });
+  assert.equal(options.hostRows, hostRows);
+  assert.equal(options.entityLookup, entityLookup);
+  assert.equal(optionsOf({}).hostRows, null);
+});

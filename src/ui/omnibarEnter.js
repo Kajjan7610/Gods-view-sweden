@@ -151,6 +151,10 @@ export function mayRunOnEnter(item, text, parsed, context) {
       // lists it ("hide", "turn off") offers it.
       if (item.command) return Boolean(item.named);
       return planAsked(item.steps || [], { named: context.named, parsed });
+    // Swedish fork: a host's own row (withHostRows in omnibarRows.js) runs
+    // only when the host says Enter may run it, and a disabled one never.
+    case 'host':
+      return Boolean(item.enter) && !item.disabled;
     default:
       return false;
   }

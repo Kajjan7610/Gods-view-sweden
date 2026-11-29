@@ -10,6 +10,9 @@ import { markRaw, shallowRef } from 'vue';
  * `lookupEntities({text, signal})`, or null, asks the host's entity lookup
  * (src/app/controls.js) for the typed line, and `findLookedUp(match,
  * {signal})` finds one of its answers in its layer (src/ui/entityLookup.js).
+ * Swedish fork: `hostRows`, or null, is the host's own rows for a typed line
+ * (src/app/controls.js): `rows(text)` lists them and `run(row, {signal})`
+ * runs one.
  * Place search runs through the
  * location controls and Ask GEV through the voice controls, so neither is
  * repeated here.

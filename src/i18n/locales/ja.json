@@ -5906,5 +5906,21 @@
   "CABLE · {name}": "ケーブル · {name}",
   "LANDING POINT · {name}": "陸揚げ地点 · {name}",
   "Day": "日",
-  "Callsign {callsign} · probably {flight}": "コールサイン {callsign} · おそらく {flight}"
+  "Callsign {callsign} · probably {flight}": "コールサイン {callsign} · おそらく {flight}",
+  "{airline} only · {shown} of {total}": "{airline}のみ · {total}機中{shown}機",
+  "Show all airlines": "すべての航空会社を表示",
+  "Show all {count} {airline} flights here": {
+    "other": "ここにある{airline}の{count}便を表示"
+  },
+  "Show {airline} flights on the map": "{airline}の便を地図に表示",
+  "No {airline} flights loaded here": "ここには{airline}の便が読み込まれていません",
+  "Show all airlines again": "すべての航空会社を再び表示",
+  "Live Flights · airline filter": "ライブフライト · 航空会社フィルター",
+  "adsb.lol · whole view · nearest {count} of {seen} searched": {
+    "other": "adsb.lol · 表示範囲全体 · {seen}機中、近い{count}機を検索"
+  },
+  "adsb.lol · about {percent} of the view · nearest {count} of {seen} searched": {
+    "other": "adsb.lol · 表示範囲の約{percent} · {seen}機中、近い{count}機を検索"
+  },
+  "Of {seen} aircraft read around the view, only the {count} nearest the map centre are searched for the airline.": "表示範囲の周りで取得した{seen}機のうち、地図の中心に近い{count}機の中だけで航空会社を探しています。"
 }

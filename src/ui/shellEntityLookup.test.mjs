@@ -133,3 +133,88 @@ test('without a lookup the search box has none', async (t) => {
   const controls = await shell(t, {});
   assert.equal(controls.lookupEntities, null);
 });
+
+// Swedish fork: the host's own rows (the `hostRows` option) reach the search
+// box through the shell, each given what a user's click on a layer does.
+test("the shell gives the search box the host's own rows, with a user's layer actions", async (t) => {
+  const { StyleManager } = await import('./applicationShell.js');
+  let built = null;
+  class Shell extends StyleManager {
+    constructor(...args) {
+      super(...args);
+      built = this;
+    }
+  }
+  const asked = [];
+  const offered = [{ id: 'a', label: 'A' }];
+  const hostRows = {
+    rows(text, actions) {
+      asked.push({ text, actions });
+      return offered;
+    },
+    async run(row, actions) {
+      asked.push({ row, actions });
+      return true;
+    },
+  };
+  const controls = await shell(t, { hostRows, Controls: Shell });
+  assert.ok(built, 'the shell was built through the given Controls');
+  const calls = [];
+  const manager = {
+    isEnabled: (id) => id === 'flights',
+    async setEnabled(...args) {
+      calls.push(['setEnabled', ...args]);
+      return true;
+    },
+    setLayerParams(...args) {
+      calls.push(['setLayerParams', ...args]);
+      return true;
+    },
+  };
+  const original = built._dataManager;
+  built._dataManager = manager;
+  try {
+    assert.equal(controls.hostRows.rows('SAS'), offered);
+    const [{ text, actions }] = asked;
+    assert.equal(text, 'SAS');
+    assert.equal(actions.isLayerOn('flights'), true);
+    assert.equal(actions.isLayerOn('rail'), false);
+    await actions.setLayer('flights', true);
+    assert.equal(
+      actions.setLayerParams('flights', { airlines: 'SAS-SZS-SVS' }),
+      true,
+    );
+    assert.deepEqual(calls, [
+      ['setEnabled', 'flights', true, { origin: 'user' }],
+      [
+        'setLayerParams',
+        'flights',
+        { airlines: 'SAS-SZS-SVS' },
+        { origin: 'user' },
+      ],
+    ]);
+    // A refused parameter reads as false.
+    manager.setLayerParams = () => false;
+    assert.equal(actions.setLayerParams('flights', { airlines: null }), false);
+    // `run` gets the row as given, the same actions and the field's signal.
+    const row = { id: 'a', label: 'A' };
+    const signal = new AbortController().signal;
+    assert.equal(await controls.hostRows.run(row, { signal }), true);
+    const ran = asked.at(-1);
+    assert.equal(ran.row, row);
+    assert.equal(ran.actions.signal, signal);
+    for (const name of ['isLayerOn', 'setLayer', 'setLayerParams'])
+      assert.equal(ran.actions[name], actions[name], name);
+  } finally {
+    built._dataManager = original;
+  }
+  // Without a data manager nothing is on and nothing is set.
+  const { actions } = asked[0];
+  assert.equal(actions.isLayerOn('flights'), false);
+  assert.equal(actions.setLayerParams('flights', { airlines: null }), false);
+});
+
+test('half a host rows provider is none', async (t) => {
+  const controls = await shell(t, { hostRows: { rows: () => [] } });
+  assert.equal(controls.hostRows, null);
+});

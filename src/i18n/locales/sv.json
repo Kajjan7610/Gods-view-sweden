@@ -6029,5 +6029,24 @@
   "CABLE · {name}": "KABEL · {name}",
   "LANDING POINT · {name}": "LANDNINGSPUNKT · {name}",
   "Day": "Dag",
-  "Callsign {callsign} · probably {flight}": "Anropssignal {callsign} · troligen {flight}"
+  "Callsign {callsign} · probably {flight}": "Anropssignal {callsign} · troligen {flight}",
+  "{airline} only · {shown} of {total}": "Bara {airline} · {shown} av {total}",
+  "Show all airlines": "Visa alla flygbolag",
+  "Show all {count} {airline} flights here": {
+    "one": "Visa {count} {airline}-flyg här",
+    "other": "Visa alla {count} {airline}-flyg här"
+  },
+  "Show {airline} flights on the map": "Visa {airline}-flyg på kartan",
+  "No {airline} flights loaded here": "Inga {airline}-flyg laddade här",
+  "Show all airlines again": "Visa alla flygbolag igen",
+  "Live Flights · airline filter": "Liveflyg · flygbolagsfilter",
+  "adsb.lol · whole view · nearest {count} of {seen} searched": {
+    "one": "adsb.lol · hela vyn · sökt bland {count} närmaste av {seen}",
+    "other": "adsb.lol · hela vyn · sökt bland {count} närmaste av {seen}"
+  },
+  "adsb.lol · about {percent} of the view · nearest {count} of {seen} searched": {
+    "one": "adsb.lol · ca {percent} av vyn · sökt bland {count} närmaste av {seen}",
+    "other": "adsb.lol · ca {percent} av vyn · sökt bland {count} närmaste av {seen}"
+  },
+  "Of {seen} aircraft read around the view, only the {count} nearest the map centre are searched for the airline.": "Av {seen} plan som lästs runt vyn söks flygbolaget bara bland de {count} som är närmast kartans mitt."
 }

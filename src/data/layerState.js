@@ -86,6 +86,28 @@ function decodeRadioFilter(value) {
   return null;
 }
 
+/** Swedish fork: the most ICAO designators one airline filter holds. */
+const MAX_AIRLINE_DESIGNATORS = 8;
+
+/**
+ * Swedish fork: the Live Flights airline filter (`airlines`, see
+ * src/layers/flights/airlineFilter.js): an airline's ICAO designators joined
+ * by "-" in its own order ("SAS-SZS-SVS"), each three capital letters, each
+ * once, at most MAX_AIRLINE_DESIGNATORS; or null for every airline. Anything
+ * else is no filter, never part of one: a filter cut short is another filter.
+ * @param {unknown} value
+ * @returns {string|null}
+ */
+export function normalizeAirlineFilter(value) {
+  if (typeof value !== 'string') return null;
+  const parts = value.trim().split('-');
+  if (!parts.every((part) => /^[A-Z]{3}$/.test(part))) return null;
+  const designators = [...new Set(parts)];
+  return designators.length <= MAX_AIRLINE_DESIGNATORS
+    ? designators.join('-')
+    : null;
+}
+
 function normalizeVolume(value) {
   const numeric = Number(value);
   if (!Number.isFinite(numeric)) return null;
@@ -457,6 +479,18 @@ const OPTION_GROUPS = Object.freeze({
     }),
     trackingIdOption('selectedFlightsTrackingId', 't', null),
     trackingIdOption('selectedMilitaryTrackingId', 'u', null),
+    // Swedish fork: the airline filter, its designators as written
+    // (`f.a.SAS-SZS-SVS`). One search's choice, not a preference: a share
+    // link carries it, the stored state never does. The Military layer,
+    // which reads this group too, takes no `airlines`.
+    shareOnlyOption({
+      key: 'airlines',
+      token: 'a',
+      defaultValue: null,
+      normalize: normalizeAirlineFilter,
+      encode: (value) => value,
+      decode: normalizeAirlineFilter,
+    }),
   ]),
   satellites: Object.freeze([
     enumOption('catalog', 'c', 'core', ['core', 'dense'], {

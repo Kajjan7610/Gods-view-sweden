@@ -617,6 +617,23 @@ watch(
   },
 );
 
+// Swedish fork: the host's own rows for the typed line (the `hostRows`
+// option, src/app/controls.js), asked as the line changes and when the layers
+// are read again, never while voice has the field. A host that throws adds
+// none.
+const hostRows = computed(() => {
+  void layerRevision.value;
+  const text = query.value.trim();
+  const host = controls.value?.hostRows;
+  if (!text || voiceOn.value || typeof host?.rows !== 'function') return [];
+  try {
+    const rows = host.rows(text);
+    return Array.isArray(rows) ? rows : [];
+  } catch {
+    return [];
+  }
+});
+
 // The rows for what is typed, and the one Enter runs before any is chosen
 // with the keyboard (-1 for none): one call into the reader.
 const built = computed(() => {
@@ -631,6 +648,8 @@ const built = computed(() => {
       : null,
     viewPlace: viewPlace.value,
     counted: text ? countQuery.value : null,
+    // Swedish fork: the host's own rows for the line.
+    hostRows: hostRows.value,
   });
 });
 const items = computed(() => built.value.rows);
@@ -924,6 +943,8 @@ const keepsFocus = (viaKey) =>
 
 async function choose(item, { viaKey = false } = {}) {
   if (!item || item.kind === 'none' || screenIsOwned()) return;
+  // Swedish fork: a disabled row (a host's) does nothing.
+  if (item.disabled) return;
   supersede();
   const current = generation;
   const controller = new AbortController();
@@ -976,6 +997,14 @@ async function choose(item, { viaKey = false } = {}) {
       }
       if (!found?.ok) throw new Error();
       if (!entityCard.select(found.identity, { fly: !found.picked }) && !found.picked) throw new Error();
+    }
+    // Swedish fork: a host's own row runs through the host. Superseded, it
+    // reports nothing; one the host could not run (false) says so.
+    else if (item.kind === 'host') {
+      if (typeof controls.value?.hostRows?.run !== 'function') throw new Error();
+      const done = await controls.value.hostRows.run(item.hostRow, { signal });
+      if (current !== generation || signal.aborted) return;
+      if (done === false) throw new Error();
     }
     else if (item.kind === 'plan') await runPlan(item.steps, current);
     else if (item.kind === 'mic') {
@@ -1219,6 +1248,7 @@ watch(
           </UiButton>
         </div>
       </li>
+      <!-- Swedish fork: a row that cannot run (a host's) is aria-disabled. -->
       <li
         v-for="(item, index) in items"
         :id="`gev-omnibar-item-${index}`"
@@ -1227,6 +1257,7 @@ watch(
         class="omnibar-item"
         :class="[`omnibar-item--${item.kind}`, { active: !inStrip && index === active }]"
         :aria-selected="String(!inStrip && index === active)"
+        :aria-disabled="item.disabled ? 'true' : undefined"
         @mousedown.prevent
         @click="choose(item)"
         @mousemove="inStrip = false"
@@ -1371,9 +1402,15 @@ p { padding: var(--omnibar-message-padding, 0.55rem) 0.7rem; }
   cursor: pointer;
 }
 .omnibar-item[aria-selected=true] { color: #f0f4f8; background: rgba(255, 255, 255, 0.08); }
+/* Swedish fork: a row that cannot run (a host's) is marked by a dimmed icon,
+   its text left at full contrast (it is the message), and is not offered as
+   a link. */
+.omnibar-item[aria-disabled=true] { cursor: default; }
+.omnibar-item[aria-disabled=true] .omnibar-item-icon { opacity: 0.5; }
 /* Hover is a lighter mark than the row Enter runs. */
 @media (hover: hover) {
-  .omnibar-item:hover:not([aria-selected=true]) { color: #e6ebf0; background: rgba(255, 255, 255, 0.04); }
+  /* Swedish fork: never on a row that cannot run (a host's). */
+  .omnibar-item:hover:not([aria-selected=true]):not([aria-disabled=true]) { color: #e6ebf0; background: rgba(255, 255, 255, 0.04); }
 }
 .omnibar-item-icon {
   display: inline-grid;

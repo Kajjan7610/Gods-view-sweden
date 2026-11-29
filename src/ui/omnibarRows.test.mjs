@@ -986,3 +986,188 @@ test("what the host's entity lookup found is listed, one named exactly first", (
   ])
     assert.equal(omnibar.lookupQuery(text), text, text);
 });
+
+// Swedish fork: the host's own rows for a line (the `hostRows` option,
+// src/app/controls.js; withHostRows in omnibarRows.js) go where the host
+// places them, and Enter runs one only when it leads and the host marks it
+// `enter` and not `disabled`.
+test('a host’s own rows go where it places them, and Enter runs one only as marked', () => {
+  const omnibar = createOmnibar({ layers: layers() });
+  const host = (fields = {}) => ({
+    id: 'h1',
+    label: 'Host row',
+    hint: 'Host',
+    icon: 'flight',
+    ...fields,
+  });
+  const shown = (text, hostRows, context = {}) =>
+    omnibar.rows(text, { entities: () => [], ...context, hostRows });
+  const kinds = ({ rows }) => rows.map((row) => row.kind);
+  // Placed first and marked for Enter: it leads, and Enter runs it.
+  const lead = host({ position: 'first', enter: true });
+  const first = shown('Norwegian', [lead]);
+  assert.deepEqual(kinds(first), ['host', 'place', 'ask']);
+  assert.equal(first.defaultIndex, 0);
+  assert.deepEqual(
+    {
+      key: first.rows[0].key,
+      label: first.rows[0].label,
+      hint: first.rows[0].hint,
+      icon: first.rows[0].icon,
+    },
+    { key: 'host:h1', label: 'Host row', hint: 'Host', icon: 'flight' },
+  );
+  // The host's own row, kept for its run.
+  assert.equal(first.rows[0].hostRow, lead);
+  // Placed first but not marked, or disabled: Enter may not run it, so it
+  // does not take the lead from the list's own first row, which keeps Enter.
+  for (const fields of [
+    { position: 'first' },
+    { position: 'first', enter: 'yes' },
+    { position: 'first', enter: true, disabled: true },
+  ]) {
+    const placed = shown('Norwegian', [host(fields)]);
+    assert.deepEqual(kinds(placed), ['place', 'host', 'ask']);
+    assert.equal(placed.defaultIndex, 0, JSON.stringify(fields));
+    assert.equal(placed.rows[1].disabled, fields.disabled === true);
+  }
+  // Placed after the place (the default): right after the first place row,
+  // and Enter still searches the place.
+  const places = ['Helsinki', 'Vantaa'].map((name, index) => ({
+    name,
+    detail: 'Finland',
+    latitude: 60.2 + index,
+    longitude: 24.9,
+  }));
+  for (const position of ['after-place', undefined, 'elsewhere']) {
+    const after = shown('Finnair', [host({ position, enter: true })], {
+      places,
+    });
+    assert.deepEqual(kinds(after), ['place', 'host', 'place', 'ask']);
+    assert.equal(after.defaultIndex, 0, String(position));
+  }
+  // A disabled row after the place leaves Enter to the place.
+  const disabled = shown('Finnair', [host({ disabled: true })], { places });
+  assert.deepEqual(kinds(disabled), ['place', 'host', 'place', 'ask']);
+  assert.equal(disabled.rows[1].disabled, true);
+  assert.equal(disabled.defaultIndex, 0);
+  // No place row ("SK" is too short to be one): first when Enter may run
+  // it, else right after the list's own first row.
+  assert.deepEqual(kinds(shown('SK', [host({ enter: true })])), [
+    'host',
+    'ask',
+  ]);
+  assert.equal(shown('SK', [host({ enter: true })]).defaultIndex, 0);
+  assert.deepEqual(kinds(shown('SK', [host()])), ['ask', 'host']);
+  assert.equal(shown('SK', [host()]).defaultIndex, -1);
+  // A row placed first leads the ones placed after the place.
+  const both = shown(
+    'Norwegian',
+    [
+      host({ id: 'later' }),
+      host({ id: 'lead', position: 'first', enter: true }),
+    ],
+    { places },
+  );
+  assert.deepEqual(both.rows.map((row) => row.key).slice(0, 3), [
+    'host:lead',
+    'place:Helsinki|Finland',
+    'host:later',
+  ]);
+  // Coordinates and counts end the same way.
+  const spot = shown('59.61, 16.55', [host()]);
+  assert.deepEqual(kinds(spot), ['place', 'host', 'ask']);
+  assert.equal(spot.defaultIndex, 0);
+});
+
+test('a host’s row Enter may not run never takes Enter from the list’s own first row', () => {
+  const omnibar = createOmnibar({ layers: layers() });
+  const offered = [
+    { id: 'after', label: 'After the place' },
+    { id: 'first', label: 'Placed first', position: 'first' },
+    { id: 'off', label: 'Disabled', position: 'first', disabled: true },
+  ];
+  // A command named in full and a layer switch lead with no place row, and
+  // Enter runs them: a host's row that Enter may not run comes right after.
+  for (const [text, kind] of [
+    ['North up', 'plan'],
+    ['show flights', 'layer'],
+  ]) {
+    const plain = omnibar.rows(text);
+    assert.equal(plain.rows[0].kind, kind, text);
+    assert.equal(plain.defaultIndex, 0, text);
+    for (const row of offered) {
+      const { rows, defaultIndex } = omnibar.rows(text, { hostRows: [row] });
+      assert.equal(rows[0].key, plain.rows[0].key, `${text}: ${row.id}`);
+      assert.equal(rows[1].key, `host:${row.id}`, `${text}: ${row.id}`);
+      assert.equal(defaultIndex, 0, `${text}: ${row.id}`);
+    }
+    // One Enter may run still leads, where it is placed.
+    const runs = omnibar.rows(text, {
+      hostRows: [{ ...offered[0], enter: true }],
+    });
+    assert.equal(runs.rows[0].key, 'host:after', text);
+    assert.equal(runs.defaultIndex, 0, text);
+  }
+  // A list with no rows of its own: the host's row is all there is.
+  const alone = omnibar.rows('> zzz', { hostRows: [offered[0]] });
+  assert.deepEqual(
+    alone.rows.map((row) => row.key),
+    ['host:after'],
+  );
+  assert.equal(alone.defaultIndex, -1);
+});
+
+test('a host’s rows without an id or a label are left out, each id listed once, three at most', () => {
+  const omnibar = createOmnibar({ layers: layers() });
+  const hostKeys = (hostRows) =>
+    omnibar
+      .rows('SK', { hostRows })
+      .rows.filter((row) => row.kind === 'host')
+      .map((row) => row.key);
+  assert.deepEqual(
+    hostKeys([
+      null,
+      'a row',
+      { label: 'No id' },
+      { id: '', label: 'Empty id' },
+      { id: 7, label: 'Not a string id' },
+      { id: 'blank', label: '  ' },
+      { id: 'unlabelled' },
+      { id: 'kept', label: 'Kept' },
+      { id: 'kept', label: 'Kept twice' },
+    ]),
+    ['host:kept'],
+  );
+  assert.deepEqual(
+    hostKeys(
+      ['a', 'b', 'c', 'd'].map((id) => ({ id, label: id.toUpperCase() })),
+    ),
+    ['host:a', 'host:b', 'host:c'],
+  );
+  // No list, or an empty one, adds nothing.
+  const plain = omnibar.rows('SK').rows.map((row) => row.key);
+  for (const hostRows of [undefined, null, [], 'rows', { id: 'x' }])
+    assert.deepEqual(
+      omnibar.rows('SK', { hostRows }).rows.map((row) => row.key),
+      plain,
+      String(hostRows),
+    );
+  // An icon that is no glyph name is the default one; a hint not a string
+  // is none.
+  const [odd] = omnibar
+    .rows('SK', {
+      hostRows: [{ id: 'odd', label: 'Odd', icon: '<b>', hint: 42 }],
+    })
+    .rows.filter((row) => row.kind === 'host');
+  assert.equal(odd.icon, 'bolt');
+  assert.equal(odd.hint, '');
+  assert.equal(odd.enter, false);
+  assert.equal(odd.disabled, false);
+  // An empty line lists what the view offers, never a host's rows.
+  assert.ok(
+    !omnibar
+      .rows('', { hostRows: [{ id: 'x', label: 'X', position: 'first' }] })
+      .rows.some((row) => row.kind === 'host'),
+  );
+});

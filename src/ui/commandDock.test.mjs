@@ -1833,3 +1833,136 @@ test('bundled place names never default to an action', async (t) => {
   assert.ok(sample.length > 1900, `${sample.length} names`);
   assert.deepEqual(wrong, []);
 });
+
+// Swedish fork: the host's own rows in the field (the `hostRows` option,
+// src/app/controls.js): listed where the host places them, run through the
+// host with its own row and a signal, never while disabled, and asked for
+// no empty line and nothing while voice has the field.
+test('a host’s own rows run through the host, and a disabled one never', async (t) => {
+  stubPhoton(t);
+  const searched = [];
+  const { $, type, key, input, pinia } = omnibarFixture(t, (query) =>
+    searched.push(query),
+  );
+  const offered = {
+    Norwegian: [
+      {
+        id: 'show',
+        label: 'Show Norwegian flights on the map',
+        hint: 'Live Flights · airline filter',
+        icon: 'flight',
+        enter: true,
+        position: 'first',
+      },
+    ],
+    // As the standalone app's airline rows place it: after the place row.
+    Finnair: [
+      {
+        id: 'none',
+        label: 'No Finnair flights loaded here',
+        icon: 'info',
+        disabled: true,
+        position: 'after-place',
+      },
+    ],
+    SK: [{ id: 'code', label: 'Show all 3 SAS flights', icon: 'flight' }],
+  };
+  const asked = [];
+  const ran = [];
+  let answer = true;
+  useOmnibarStore(pinia).connect({
+    layers: () => [{ id: 'flights', name: 'Flights', enabled: false }],
+    setLayer: () => {},
+    hostRows: {
+      rows(text) {
+        asked.push(text);
+        return offered[text] ?? [];
+      },
+      async run(row, options) {
+        ran.push({ row, options });
+        return answer;
+      },
+    },
+  });
+  const alert = () => $('#gev-omnibar [role="alert"]').textContent.trim();
+  const activeRow = () =>
+    document.getElementById(input.getAttribute('aria-activedescendant'));
+  // Named in words: it leads, and Enter runs it through the host.
+  await type('Norwegian');
+  assert.equal(omnibarRows()[0], 'host: Show Norwegian flights on the map');
+  assert.ok(activeRow()?.classList.contains('omnibar-item--host'));
+  await key('Enter');
+  await settle(0);
+  assert.equal(ran.length, 1);
+  assert.equal(ran[0].row, offered.Norwegian[0], 'the host’s own row');
+  assert.ok(ran[0].options.signal instanceof AbortSignal);
+  assert.equal(input.value, '', 'the field is emptied once it ran');
+  // Disabled, after the place row: listed and marked so; a click on it does
+  // nothing, and Enter searches the place as before.
+  await type('Finnair');
+  const none = $('#gev-omnibar-list .omnibar-item--host');
+  assert.equal(none.getAttribute('aria-disabled'), 'true');
+  assert.deepEqual(omnibarRows().slice(0, 2), [
+    'place: Go to Finnair',
+    'host: No Finnair flights loaded here',
+  ]);
+  assert.ok(activeRow()?.classList.contains('omnibar-item--place'));
+  none.click();
+  await settle(0);
+  assert.equal(ran.length, 1);
+  assert.equal(input.value, 'Finnair', 'the line stays');
+  assert.equal(alert(), '');
+  assert.deepEqual(searched, []);
+  await key('Enter');
+  await settle(0);
+  assert.deepEqual(searched, ['Finnair']);
+  assert.equal(ran.length, 1);
+  // Not marked for Enter: offered after the list's own first row, and run
+  // only when picked.
+  await type('SK');
+  assert.deepEqual(omnibarRows(), [
+    'ask: Ask GEV: “SK”',
+    'host: Show all 3 SAS flights',
+  ]);
+  assert.equal(
+    $('#gev-omnibar-list .omnibar-item--host').getAttribute('aria-disabled'),
+    null,
+  );
+  await key('Enter');
+  await settle(0);
+  assert.equal(ran.length, 1);
+  $('#gev-omnibar-list .omnibar-item--host').click();
+  await settle(0);
+  assert.equal(ran.length, 2);
+  assert.equal(ran[1].row, offered.SK[0]);
+  // One the host could not run says so under the field, and keeps the line.
+  answer = false;
+  await type('Norwegian');
+  await key('Enter');
+  await settle(0);
+  assert.equal(ran.length, 3);
+  assert.ok(alert());
+  assert.equal(input.value, 'Norwegian');
+  // Superseded while it runs: its signal aborts, and its answer is not shown.
+  let finish;
+  answer = new Promise((resolve) => (finish = resolve));
+  await type('Norwegian');
+  await key('Enter');
+  const pending = ran.at(-1);
+  assert.equal(ran.length, 4);
+  await type('Norwegian Air');
+  assert.equal(pending.options.signal.aborted, true);
+  finish(false);
+  await settle(0);
+  assert.equal(alert(), '');
+  // No empty line is asked, and nothing while voice has the field.
+  assert.ok(!asked.includes(''));
+  const { createTestVoiceUi } = await import('../testSupport/voiceUi.mjs');
+  const voiceUi = createTestVoiceUi({ pinia });
+  voiceUi.replace('root', { ...voiceUi.state.root, assistantMode: 'voice' });
+  await nextTick();
+  const before = asked.length;
+  await type('Finnair');
+  await key('ArrowDown');
+  assert.equal(asked.length, before);
+});

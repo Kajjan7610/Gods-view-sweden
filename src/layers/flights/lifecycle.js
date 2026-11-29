@@ -32,14 +32,18 @@ export function createLifecycle({
      * Creates the icon set and its primitive, resets all state, and installs the
      * click-to-track handler on the scene canvas.
      * @param {object} viewer - The viewer.
+     * @param {{panel?: {invalidate: () => void}|null}} [options] Swedish fork:
+     *   the handle that asks the Layers panel to draw the row again.
      */
-    init(viewer) {
+    init(viewer, { panel = null } = {}) {
       if (flightState._viewer)
         throw new Error('Flight layer is already initialized');
       if (typeof flightState.feed._source?.getSnapshot !== 'function')
         throw new TypeError('A snapshot source is required');
       if (flightState.lifetime.signal.aborted)
         flightState.lifetime = new AbortController();
+      // Swedish fork: the airline filter's row is drawn again through it.
+      flightState._panel = panel;
       clearFocusTarget('flights');
       flightState._focusEvidenceIds.clear();
       flightState._viewer = viewer;
@@ -287,6 +291,7 @@ export function createLifecycle({
       };
       parts.tracking._resetTrackedSelectionState(); // the next lifecycle starts a fresh selection
       flightState._viewer = null;
+      flightState._panel = null; // Swedish fork: see init
     },
   };
 

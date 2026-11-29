@@ -5,6 +5,8 @@ import { getStandaloneCatalog } from './catalog.js';
 import { createCockpitRides } from './cockpitRides.js';
 // Swedish fork: flight numbers in the search box.
 import { createFlightNumberLookup } from './flightNumbers.js';
+// Swedish fork: an airline's flights alone on the map, from the search box.
+import { createAirlineRows } from './airlineRows.js';
 import { requestWorldFocus } from '../worldFocus.js';
 export function createStandaloneControls(options) {
   const catalog = options?.catalog ?? getStandaloneCatalog();
@@ -26,6 +28,11 @@ export function createStandaloneControls(options) {
       military: () => catalog?.get?.('military'),
       localAdsb: () => catalog?.get?.('local-adsb'),
     }),
+    // Swedish fork: a line naming an airline ("SAS", "Norwegian", "SK")
+    // offers a row that shows only its aircraft on the catalog's Live Flights
+    // layer, or every airline again (airlineRows.js). A caller's own hostRows
+    // wins.
+    hostRows: createAirlineRows({ flights: () => catalog?.get?.('flights') }),
     ...options,
     // Swedish fork: the Cockpit also rides the bus, tram or train selected
     // on the map (cockpitRides.js), after any subjects a caller gives.

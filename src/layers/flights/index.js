@@ -13,6 +13,7 @@ import { createTesting } from './testing.js';
 import { createQueries } from './queries.js';
 import { createClockFollow } from './clockFollow.js';
 import { createControls } from './controls.js';
+import { createAirlineFilter } from './airlineFilter.js';
 import {
   createSnapshotTimeline,
   snapshotAnswer,
@@ -40,6 +41,7 @@ export function createCivilFlightLayer({
   parts.queries = createQueries(context);
   parts.clockFollow = createClockFollow(context);
   parts.controls = createControls(context);
+  parts.airlineFilter = createAirlineFilter(context);
   const applySnapshot = createFlightSnapshotRenderer({
     flightState,
     placement: services.placement ?? null,
@@ -58,6 +60,9 @@ export function createCivilFlightLayer({
     getQuery: (viewer) =>
       parts.controller._flightQuery(viewer || flightState._viewer),
     applySnapshot: (snapshot, viewer, options) => {
+      // Swedish fork: with an airline filter, only that airline's aircraft
+      // and the tracked one come in (airlineFilter.js).
+      snapshot = parts.airlineFilter.narrow(snapshot);
       // At another time the snapshot takes the place of every contact: how
       // each moved belongs to the time the clock left. Back at live too, but
       // the contacts it lacks are kept as they were for it to judge.
@@ -99,6 +104,8 @@ export function createCivilFlightLayer({
     parts.lifecycle.methods,
     parts.ingestion.methods,
     parts.controls.methods,
+    // Swedish fork: the airline filter's `airlines` beside the layer's params.
+    parts.airlineFilter.methods,
   );
   Object.defineProperty(layer, 'testing', { value: parts.testing });
   return layer;

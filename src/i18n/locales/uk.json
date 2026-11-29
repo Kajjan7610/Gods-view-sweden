@@ -6275,5 +6275,30 @@
   "CABLE · {name}": "КАБЕЛЬ · {name}",
   "LANDING POINT · {name}": "ТОЧКА ВИХОДУ НА БЕРЕГ · {name}",
   "Day": "День",
-  "Callsign {callsign} · probably {flight}": "Позивний {callsign} · ймовірно, {flight}"
+  "Callsign {callsign} · probably {flight}": "Позивний {callsign} · ймовірно, {flight}",
+  "{airline} only · {shown} of {total}": "Лише {airline} · {shown} з {total}",
+  "Show all airlines": "Показати всі авіакомпанії",
+  "Show all {count} {airline} flights here": {
+    "one": "Показати {count} рейс {airline} тут",
+    "few": "Показати всі {count} рейси {airline} тут",
+    "many": "Показати всі {count} рейсів {airline} тут",
+    "other": "Показати всі {count} рейсу {airline} тут"
+  },
+  "Show {airline} flights on the map": "Показати рейси {airline} на карті",
+  "No {airline} flights loaded here": "Тут немає завантажених рейсів {airline}",
+  "Show all airlines again": "Знову показати всі авіакомпанії",
+  "Live Flights · airline filter": "Рейси онлайн · фільтр за авіакомпанією",
+  "adsb.lol · whole view · nearest {count} of {seen} searched": {
+    "one": "adsb.lol · весь вигляд · пошук серед найближчих {count} з {seen}",
+    "few": "adsb.lol · весь вигляд · пошук серед найближчих {count} з {seen}",
+    "many": "adsb.lol · весь вигляд · пошук серед найближчих {count} з {seen}",
+    "other": "adsb.lol · весь вигляд · пошук серед найближчих {count} з {seen}"
+  },
+  "adsb.lol · about {percent} of the view · nearest {count} of {seen} searched": {
+    "one": "adsb.lol · бл. {percent} вигляду · пошук серед найближчих {count} з {seen}",
+    "few": "adsb.lol · бл. {percent} вигляду · пошук серед найближчих {count} з {seen}",
+    "many": "adsb.lol · бл. {percent} вигляду · пошук серед найближчих {count} з {seen}",
+    "other": "adsb.lol · бл. {percent} вигляду · пошук серед найближчих {count} з {seen}"
+  },
+  "Of {seen} aircraft read around the view, only the {count} nearest the map centre are searched for the airline.": "Із {seen} літаків, отриманих навколо вигляду, авіакомпанію шукають лише серед {count} найближчих до центру карти."
 }

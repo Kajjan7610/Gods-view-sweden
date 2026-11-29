@@ -3,7 +3,8 @@
 // caller gives, with the caller's other services kept, and the page's world
 // focus to frame a Transit vehicle when its ride is left. They hand the
 // search box a lookup of flight numbers on the catalog's aircraft layers
-// (flightNumbers.js), unless a caller gives its own.
+// (flightNumbers.js), and its airline rows on the catalog's Live Flights
+// layer (airlineRows.js), unless a caller gives its own.
 import test, { after, before } from 'node:test';
 import assert from 'node:assert/strict';
 import '../testSupport/stubMgrs.mjs';
@@ -182,4 +183,41 @@ test('the search box’s lookup reads the catalog’s own aircraft layers', asyn
 test('a caller’s own entity lookup wins', () => {
   const own = async () => [];
   assert.equal(settingsOf({ entityLookup: own }).entityLookup, own);
+});
+
+test('the search box’s airline rows read the catalog’s own Live Flights layer, at each line', () => {
+  let reads = 0;
+  const flights = {
+    getParams: () => ({ airlines: null }),
+    getAnalystRecords: () => [
+      { icao24: '4ac9e1', callsign: 'SAS1415', lat: 59.65, lon: 17.92 },
+    ],
+  };
+  const { hostRows } = settingsOf({
+    catalog: {
+      get(id) {
+        if (id !== 'flights') return { id };
+        reads += 1;
+        return flights;
+      },
+    },
+  });
+  assert.equal(typeof hostRows?.rows, 'function');
+  assert.equal(typeof hostRows?.run, 'function');
+  // Read from here on: the catalog's control services read it while the
+  // controls are built.
+  const built = reads;
+  const actions = { isLayerOn: (id) => id === 'flights' };
+  assert.deepEqual(hostRows.rows('Västerås', actions), []);
+  assert.equal(reads - built, 0, 'a line naming no airline reads nothing');
+  const [row] = hostRows.rows('SAS', actions);
+  assert.equal(row.label, 'Show 1 SAS flight here');
+  assert.equal(row.airlines, 'SAS-SZS-SVS');
+  hostRows.rows('Norwegian', actions);
+  assert.equal(reads - built, 2, 'the layer is read again for each line');
+});
+
+test('a caller’s own host rows win', () => {
+  const own = { rows: () => [], run: async () => true };
+  assert.equal(settingsOf({ hostRows: own }).hostRows, own);
 });

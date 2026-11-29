@@ -90,6 +90,27 @@ import { preloadOwnerFlags } from './ownerFlag.js';
 import { flushAllPanelContent } from './rail/panelContent.js';
 
 /**
+ * Swedish fork: the host's own rows in the search box (the `hostRows` option
+ * of createApplicationControls, src/app/controls.js), each of its functions
+ * given the layer actions, or null unless it has both.
+ * @param {?{rows: Function, run: Function}} hostRows
+ * @param {{isLayerOn: Function, setLayer: Function, setLayerParams: Function}} actions
+ * @returns {?{rows: (text: string) => unknown, run: (row: object, options?: {signal?: AbortSignal}) => unknown}}
+ */
+function hostRowsWith(hostRows, actions) {
+  if (
+    typeof hostRows?.rows !== 'function' ||
+    typeof hostRows.run !== 'function'
+  )
+    return null;
+  const given = Object.freeze({ ...actions });
+  return {
+    rows: (text) => hostRows.rows(text, given),
+    run: (row, { signal } = {}) => hostRows.run(row, { ...given, signal }),
+  };
+}
+
+/**
  * Central UI orchestrator for the God's Eye View application.
  *
  * Responsibilities:
@@ -122,6 +143,9 @@ export class StyleManager extends ShellFacade {
    * @param {?Function} [options.entityLookup] - the host's lookup of things
    *   anywhere for the search box (createApplicationControls in
    *   src/app/controls.js).
+   * @param {?{rows: Function, run: Function}} [options.hostRows] - Swedish
+   *   fork: the host's own rows in the search box (createApplicationControls
+   *   in src/app/controls.js).
    */
   constructor(
     viewer,
@@ -129,6 +153,8 @@ export class StyleManager extends ShellFacade {
       mapStackController = null,
       placeSearch,
       entityLookup = null,
+      // Swedish fork: the host's own rows in the search box.
+      hostRows = null,
       services,
       requestServices,
       initialShareCode = null,
@@ -226,6 +252,16 @@ export class StyleManager extends ShellFacade {
           seek: (ms) => worldClock.seek(ms),
           signal,
         }),
+      // Swedish fork: the host's own rows for a typed line, given what a
+      // user's click on a layer does: its state, its switch, its parameters.
+      hostRows: hostRowsWith(hostRows, {
+        isLayerOn: (id) => this._dataManager?.isEnabled?.(id) === true,
+        setLayer: (id, enabled) =>
+          this._dataManager?.setEnabled(id, enabled, { origin: 'user' }),
+        setLayerParams: (id, params) =>
+          this._dataManager?.setLayerParams(id, params, { origin: 'user' }) ===
+          true,
+      }),
     });
     // Scrolling at a screen edge steps through that side's rail panels.
     this._removeRailEdgeScroll = installRailEdgeScroll();
