@@ -69,6 +69,7 @@ Grunden är [God's Eye View](https://github.com/bilawalsidhu/gods-eye-view) av B
 </table>
 
 - **Flyg:** följ ett plan i luften från tavlan, dagens rutter på globen, METAR och TAF, och en svensk lägesbild i cockpit.
+- **Sökrutan:** skriv ett flygnummer (SK1415) så hittas planet, ett flygbolag ("SAS") så visas bara dess flyg, eller en adress så markerar en nål exakt var den ligger. Ortsförslagen skickar inte text som kan vara privat till sökmotorn.
 - **Förarvy:** åk med en buss, spårvagn eller ett tåg i 3D från förarens höjd: välj fordonet på kartan och tryck C. Bussar och spårvagnar från 16 regionala trafikbolag följer linjens sträckning (Trafiklab GTFS Regional, CC0) mellan positionsrapporterna; tåg och fordon utan känd sträckning går rakt, och HUD:en säger vilket.
 - **Varje stad:** stadsdossiern (panelen STAD) för svenska orter med folkmängd, skatt, inkomst, val, läget just nu, tåg från stationen, bussar och spårvagnar från största hållplatsen, Sevärt och ett besökspass. Fliken STATISTIK har Koladas nyckeltal, bland dem räddningstjänstens responstider; BEFOLKNING och SAMHÄLLE har siffror från SCB; NU visar virus i avloppsvattnet (SLU och SEEC, CC BY 4.0) och himlen över Kiruna från IRF:s firmamentkamera (CC BY 4.0).
 - **Väg och trafik:** tåg i realtid färgade efter försening, bussar och spårvagnar från 16 regionala trafikbolag, väglag, vägväder, köer och restider, rastplatser, tjäldjup, kollektivtrafikstörningar, störningar i tågtrafiken och Trafikverkets vägfärjor med nästa avgångar.

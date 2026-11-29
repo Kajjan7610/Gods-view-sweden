@@ -93,7 +93,8 @@ Tre regler gäller:
 | Berättelsen "Elens resa": från älvarna i norr, söderut genom de fyra elområdena, till priset och grannländerna, med levande flöden och priser i bildtexterna och svensk berättarröst | ENTSO-E (CC BY 4.0), Elpriset just nu.se (Nord Pool via ENTSO-E), SMHI; rösten från elevenlabs.io | Berättelser (STORIES), och Scener |
 | Databiblioteket: sex granskade kartkällor, Mapterhorns terrängrelief (Sverige från Lantmäteriets Markhöjdmodell), JRC:s vattenytor 1984–2024 och Kartverkets topografiska karta, gråtonskarta, turkarta och sjökort (inte för navigering). Övriga källor i biblioteket erbjuds bara om operatören slår på dem med `GEV_LIBRARY_ENABLE` | Mapterhorn (öppna licenser per källa; Lantmäteriet CC0), EC JRC/Google (Copernicus, fri användning), Kartverket (CC BY 4.0); kartbitarna hämtas direkt av webbläsaren | Datalager, gruppen Bibliotek |
 | Sparläge: starta utan Google 3D Tiles | – | Knappen 3D/2D, eller `?globe=lite` |
-| Svenskt gränssnitt (alla ca 5 100 texter) | Egen översättning, `src/i18n/locales/sv.json` | Språkknappen nere till höger, eller `?lang=sv` |
+| Sökrutan: ett flygnummer (SK1415) hittar det laddade planet (SAS1415), ett flygbolag ("SAS", "Norwegian") ger ett filter på Liveflyg, en vald adress eller enskild plats får en nål på exakt punkt, och ortsförslagen skickar inte text som kan vara privat (e-post, personnummer, långa sifferserier) till Photon | Egen tabell över flygbolagens koder; Photon (OpenStreetMap) | Sökrutan |
+| Svenskt gränssnitt (alla ca 5 700 texter) | Egen översättning, `src/i18n/locales/sv.json` | Språkknappen nere till höger, eller `?lang=sv` |
 
 Trafikverkets data och Trafiklabs GTFS-data är CC0 1.0, Trafiklabs realtids-API CC BY 4.0; SMHI:s radar och varningar samt OPERA:s radar är CC BY 4.0 (källa: SMHI respektive EUMETNET OPERA). Källor, villkor och tekniska detaljer står i
 [DATA_SOURCES.md](DATA_SOURCES.md).
@@ -560,6 +561,19 @@ git merge origin/main
   dess visas planen som ikoner. En session där inget plan kommer så nära
   och inget plan väljs hämtar inga modeller alls.
 - Ingen ny extern källa: modellerna är projektets egna filer.
+
+### 2026-11-29 (tre småfel efter synken)
+- Luftkvalitetsraden i Datalager visar "SMHI · Sverige" i stället för
+  "SMHI · Sweden", på alla 13 språk.
+- I källistan (Källor) är länken "© OpenStreetMap contributors" under "På
+  kartan nu" ljusgrå på den mörka panelen; originalets nya källista gav den
+  webbläsarens standardblå.
+- Kameror är på inom en halv sekund i stället för 25–30 s. Lagret väntade
+  8 s på markhöjderna för alla cirka 7 350 kameror, men forkens terrängkö
+  tar ungefär två minuter för dem, så väntan räckte aldrig; kamerorna
+  flyttas till sin höjd när den kommer, som förut. Första gången efter att
+  servern startats väntar lagret fortfarande medan servern bygger
+  kamerakatalogen, som i originalet.
 
 ### 2026-11-29 (synk med originalet: 10 nya ändringar)
 - Originalet är inläst fram till 2026-11-28 kväll (#1948–#2004): fordon,
