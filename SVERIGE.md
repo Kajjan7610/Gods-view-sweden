@@ -499,6 +499,28 @@ git merge origin/main
 
 ## Logg över justeringar
 
+### 2026-11-29 (flygplanens 3D-modeller hämtas först när de behövs)
+- Liveflyg och Militärflyg hämtade alla 122 fordonsmodeller (cirka 2,3 MB,
+  över hälften fartyg, bojar, bussar och tåg) så fort lagret slogs på, även
+  med kameran 600 km upp eller med 3D-modellerna avstängda. Nu hämtas de
+  först när 3D-modeller är på, kameran är under modellernas tak och ett plan
+  är nära nog att ritas som modell: inom 4,3 km (en femtedel mer än de
+  3,6 km där ett plan behåller sin modell). Med WebGL 2, där storleken på
+  skärmen avgör, räcker det att planet är stort nog på skärmen för att dess
+  modell ska förberedas, för en jumbojet ungefär 9 km bort i en hög vy.
+  Lokal ADS-B gör likadant, inom 4,3 km. Arket med flygplanen sedda från
+  olika håll (cirka 3,3 MB) hämtas som förut när lagret slås på.
+- Med WebGL 2 hämtar ett plan som är valt eller följs, med 3D på, modellerna
+  direkt och på vilken höjd som helst: där förbereder originalet just det
+  planets modell i förväg. Öppnas ett flygplans kort innan modellerna är
+  hämtade hämtar kortet dem när dess 3D-vy visas, så att planets modell
+  syns där; ett kort som visar sitt foto eller sin rutt hämtar inget.
+- Modellerna hämtas en gång för alla lager och kort. Misslyckas hämtningen
+  försöker lagret igen nästa gång det slås på, inte varje bildruta; tills
+  dess visas planen som ikoner. En session där inget plan kommer så nära
+  och inget plan väljs hämtar inga modeller alls.
+- Ingen ny extern källa: modellerna är projektets egna filer.
+
 ### 2026-11-29 (synk med originalet: 10 nya ändringar)
 - Originalet är inläst fram till 2026-11-28 kväll (#1948–#2004): fordon,
   fartyg och flygplan som går över i 3D-modeller i sin riktiga storlek, ett

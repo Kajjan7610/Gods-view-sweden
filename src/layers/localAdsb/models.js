@@ -65,8 +65,9 @@ const specOf = (marker) =>
  * aircraft's model rides the one-shot ground snap plus the model's clearance,
  * and without a resolved ground it stays a billboard. Models move and turn in
  * place each frame; only a type change loads another model. Every fleet
- * model loads once, up front, when the layer starts (`loadFleetModelSet`),
- * and models are drawn from those bytes.
+ * model loads once (`loadFleetModelSet`), and models are drawn from those
+ * bytes. Swedish fork: the set is asked for the first time a model could be
+ * drawn (`askModelSet`), not when the layer starts.
  * @param {object} options
  * @param {object} options.viewer The viewer the layer draws on; the ground
  *   snap samples through it.
@@ -89,9 +90,6 @@ export function createLocalAdsbModels({
   groundSnap = null,
 }) {
   if (typeof draw?.models !== 'function' || !camera) return null;
-  void loadFleetModelSet({ resolveAsset }).catch(() => {
-    /* aircraft stay billboards */
-  });
   const set = draw.models({ id: setId, show: false });
   /** What ground samples see through, by set id (with every set not drawn as ground). */
   const groundSets = [setId, ...seeThrough];
@@ -108,6 +106,8 @@ export function createLocalAdsbModels({
   let destroyed = false;
   let lastEligibilityAt = 0;
   let eligible = new Set();
+  /** Swedish fork: whether this enable has asked for the fleet set. */
+  let modelSetAsked = false;
   const offReady = set.on('ready', (id) => {
     const record = models.get(id);
     if (!record) return;
@@ -133,6 +133,23 @@ export function createLocalAdsbModels({
     for (const id of models.keys()) groundSnap?.forget?.(id);
     if (models.size && !destroyed) set.clear();
     models.clear();
+  }
+
+  /**
+   * Swedish fork: load the fleet set (its catalog, types and every GLB) the
+   * first time a model could be drawn: 3D on, the camera under the models'
+   * ceiling (the frame pass looks only then) and an aircraft placed within
+   * the keep distance with a fifth more, as the set takes a moment to load.
+   * Loaded when the layer started, it was fetched for views that never come
+   * that near. Asked once an enable, as the other aircraft layers ask: a
+   * failed load is tried again when the layer is next turned on. Until the
+   * set is in, aircraft stay billboards.
+   */
+  function askModelSet() {
+    modelSetAsked = true;
+    loadFleetModelSet({ resolveAsset }).catch(() => {
+      /* aircraft stay billboards */
+    });
   }
 
   /**
@@ -207,9 +224,16 @@ export function createLocalAdsbModels({
     const all = preferences.models3dMode === 'all';
     const cap = all ? MODEL_MAX_ALL : MODEL_MAX;
     const candidates = [];
+    // Swedish fork: until the fleet set is in, the first aircraft near enough
+    // asks for it (askModelSet), measured before the keep cut below.
+    let askSet = !modelSetAsked && !fleetModelSet();
     for (const [id, marker] of markers) {
       if (!marker.position) continue;
       const distanceSq = distanceSquared(pose.position, marker.position);
+      if (askSet && distanceSq <= MODEL_KEEP_M * MODEL_KEEP_M * 1.44) {
+        askSet = false;
+        askModelSet();
+      }
       if (distanceSq > MODEL_KEEP_M * MODEL_KEEP_M) continue;
       candidates.push([id, distanceSq, inView(pose, marker.position)]);
     }
@@ -285,7 +309,7 @@ export function createLocalAdsbModels({
           // Unplaced, it waits hidden where it last was (or at the marker).
           pos: position ?? marker.position,
           url,
-          // Built from the bytes loaded up front: never fetched mid-session.
+          // Built from the fleet set's bytes: the renderer fetches no model.
           ...(gltf ? { gltf } : {}),
           orientation: {
             heading:
@@ -322,8 +346,14 @@ export function createLocalAdsbModels({
       eligible = new Set([...eligible].filter((id) => live.has(id)));
     },
 
-    /** Drop every model (3D off, layer disabled). */
-    clear: releaseAll,
+    /**
+     * Drop every model (3D off, layer disabled). Swedish fork: the next
+     * enable asks for the fleet set again if it is not in (askModelSet).
+     */
+    clear() {
+      releaseAll();
+      modelSetAsked = false;
+    },
 
     /** Number of admitted models (tests and diagnostics). */
     get size() {

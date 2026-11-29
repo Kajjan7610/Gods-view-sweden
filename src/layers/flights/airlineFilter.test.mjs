@@ -386,8 +386,9 @@ test('the row is drawn again as the filter changes, and as the answer a re-read 
 });
 
 test('the layer keeps the panel handle its manager gives it at init, and lets it go at destroy', (t) => {
-  // init reads the page for Cockpit and listens on the window; the fleet
-  // models it starts loading are asked of no network here.
+  // init reads the page for Cockpit and listens on the window. It loads no
+  // fleet model (they are asked for once one could be drawn); were one
+  // asked for, no network would answer it here.
   const page = {
     document: globalThis.document,
     window: globalThis.window,

@@ -48,12 +48,15 @@ export function createLifecycle({
       flightState._focusEvidenceIds.clear();
       flightState._viewer = viewer;
       parts.icons._createIcons(viewer);
-      // The models' draw sets. Every fleet model loads once, up front, for
-      // every layer that draws them (fleetModels.js), so no model is fetched
-      // while the session runs; until the set has loaded aircraft stay icons.
-      parts.rendering._createModelSets(viewer);
-      loadFleetModelSet({ resolveAsset }).catch(() => {
-        /* aircraft stay icons */
+      // The models' draw sets. Every fleet model loads once, for every layer
+      // that draws them (fleetModels.js); until the set has loaded aircraft
+      // stay icons. Swedish fork: it is asked for the first time a model
+      // could be drawn (_askModelSet in aircraftModelLayer.js), not here.
+      parts.rendering._createModelSets(viewer, {
+        askModelSet: () =>
+          loadFleetModelSet({ resolveAsset }).catch(() => {
+            /* aircraft stay icons */
+          }),
       });
       flightState._grounded.clear();
       flightState._floorPinned.clear();

@@ -321,9 +321,10 @@ test('a load that fails is not asked again every frame, only when Transit is nex
   assert.equal(app.modeled('sea:bus-2'), true);
 });
 
-test('a set another layer is loading (Flights loads it when turned on) is shared, not fetched again', async (t) => {
+test('a set another layer is loading (Flights, near an aircraft) is shared, not fetched again', async (t) => {
   const app = harness(t, { height: 200 });
-  // As src/layers/flights/lifecycle.js does on enable.
+  // As the Flights layer does once an aircraft could be drawn as its model
+  // (_askModelSet in src/data/aircraftModelLayer.js).
   const flights = loadFleetModelSet({ resolveAsset: (url) => url });
   app.layer.enable(app.viewer);
   app.bus('sea:bus-1');

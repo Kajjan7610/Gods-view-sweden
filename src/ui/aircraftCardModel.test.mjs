@@ -6,7 +6,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPinia } from 'pinia';
 import { createApp, nextTick } from 'vue';
-import { loadFleetModelSet } from '../data/fleetModels.js';
+import {
+  fleetModelSetLoading,
+  loadFleetModelSet,
+  resetFleetModelSet,
+} from '../data/fleetModels.js';
 import { fetchPublicFile } from '../testSupport/fleetGlb.mjs';
 import ContextView from './views/ContextView.vue';
 import { useEntityCardStore } from './stores/entityCard.js';
@@ -29,9 +33,15 @@ const AIRLINER = Object.freeze({
   heading: 90,
 });
 
-test('a selected aircraft card shows its 3D model view and asks the renderer for its model', async (t) => {
+/**
+ * The Context panel over happy-dom with Live Flights on and one airliner in
+ * it, the renderer's card previews listed in `asked`; every fetch is
+ * answered by `fetch`. `photo` is the tracked plane's photo the layer has
+ * looked up, if any. `open()` selects the airliner, as a click does.
+ */
+function contextWithFlights(t, fetch, { photo = null } = {}) {
   const realFetch = globalThis.fetch;
-  globalThis.fetch = async () => new Response('', { status: 503 });
+  globalThis.fetch = fetch;
   document.body.replaceChildren();
   const host = document.body.appendChild(document.createElement('div'));
   const pinia = createPinia();
@@ -59,7 +69,10 @@ test('a selected aircraft card shows its 3D model view and asks the renderer for
     name: 'Live Flights',
     enabled: true,
     stats: { count: 1, lastUpdate: Date.now() },
-    module: { getAnalystRecords: () => [AIRLINER] },
+    module: {
+      getAnalystRecords: () => [AIRLINER],
+      getTrackedSubject: () => (photo ? { id: AIRLINER.icao24, photo } : null),
+    },
   };
   cards.connect({
     dataManager: () => ({
@@ -72,13 +85,24 @@ test('a selected aircraft card shows its 3D model view and asks the renderer for
     canFollow: () => false,
   });
   chrome.publish(owner, 'global-context-panel', { collapsed: false });
-  assert.ok(
-    cards.select({
-      layerId: 'flights',
-      id: AIRLINER.icao24,
-      record: AIRLINER,
-    }),
+  return {
+    cards,
+    asked,
+    open: () =>
+      cards.select({
+        layerId: 'flights',
+        id: AIRLINER.icao24,
+        record: AIRLINER,
+      }),
+  };
+}
+
+test('a selected aircraft card shows its 3D model view and asks the renderer for its model', async (t) => {
+  const { cards, asked, open } = contextWithFlights(
+    t,
+    async () => new Response('', { status: 503 }),
   );
+  assert.ok(open());
   await nextTick();
   await nextTick();
   assert.equal(cards.card?.kind, 'aircraft');
@@ -86,6 +110,85 @@ test('a selected aircraft card shows its 3D model view and asks the renderer for
     document.querySelector('.aircraft-hero'),
     'the card shows the aircraft model view',
   );
+  assert.equal(asked.length, 1, 'the renderer was asked for the model');
+  assert.ok(asked[0].gltf, 'with the fleet model the globe draws');
+});
+
+/**
+ * A fetch serving the fleet set's files from public/ and refusing anything
+ * else a card asks for, each address listed in `requests`; `catalog()` is
+ * how often the set's catalog was asked for. No fleet set is loaded.
+ */
+function fleetFilesOnly(t) {
+  resetFleetModelSet();
+  t.after(resetFleetModelSet);
+  t.mock.method(console, 'info', () => {});
+  const requests = [];
+  return {
+    fetch: async (url) => {
+      requests.push(String(url));
+      return String(url).includes('/models/fleet/')
+        ? fetchPublicFile(url)
+        : new Response('', { status: 503 });
+    },
+    catalog: () =>
+      requests.filter((url) => url.endsWith('/models/fleet/catalog.json'))
+        .length,
+  };
+}
+
+// Swedish fork: the fleet set loads the first time a model could be drawn, so
+// a card can open before any layer has asked for it: the card asks itself, as
+// its model view shows, and its model shows once the set is in.
+test('a card opened before the fleet set is loaded asks for it, then shows its model', async (t) => {
+  const { fetch, catalog } = fleetFilesOnly(t);
+  const { asked, open } = contextWithFlights(t, fetch);
+  await nextTick();
+  assert.equal(catalog(), 0, 'nothing is fetched before a card opens');
+  assert.ok(open());
+  await nextTick();
+  await nextTick();
+  assert.ok(
+    document.querySelector('.aircraft-hero'),
+    'the model view waits for the set rather than giving up',
+  );
+  assert.equal(catalog(), 1, 'the card asks for the set');
+  assert.equal(asked.length, 0, 'no model to draw yet');
+  await fleetModelSetLoading();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(asked.length, 1, 'the renderer was asked for the model');
+  assert.ok(asked[0].gltf, 'with the fleet model the globe draws');
+  assert.equal(catalog(), 1, 'the set was fetched once');
+});
+
+// Swedish fork: a card keeps its model view mounted behind the photo it shows
+// first, and that view asks for the fleet set only once it is shown.
+test('a model view behind the card’s photo asks for nothing until it is chosen', async (t) => {
+  const { fetch, catalog } = fleetFilesOnly(t);
+  const { asked, open } = contextWithFlights(t, fetch, {
+    // An address that never resolves; happy-dom loads no image anyway.
+    photo: {
+      src: 'https://photos.example.invalid/plane.jpg',
+      photographer: 'A. Spotter',
+    },
+  });
+  assert.ok(open());
+  await nextTick();
+  await nextTick();
+  assert.ok(document.querySelector('.entity-hero__photo'), 'the photo shows');
+  assert.ok(
+    document.querySelector('.aircraft-hero'),
+    'its model view is mounted behind it',
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(catalog(), 0, 'a model view not shown asks for nothing');
+  document
+    .querySelector('.entity-card__preview-switch button[title="3D model"]')
+    .click();
+  await nextTick();
+  assert.equal(catalog(), 1, 'shown, it asks for the set');
+  await fleetModelSetLoading();
+  await new Promise((resolve) => setImmediate(resolve));
   assert.equal(asked.length, 1, 'the renderer was asked for the model');
   assert.ok(asked[0].gltf, 'with the fleet model the globe draws');
 });

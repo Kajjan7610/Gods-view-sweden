@@ -33,10 +33,14 @@ How the layers use them:
   its `transit.elevation` entry, for a source that names those modes).
 - Transit and rail models carry a `_TINT` vertex attribute that marks where
   the route or category colour is painted.
-- The whole set loads once. Flights loads it up front when it starts; in the
-  Swedish version Transit, Rail and Vessels ask for it only the first time
-  3D models are on and one of their vehicles is within its model distance,
-  so a session that never comes that close fetches no model.
+- The whole set loads once. The original loads it up front when Flights
+  starts; in the Swedish version every layer that draws these models (Live
+  Flights, Military aircraft, Local ADS-B, Transit, Rail and Vessels) asks
+  for it only the first time 3D models are on and one of its vehicles is
+  within its model distance (or, with true-size handoffs, near enough to be
+  pre-warmed), when a followed aircraft's model is pre-warmed, or when an
+  aircraft card shows its model, so a session that never comes that close
+  fetches no model.
 - The aircraft and helicopter models are also rendered from every side into
   the aircraft view sheet, the shaded sprites far-away aircraft are drawn
   with ([`../sprites/`](../sprites/README.md)).

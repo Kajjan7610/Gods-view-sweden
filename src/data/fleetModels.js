@@ -16,7 +16,11 @@
  *
  * The resolvers are plain functions over the parsed JSON; `loadFleetModelSet`
  * fetches the JSON and every GLB once, up front, so no model is fetched
- * mid-session.
+ * mid-session. Swedish fork: no layer loads the set when it starts; each asks
+ * for it the first time one of its models could be drawn (`askModelSet` in
+ * the vessels, transit and rail rendering, `_askModelSet` in
+ * aircraftModelLayer.js), as does an aircraft card's model view, so it is
+ * fetched mid-session, once, all of it together.
  */
 
 import { classifyAircraft } from './aircraftClass.js';
@@ -580,7 +584,10 @@ export function fleetModelSetLoading() {
 /**
  * Fetch the model set once for every layer: `catalog.json`, `types.json` and
  * every GLB the catalog names, all up front, so no model is fetched while a
- * session runs. Resolves to `{catalog, types, bytes, loadMs, totalBytes}`,
+ * session runs. Swedish fork: it is called the first time a model could be
+ * drawn (or an aircraft card's model view shows), not when a layer starts, so
+ * the whole set is fetched once, mid-session; after that no model is.
+ * Resolves to `{catalog, types, bytes, loadMs, totalBytes}`,
  * `bytes` holding each model's GLB by name; a GLB that fails to load is left
  * out (that model then draws nothing and its entities stay icons).
  * @param {{resolveAsset?: (url: string) => string,

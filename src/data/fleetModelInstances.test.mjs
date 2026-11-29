@@ -297,7 +297,8 @@ test('Vessels, Transit and Rail draw fleet models under the shared 3D toggle', (
     assert.match(
       source,
       /loadFleetModelSet\(/,
-      `${file}: loads the set up front`,
+      // Swedish fork: when a model could first be drawn (askModelSet).
+      `${file}: loads the set`,
     );
     assert.match(
       source,

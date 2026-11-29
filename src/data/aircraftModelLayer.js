@@ -7,6 +7,8 @@ import {
   iconNearFarScale,
   iconTrueSizePx,
   MODEL_DISSOLVE_MS,
+  MODEL_HANDOFF_MIN_PREWARM_PX,
+  modelHandoffRangeM,
 } from './iconTrueSize.js';
 import {
   aircraftTreatmentAlpha,
@@ -53,6 +55,8 @@ const PREWARM_CAP = 8;
 const WARMUP_TYPE_CAP = 8;
 /** Quantize handoff `minPixelSize` to 0.25 px (preserving exact 0 at deep zoom). */
 const quantizeMinPx = (px) => (px > 0 ? Math.round(px * 4) / 4 : 0);
+/** Swedish fork: the fleet set's ask for a lifetime given none: asks nothing. */
+const NO_ASK = () => {};
 
 /** A colour as the draw contract's `[r, g, b, a]`, from `{red, green, blue, alpha}`. */
 function rgba(color) {
@@ -171,6 +175,12 @@ export function createAircraftModels({
   let trackedDissolve = null;
   /** Active 180 ms exit window keeping the tracked 3D model alive while its icon fades back in. */
   let trackedExit = null;
+  /**
+   * Swedish fork: what asks for the fleet set this lifetime's models draw
+   * from (`_createModelSets`), and whether this enable has asked.
+   */
+  let askModelSet = NO_ASK;
+  let modelSetAsked = false;
 
   /** Whether the active renderer supports GPU smooth-max sizing and wall-clock dissolve. */
   const _canTrueSize = () =>
@@ -290,14 +300,18 @@ export function createAircraftModels({
   /**
    * Make this lifetime's model sets on the viewer's draw port (none on a
    * renderer that draws no models: the layer stays icons). `draw` stands in
-   * for the viewer's (tests).
+   * for the viewer's (tests). Swedish fork: `askModelSet` asks for the fleet
+   * set the models draw from (`loadFleetModelSet`), the first time one could
+   * be drawn (`_askModelSet`), not when the layer starts; without it nothing
+   * is asked for.
    * @param {object} viewer
-   * @param {{draw?: object}} [options]
+   * @param {{draw?: object, askModelSet?: () => unknown}} [options]
    */
-  function _createModelSets(viewer, { draw } = {}) {
+  function _createModelSets(viewer, { draw, askModelSet: ask = NO_ASK } = {}) {
     _disposeModelSets();
     const port = draw ?? findDraw(viewer);
     if (typeof port?.models !== 'function') return;
+    askModelSet = ask;
     const n = ++instances;
     const fleet = port.models({ id: `${setPrefix}-models:${n}` });
     const tracked = port.models({ id: `${setPrefix}-tracked-model:${n}` });
@@ -347,6 +361,10 @@ export function createAircraftModels({
     exitingModels.clear();
     trackedDissolve = null;
     trackedExit = null;
+    // Swedish fork: and their ask; the next lifetime asks for the fleet set
+    // again if it is not in.
+    askModelSet = NO_ASK;
+    modelSetAsked = false;
     const sets = state._modelSets;
     if (!sets) return;
     state._modelSets = null;
@@ -358,6 +376,9 @@ export function createAircraftModels({
 
   /** Show or hide every model (the layer shown or hidden). */
   function _setModelsShown(show) {
+    // Swedish fork: hidden as the layer is turned off, it asks for the fleet
+    // set again when next on if it is not in (_askModelSet).
+    if (!show) modelSetAsked = false;
     const sets = state._modelSets;
     if (!sets) return;
     sets.fleet.show = show;
@@ -411,6 +432,39 @@ export function createAircraftModels({
   function _modelKeepDistM() {
     return policy.MODEL_KEEP_M;
   }
+
+  /**
+   * Swedish fork: load the fleet set (its catalog, types and every GLB) the
+   * first time a model could be drawn, on a draw port that draws models: in
+   * the model regime (3D on, the camera under the models' ceiling) for an
+   * aircraft that would take one (no TR-3B, not the one a cockpit ride sits
+   * in, there at the time drawn) near enough to the eye (`_fleetPass`), or,
+   * with 3D on at any height, for the tracked aircraft where its model is
+   * pre-warmed (`_updateTrackedModel`). Loaded when the layer started, it
+   * was fetched for views that never come that near. Asked once an enable,
+   * as Vessels, Transit and Rail ask: a failed load is tried again when the
+   * layer is next turned on. Until the set is in, aircraft keep their icons.
+   */
+  function _askModelSet() {
+    if (modelSetAsked || !state._modelSets || fleetModelSet()) return;
+    modelSetAsked = true;
+    askModelSet();
+  }
+
+  /** Swedish fork: whether `_askModelSet` would ask now. */
+  const _modelSetWanted = () =>
+    !modelSetAsked && Boolean(state._modelSets) && !fleetModelSet();
+
+  /**
+   * Swedish fork: with true-size handoffs, how far out an aircraft asks for
+   * the fleet set, in metres per metre of its icon's true size: as far as
+   * its icon could be pre-warmed, with a fifth more as the set takes a moment
+   * to load. The range is in proportion to the size (`modelHandoffRangeM`),
+   * so it is read once a pass, not for each aircraft.
+   */
+  const _modelSetAskPerSizeM = (pose, viewportHeight) =>
+    1.2 *
+    modelHandoffRangeM(1, MODEL_HANDOFF_MIN_PREWARM_PX, pose, viewportHeight);
 
   /** What a grounded model's ground sample sees through: the vertical sample
    *  at a plane's own lat/lon otherwise lands on its (or a parked neighbour's)
@@ -537,7 +591,8 @@ export function createAircraftModels({
       id,
       pos: { x: record.position.x, y: record.position.y, z: record.position.z },
       url: record.url,
-      // Built from the bytes loaded up front: never fetched mid-session.
+      // Built from the fleet set's bytes: the renderer fetches no model
+      // (Swedish fork: the set loads when one could first be drawn).
       ...(record.gltf ? { gltf: record.gltf } : {}),
       orientation: { heading: record.heading, pitch: 0, roll: 0 },
       scale: record.scale,
@@ -878,7 +933,7 @@ export function createAircraftModels({
     return spec.key ?? `${spec.url}@${spec.scale}`;
   };
 
-  /** A spec's bytes in the fleet model set loaded up front, if any. */
+  /** A spec's bytes in the loaded fleet model set, if any. */
   const _gltfOf = (spec) =>
     spec.model ? (fleetModelSet()?.bytes?.get(spec.model) ?? null) : null;
 
@@ -1309,6 +1364,8 @@ export function createAircraftModels({
           _releaseTrackedModel();
         const meta = _metaOf(icao24);
         const spec = _modelSpec(meta);
+        // Swedish fork: and the fleet set it is drawn from, until that is in.
+        if (!spec.url) _askModelSet();
         if (!state._trackedModel && _trackedModelLoadAllowed() && spec.url) {
           const record = createModelRecord({
             specKey: _specKeyFor(meta),
@@ -1544,6 +1601,17 @@ export function createAircraftModels({
     const viewport = _viewport();
     const useAngular = _canTrueSize() && viewport.height > 0 && pose.fovy > 0;
     const tanHalfFovy = useAngular ? Math.tan(pose.fovy / 2) : 0;
+    // Swedish fork: until the fleet set is in, the first aircraft near enough
+    // to take its model asks for it (_askModelSet), measured in the loop
+    // below before its distance and size cuts, so one far out can ask at its
+    // pre-warm range; once it is asked for, no aircraft is measured for it.
+    // Near enough: within the keep distance with a fifth more, as the set
+    // takes a moment to load, or with true-size handoffs within its icon's
+    // true size times `askPerSizeM` (_modelSetAskPerSizeM).
+    let askSet = _modelSetWanted();
+    const askKeepSq = keepDistSq * 1.44;
+    const askPerSizeM =
+      askSet && useAngular ? _modelSetAskPerSizeM(pose, viewport.height) : 0;
     // Candidates: when `iconTrueSize` is available, eligibility follows apparent
     // world size (`truePx >= addPx / keepPx`, prewarming hidden from `prewarmPx`),
     // ranked largest-on-screen first. Otherwise falls back to fixed `MODEL_ADD_M / MODEL_KEEP_M`.
@@ -1568,6 +1636,13 @@ export function createAircraftModels({
       const d2 = distanceSquared(camPos, position);
       const item = useAngular ? icons.item?.(icao) : null;
       const trueSizeM = item?.trueSizeM ?? 0;
+      if (askSet) {
+        const askM = trueSizeM * askPerSizeM;
+        if ((d2 <= askKeepSq || d2 <= askM * askM) && !icons.unseen?.(icao)) {
+          askSet = false;
+          _askModelSet();
+        }
+      }
       if (!useAngular || !(trueSizeM > 0)) {
         if (d2 > keepDistSq) continue; // beyond the keep radius → never eligible
         const metric = useAngular ? (d2 <= addDistSq ? 0 : 2) : d2;
