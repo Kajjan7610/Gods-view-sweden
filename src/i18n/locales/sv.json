@@ -188,6 +188,7 @@
   "FALLBACK": "RESERV",
   "SUMMARY": "SAMMANFATTNING",
   "Awaiting telemetry...": "Väntar på telemetri …",
+  "REC": "REC",
   "AIS: --": "AIS: --",
   "POWER UP · {count} KEYS WAITING": {
     "one": "KOPPLA PÅ · {count} NYCKEL VÄNTAR",
@@ -6048,5 +6049,16 @@
     "one": "adsb.lol · ca {percent} av vyn · sökt bland {count} närmaste av {seen}",
     "other": "adsb.lol · ca {percent} av vyn · sökt bland {count} närmaste av {seen}"
   },
-  "Of {seen} aircraft read around the view, only the {count} nearest the map centre are searched for the airline.": "Av {seen} plan som lästs runt vyn söks flygbolaget bara bland de {count} som är närmast kartans mitt."
+  "Of {seen} aircraft read around the view, only the {count} nearest the map centre are searched for the airline.": "Av {seen} plan som lästs runt vyn söks flygbolaget bara bland de {count} som är närmast kartans mitt.",
+  "Map & Data Sources": "Kart- och datakällor",
+  "On the map now": "På kartan nu",
+  "All sources": "Alla källor",
+  "No active map or layer sources in this view.": "Inga aktiva kart- eller lagerkällor i den här vyn.",
+  "REPLAY": "UPPSPELNING",
+  "Style": "Stil",
+  "HUD style": "HUD-stil",
+  "Dual Reg": "Dubbelpassning",
+  "Vault": "Valv",
+  "Dual Bezel": "Dubbelram",
+  "Classic": "Klassisk"
 }

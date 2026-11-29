@@ -123,6 +123,8 @@ test('the card is hidden until initialized, then revealed with its copy', async 
   assert.equal(list.dataset.scrollable, 'true');
   assert.equal(root.querySelector('[data-first-run-status]').textContent, '');
   assert.equal(root.querySelector('[data-first-run-choice]'), null);
+  // Swedish fork: no mode step, so no Keyhole mode card.
+  assert.equal(root.querySelector('[data-first-run-mode]'), null);
   assert.ok(
     document.activeElement === root.querySelector('[data-first-run-primary]'),
   );
@@ -176,6 +178,8 @@ test('a quick second click on NEXT moves on, and never launches', async (t) => {
   press(2);
   await settle(frames);
   assert.equal(primary.dataset.firstRunChoice, 'explore', 'on the last step');
+  // Swedish fork: GET STARTED, where the original has ENTER KEYHOLE.
+  assert.match(primary.textContent, /GET STARTED/);
   press(2);
   await settle(frames);
   assert.equal(calls, 0);

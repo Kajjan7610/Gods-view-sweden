@@ -499,6 +499,30 @@ git merge origin/main
 
 ## Logg över justeringar
 
+### 2026-11-29 (synk med originalet: 10 nya ändringar)
+- Originalet är inläst fram till 2026-11-28 kväll (#1948–#2004): fordon,
+  fartyg och flygplan som går över i 3D-modeller i sin riktiga storlek, ett
+  ark med skuggade satellitbilder sett från alla håll, cykelpoolens
+  stationer på marken (och sidan fryser inte längre), en ort som väljs i
+  sökrutan ramas in efter sin utbredning, och en gemensam lista över
+  källhänvisningar.
+- HUD:en: originalets riktiga lägen LIVE, REPLAY och REC tas in. Banderollen
+  är fortfarande "Öppna data // Sverige", också när originalets nya
+  identitetsval nollställs; påhittade omlopps- och uppdrags-id visas inte.
+  Under uppspelning av historik visar raden under klockan hur långt från nu
+  tiden är (HIST −02:14), vilket är sant. HUD:en räknar inte om sin vy
+  varje bildruta under uppspelningen, bara när läget ändras.
+- Välkomstrutan är den svenska, utan originalets nya läge Keyhole.
+- Esri står kvar en gång på kartraden (originalet lade dit sin egen rad
+  också, vilket gav två).
+- Fartyg och kollektivtrafik hämtar fortfarande 3D-modellerna först när ett
+  fordon är nära nog att ritas som modell. Med originalets nya regel, där
+  storleken på skärmen avgör, kan det vara längre bort än förut (ett tåg
+  upp till cirka 1,5 km i en hög vy, ett stort fartyg längre), och den
+  regeln följs nu.
+- Ingen ny extern källa. Satellitarket är renderat från NASA:s ISS-modell
+  (fri att använda) och projektets egna modeller; DATA_SOURCES.md säger det.
+
 ### 2026-11-29 (visa ett flygbolags alla flyg: filter på Liveflyg)
 - Skriv ett flygbolag i sökrutan, som "SAS", "Norwegian", "Ryanair" eller
   "SAS-flyg", så erbjuds raden "Visa alla 23 SAS-flyg här" när Liveflyg är

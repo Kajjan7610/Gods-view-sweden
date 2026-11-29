@@ -665,6 +665,7 @@
   "ORBIT": "مدار",
   "SUMMARY": "الملخص",
   "Awaiting telemetry...": "بانتظار بيانات القياس عن بُعد…",
+  "REC": "REC",
   "Scope edge feather": "تنعيم حافة المنظار",
   "Bloom intensity": "شدة التوهج",
   "Sharpen intensity": "شدة الحدة",
@@ -6552,5 +6553,16 @@
     "many": "adsb.lol · نحو {percent} من العرض · البحث في أقرب {count} من {seen}",
     "other": "adsb.lol · نحو {percent} من العرض · البحث في أقرب {count} من {seen}"
   },
-  "Of {seen} aircraft read around the view, only the {count} nearest the map centre are searched for the airline.": "من بين {seen} طائرة قُرئت حول العرض، يُبحث عن شركة الطيران في أقرب {count} إلى وسط الخريطة فقط."
+  "Of {seen} aircraft read around the view, only the {count} nearest the map centre are searched for the airline.": "من بين {seen} طائرة قُرئت حول العرض، يُبحث عن شركة الطيران في أقرب {count} إلى وسط الخريطة فقط.",
+  "Map & Data Sources": "مصادر الخريطة والبيانات",
+  "On the map now": "على الخريطة الآن",
+  "All sources": "جميع المصادر",
+  "No active map or layer sources in this view.": "لا توجد مصادر خريطة أو طبقات نشطة في هذا العرض.",
+  "REPLAY": "إعادة",
+  "Style": "النمط",
+  "HUD style": "نمط HUD",
+  "Dual Reg": "تسجيل مزدوج",
+  "Vault": "قبو",
+  "Dual Bezel": "إطار مزدوج",
+  "Classic": "كلاسيكي"
 }

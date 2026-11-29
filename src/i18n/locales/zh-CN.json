@@ -437,6 +437,7 @@
   "view band|GLOBAL": "全球",
   "SUMMARY": "摘要",
   "Awaiting telemetry...": "等待遥测数据…",
+  "REC": "REC",
   "AIS: --": "AIS: --",
   "N/A": "无",
   "{mode} {band} {locality} | {region} | ALT {alt} | WINDOW {window} | SUN {sun}° | {zone}": "{mode} {band} {locality} | {region} | ALT {alt} | 窗口 {window} | SUN {sun}° | {zone}",
@@ -5922,5 +5923,16 @@
   "adsb.lol · about {percent} of the view · nearest {count} of {seen} searched": {
     "other": "adsb.lol · 视图约 {percent} · 在 {seen} 架中最近的 {count} 架中查找"
   },
-  "Of {seen} aircraft read around the view, only the {count} nearest the map centre are searched for the airline.": "在视图周围读取的 {seen} 架飞机中，仅在离地图中心最近的 {count} 架中查找该航空公司。"
+  "Of {seen} aircraft read around the view, only the {count} nearest the map centre are searched for the airline.": "在视图周围读取的 {seen} 架飞机中，仅在离地图中心最近的 {count} 架中查找该航空公司。",
+  "Map & Data Sources": "地图与数据来源",
+  "On the map now": "当前地图显示",
+  "All sources": "所有来源",
+  "No active map or layer sources in this view.": "当前视图中没有活动的地图或图层来源。",
+  "REPLAY": "回放",
+  "Style": "样式",
+  "HUD style": "HUD 样式",
+  "Dual Reg": "双色对准",
+  "Vault": "密库",
+  "Dual Bezel": "双框视野",
+  "Classic": "经典"
 }

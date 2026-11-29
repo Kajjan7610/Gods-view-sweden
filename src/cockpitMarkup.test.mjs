@@ -1299,8 +1299,9 @@ test('the view switcher stands beside the corner column, and the right column st
   );
   assert.match(
     fs.readFileSync(path.join(ROOT, 'src/ui/styles/mobile-shell.css'), 'utf8'),
-    // Upstream's phone dock (one row above the tab bar) sets the height.
-    /body\.mobile-shell:not\(\.cockpit-mode\) #view-switcher \{\s*right: 12px;\s*bottom: calc\(\s*var\(--mobile-tab-space\) \+ 74px \+ var\(--world-timeline-lift, 0px\)\s*\);\s*\}/,
+    // Upstream's phone dock (one row above the tab bar) sets the height, and
+    // since 2026-11-28 the credit line under the search field (96 px).
+    /body\.mobile-shell:not\(\.cockpit-mode\) #view-switcher \{\s*right: 12px;\s*bottom: calc\(\s*var\(--mobile-tab-space\) \+ 96px \+ var\(--world-timeline-lift, 0px\)\s*\);\s*\}/,
   );
   // The right panel column stops above it.
   const layout = fs.readFileSync(

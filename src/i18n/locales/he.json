@@ -349,6 +349,7 @@
   "view band|GLOBAL": "גלובלי",
   "AIS: --": "AIS: --",
   "SUMMARY": "סיכום",
+  "REC": "REC",
   "Awaiting telemetry...": "ממתין לטלמטריה...",
   "N/A": "לא זמין",
   "{mode} {band} {locality} | {region} | ALT {alt} | WINDOW {window} | SUN {sun}° | {zone}": "{mode} {band} {locality} | {region} | גובה {alt} | חלון {window} | שמש {sun}° | {zone}",
@@ -6174,5 +6175,16 @@
     "two": "adsb.lol · כ-{percent} מהתצוגה · חיפוש ב-{count} הקרובים מתוך {seen}",
     "other": "adsb.lol · כ-{percent} מהתצוגה · חיפוש ב-{count} הקרובים מתוך {seen}"
   },
-  "Of {seen} aircraft read around the view, only the {count} nearest the map centre are searched for the airline.": "מתוך {seen} מטוסים שנקראו סביב התצוגה, החיפוש אחר חברת התעופה נעשה רק בין {count} הקרובים ביותר למרכז המפה."
+  "Of {seen} aircraft read around the view, only the {count} nearest the map centre are searched for the airline.": "מתוך {seen} מטוסים שנקראו סביב התצוגה, החיפוש אחר חברת התעופה נעשה רק בין {count} הקרובים ביותר למרכז המפה.",
+  "Map & Data Sources": "מקורות מפה ונתונים",
+  "On the map now": "על המפה כעת",
+  "All sources": "כל המקורות",
+  "No active map or layer sources in this view.": "אין מקורות מפה או שכבות פעילים בתצוגה זו.",
+  "REPLAY": "שידור חוזר",
+  "Style": "סגנון",
+  "HUD style": "סגנון ה-HUD",
+  "Dual Reg": "סימון כפול",
+  "Vault": "כספת",
+  "Dual Bezel": "מסגרת כפולה",
+  "Classic": "קלאסי"
 }

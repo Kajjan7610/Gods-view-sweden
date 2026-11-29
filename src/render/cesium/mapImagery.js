@@ -28,7 +28,7 @@ export async function createEsriImagery(token = arcgisApiKey()) {
     Cesium.ArcGisBaseMapType.SATELLITE,
     {
       token,
-      credit: ESRI_IMAGERY_CREDIT,
+      credit: new Cesium.Credit(ESRI_IMAGERY_CREDIT, true),
       enablePickFeatures: false,
       // Swedish fork: without a policy Cesium fetches tile 23/0/0 per
       // provider to learn what a "missing" tile looks like. The keyed

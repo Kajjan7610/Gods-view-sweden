@@ -538,6 +538,7 @@
   "ORBIT": "ÓRBITA",
   "SUMMARY": "RESUMEN",
   "Awaiting telemetry...": "Esperando telemetría...",
+  "REC": "REC",
   "Scope edge feather": "Difuminado del borde de la mirilla",
   "Bloom intensity": "Intensidad del resplandor",
   "Sharpen intensity": "Intensidad de la nitidez",
@@ -6174,5 +6175,16 @@
     "many": "adsb.lol · ~{percent} de la vista · {count} más cercanas de {seen} filtradas",
     "other": "adsb.lol · ~{percent} de la vista · {count} más cercanas de {seen} filtradas"
   },
-  "Of {seen} aircraft read around the view, only the {count} nearest the map centre are searched for the airline.": "De {seen} aeronaves leídas alrededor de la vista, la aerolínea solo se busca entre las {count} más cercanas al centro del mapa."
+  "Of {seen} aircraft read around the view, only the {count} nearest the map centre are searched for the airline.": "De {seen} aeronaves leídas alrededor de la vista, la aerolínea solo se busca entre las {count} más cercanas al centro del mapa.",
+  "Map & Data Sources": "Fuentes del mapa y datos",
+  "On the map now": "En el mapa ahora",
+  "All sources": "Todas las fuentes",
+  "No active map or layer sources in this view.": "No hay fuentes activas de mapa o capas en esta vista.",
+  "REPLAY": "REPETICIÓN",
+  "Style": "Estilo",
+  "HUD style": "Estilo del HUD",
+  "Dual Reg": "Registro dual",
+  "Vault": "Bóveda",
+  "Dual Bezel": "Bisel dual",
+  "Classic": "Clásico"
 }

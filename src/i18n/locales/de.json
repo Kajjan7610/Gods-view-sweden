@@ -188,6 +188,7 @@
   "FALLBACK": "FALLBACK",
   "SUMMARY": "ÜBERSICHT",
   "Awaiting telemetry...": "Warten auf Telemetrie...",
+  "REC": "REC",
   "AIS: --": "AIS: --",
   "POWER UP · {count} KEYS WAITING": {
     "one": "STARTKLAR · {count} SCHLÜSSEL OFFEN",
@@ -6048,5 +6049,16 @@
     "one": "adsb.lol · ca. {percent} der Ansicht · nächste {count} von {seen} durchsucht",
     "other": "adsb.lol · ca. {percent} der Ansicht · nächste {count} von {seen} durchsucht"
   },
-  "Of {seen} aircraft read around the view, only the {count} nearest the map centre are searched for the airline.": "Von {seen} rund um die Ansicht abgefragten Flugzeugen wird nur unter den {count}, die der Kartenmitte am nächsten sind, nach der Fluggesellschaft gesucht."
+  "Of {seen} aircraft read around the view, only the {count} nearest the map centre are searched for the airline.": "Von {seen} rund um die Ansicht abgefragten Flugzeugen wird nur unter den {count}, die der Kartenmitte am nächsten sind, nach der Fluggesellschaft gesucht.",
+  "Map & Data Sources": "Karten- & Datenquellen",
+  "On the map now": "Aktuell auf der Karte",
+  "All sources": "Alle Quellen",
+  "No active map or layer sources in this view.": "Keine aktiven Karten- oder Ebenenquellen in dieser Ansicht.",
+  "REPLAY": "WIEDERGABE",
+  "Style": "Stil",
+  "HUD style": "HUD-Stil",
+  "Dual Reg": "Dual-Raster",
+  "Vault": "Tresor",
+  "Dual Bezel": "Doppelrahmen",
+  "Classic": "Klassisch"
 }

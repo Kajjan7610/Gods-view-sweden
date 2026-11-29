@@ -457,6 +457,7 @@
   "view band|GLOBAL": "MONDE",
   "SUMMARY": "RÉSUMÉ",
   "Awaiting telemetry...": "En attente de télémétrie…",
+  "REC": "REC",
   "AIS: --": "AIS : --",
   "N/A": "N/D",
   "{mode} {band} {locality} | {region} | ALT {alt} | WINDOW {window} | SUN {sun}° | {zone}": "{mode} · {band} · {locality} | {region} | ALT {alt} | FENÊTRE {window} | SOLEIL {sun}° | {zone}",
@@ -6174,5 +6175,16 @@
     "many": "adsb.lol · ~{percent} de la vue · {count} plus proches sur {seen} filtrés",
     "other": "adsb.lol · ~{percent} de la vue · {count} plus proches sur {seen} filtrés"
   },
-  "Of {seen} aircraft read around the view, only the {count} nearest the map centre are searched for the airline.": "Sur {seen} aéronefs relevés autour de la vue, la compagnie n’est cherchée que parmi les {count} plus proches du centre de la carte."
+  "Of {seen} aircraft read around the view, only the {count} nearest the map centre are searched for the airline.": "Sur {seen} aéronefs relevés autour de la vue, la compagnie n’est cherchée que parmi les {count} plus proches du centre de la carte.",
+  "Map & Data Sources": "Sources cartographiques et données",
+  "On the map now": "Sur la carte actuellement",
+  "All sources": "Toutes les sources",
+  "No active map or layer sources in this view.": "Aucune source de carte ou de couche active dans cette vue.",
+  "REPLAY": "RELECTURE",
+  "Style": "Thème",
+  "HUD style": "Style du HUD",
+  "Dual Reg": "Double repère",
+  "Vault": "Coffre",
+  "Dual Bezel": "Double cadre",
+  "Classic": "Classique"
 }

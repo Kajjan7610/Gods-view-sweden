@@ -46,7 +46,7 @@ onBeforeUnmount(() => {
 </script>
 
 <template>
-  <div id="intel-hud" ref="root" :class="{ active: hud?.active }" v-root-class="{ 'hud-minimal-active': Boolean(hud?.active) && hud?.variant === 'minimal' }" :data-variant="hud?.variant" :style="hud?.colors ?? undefined">
+  <div id="intel-hud" ref="root" :class="{ active: hud?.active }" v-root-class="{ 'hud-minimal-active': Boolean(hud?.active) && hud?.variant === 'minimal' }" :data-variant="hud?.variant" :data-hud-style="hud?.style" :data-time-state="hud?.timeState" :data-recording="hud?.recording ? 'on' : undefined" :data-identity-accent="hud?.identityAccent ? 'on' : undefined" :style="hud?.colors ?? undefined">
     <div class="hud-sonar" aria-hidden="true"></div>
     <div class="hud-corner hud-top-left">
       <div class="hud-bracket">┌</div>
@@ -62,9 +62,10 @@ onBeforeUnmount(() => {
     </div>
     <div class="hud-corner hud-top-right">
       <div class="hud-content" style="text-align: right">
-        <div class="hud-readout"><div class="hud-rec"><span id="hud-rec-dot" :style="view.recShown === null ? undefined : { visibility: view.recShown ? 'visible' : 'hidden' }">●</span>{{ view.rec ? ` ${view.rec}  ` : '' }}<span id="hud-timestamp" v-text-data="view.timestamp"></span></div></div>
-        <!-- Swedish fork: no orbit or pass identifiers. -->
-        <div class="hud-readout" hidden><div class="hud-orbital">{{ view.orbital }}</div></div>
+        <div class="hud-readout"><div class="hud-rec"><span id="hud-rec-dot" :style="view.recShown === null ? undefined : { visibility: view.recShown ? 'visible' : 'hidden' }">●</span><template v-if="view.rec">{{ ' ' }}<span class="hud-rec-label">{{ view.rec }}</span>{{ '  ' }}</template><span id="hud-timestamp" v-text-data="view.timestamp"></span></div></div>
+        <!-- Swedish fork: no orbit or pass identifiers; in a replay the line
+             says how far the clock is from now (HIST −02:14), which is true. -->
+        <div class="hud-readout" :hidden="view.timeState !== 'replay'"><div class="hud-orbital">{{ view.orbital }}</div></div>
       </div>
       <div class="hud-bracket">┐</div>
     </div>

@@ -261,6 +261,8 @@ export const globeMapEngine = Object.freeze({
         tiling: 'webMercator',
         maxLevel: ESRI_MAX_LEVEL,
         fetchTile: fetchEsriTile,
+        // Swedish fork: in the list, not on the line; the map source's own
+        // credit (maps/credits.js) puts Esri on the line once.
         credit: credit(ESRI_IMAGERY_CREDIT),
       });
     },

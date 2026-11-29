@@ -178,6 +178,7 @@
   "This browser is blocking storage, so that could not be saved.": "Браузер блокирует хранилище, поэтому сохранить не удалось.",
   "SUMMARY": "СВОДКА",
   "Awaiting telemetry...": "Ожидание телеметрии...",
+  "REC": "REC",
   "REMOVE": "УДАЛИТЬ",
   "Remove {title} from this app's saved keys": "Удалить {title} из сохранённых ключей этого приложения",
   "POWER UP · {count} KEYS WAITING": {
@@ -6300,5 +6301,16 @@
     "many": "adsb.lol · ок. {percent} вида · поиск среди ближайших {count} из {seen}",
     "other": "adsb.lol · ок. {percent} вида · поиск среди ближайших {count} из {seen}"
   },
-  "Of {seen} aircraft read around the view, only the {count} nearest the map centre are searched for the airline.": "Из {seen} самолётов, полученных вокруг вида, авиакомпания ищется только среди {count} ближайших к центру карты."
+  "Of {seen} aircraft read around the view, only the {count} nearest the map centre are searched for the airline.": "Из {seen} самолётов, полученных вокруг вида, авиакомпания ищется только среди {count} ближайших к центру карты.",
+  "Map & Data Sources": "Источники карт и данных",
+  "On the map now": "Сейчас на карте",
+  "All sources": "Все источники",
+  "No active map or layer sources in this view.": "В этом виде нет активных источников карт или слоёв.",
+  "REPLAY": "ПОВТОР",
+  "Style": "Стиль",
+  "HUD style": "Стиль HUD",
+  "Dual Reg": "Двойные метки",
+  "Vault": "Хранилище",
+  "Dual Bezel": "Двойная рамка",
+  "Classic": "Классический"
 }
