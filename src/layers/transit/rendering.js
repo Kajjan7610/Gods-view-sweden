@@ -1,9 +1,11 @@
 import {
+  canvasOf,
   drawOf,
   findCamera,
   findFrame,
   findGlobe,
   findQuery,
+  rendererOf,
 } from '../../render/rendererOf.js';
 import { poseSignature } from '../../render/camera/poseSignature.js';
 import { heightsOf } from '../../queries/heights.js';
@@ -45,7 +47,10 @@ import {
   transitModelSpec,
 } from '../../data/fleetModels.js';
 import { createFleetModelLayer } from '../../data/fleetModelInstances.js';
-import { MODEL_DISSOLVE_SHAPE_CHANGE_MS } from '../../data/iconTrueSize.js';
+import {
+  MODEL_DISSOLVE_SHAPE_CHANGE_MS,
+  modelHandoffRangeM,
+} from '../../data/iconTrueSize.js';
 import { groundVehiclePartState } from '../../data/modelPartDrivers.js';
 
 /** Layers built so far, so each one's draw sets have ids of their own. */
@@ -53,6 +58,17 @@ let instances = 0;
 
 /** Radius, metres, of the sphere a vehicle is culled by. */
 const CULL_RADIUS_M = 5;
+
+/** On-screen size (CSS px) at which a vehicle's model is pre-warmed. */
+const TRANSIT_PREWARM_PX = 14;
+/**
+ * Swedish fork: the largest width-clamped size (`min(length, 6 * beam)`,
+ * metres) of a transit model in the fleet catalog: a train (high_speed,
+ * 18.7 m) and the fast ferry (42.4 m). The set is asked for once a vehicle
+ * could be pre-warmed at that size (askModelSet).
+ */
+const TRANSIT_LARGEST_VEHICLE_M = 18.7;
+const TRANSIT_LARGEST_FERRY_M = 42.4;
 
 /**
  * Trains running late (Trafikverket delays) turn pink, then magenta: hues no
@@ -1043,7 +1059,23 @@ export function createRendering({ state, services, parts }) {
     const eye = cameraPose();
     const below = (eye?.height ?? Infinity) < fleet.policy.altitudeCeilingM;
     if (!eye?.position || !below) return;
-    const keepSq = fleet.policy.keepM * fleet.policy.keepM;
+    // With true-size handoffs a vehicle takes its model by its size on
+    // screen (updateModels' prewarmPx), which can be past keepM: ask as far
+    // out as the largest model of its kind is pre-warmed.
+    const trueSize =
+      rendererOf(state._viewer)?.capabilities?.has?.('iconTrueSize') === true;
+    const viewportHeight = trueSize
+      ? Number(canvasOf(state._viewer)?.clientHeight) || 0
+      : 0;
+    const askSq = (sizeM) => {
+      const askM = Math.max(
+        fleet.policy.keepM,
+        modelHandoffRangeM(sizeM, TRANSIT_PREWARM_PX, eye, viewportHeight),
+      );
+      return askM * askM;
+    };
+    const vehicleSq = askSq(TRANSIT_LARGEST_VEHICLE_M);
+    const ferrySq = askSq(TRANSIT_LARGEST_FERRY_M);
     for (const entry of state._visible) {
       // As updateModels draws them: a known mode, placed, not ridden.
       if (
@@ -1051,7 +1083,8 @@ export function createRendering({ state, services, parts }) {
         !entry.hasRendered ||
         entry.mode === 'unknown' ||
         entry.key === state._cockpitSubjectKey ||
-        distanceSquared(eye.position, entry.marker.position) > keepSq
+        distanceSquared(eye.position, entry.marker.position) >
+          (entry.mode === 'ferry' ? ferrySq : vehicleSq)
       )
         continue;
       modelSetAsked = true;
@@ -1121,7 +1154,7 @@ export function createRendering({ state, services, parts }) {
       item.symPx = MARKER_PIXEL_SIZE;
       item.addPx = 24;
       item.keepPx = 19;
-      item.prewarmPx = 14;
+      item.prewarmPx = TRANSIT_PREWARM_PX;
       item.matchSpriteScale = false;
       item.dissolveMs = MODEL_DISSOLVE_SHAPE_CHANGE_MS;
       // A vehicle a first-person view rides draws no model: the camera is

@@ -41,7 +41,7 @@ const ENU = eastNorthUp(GROUND);
  * @param {import('node:test').TestContext} t
  * @param {{height: number}} options
  */
-function harness(t, { height }) {
+function harness(t, { height, trueSize = false }) {
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   t.mock.method(console, 'log', () => {});
   t.mock.method(console, 'info', () => {});
@@ -86,8 +86,11 @@ function harness(t, { height }) {
   const eye = { height };
   const preRenders = new Set();
   const stock = () => ({ enabled: true, suppress: () => () => {} });
-  const viewer = {};
+  // Swedish fork: `trueSize` gives a renderer with true-size handoffs and a
+  // 1300 px tall view.
+  const viewer = trueSize ? { canvas: { clientHeight: 1300 } } : {};
   const { draw, unbind } = bindFakeDraw(viewer, {
+    ...(trueSize ? { capabilities: new Set(['iconTrueSize']) } : {}),
     camera: {
       pose: () => ({
         lon: SEA.lon,
@@ -358,4 +361,20 @@ test('a bus 2 km away keeps its icon; at 200 m it is its model, kept to 400 m', 
   settle(app);
   assert.equal(app.modeled('sea:bus-1'), false, 'past 400 m: dropped');
   assert.equal(bus.marker.show, true, 'its icon is back');
+});
+
+// Swedish fork: with true-size handoffs a vehicle takes its model by its size
+// on screen, out past the 400 m keep distance, so the set is asked for as far
+// out as the largest vehicle could be pre-warmed (18.7 m at 14 px: about
+// 1.5 km in a 1300 px view with a 60° field of view), and not beyond.
+test('with true-size handoffs the set is asked for where a model could be pre-warmed', async (t) => {
+  const app = harness(t, { height: 2_000, trueSize: true });
+  app.layer.enable(app.viewer);
+  app.bus('sea:bus-1');
+  app.frames(10);
+  assert.deepEqual(app.requests, [], '2 km: nothing fetched');
+  app.eye.height = 1_000;
+  app.frames(1);
+  assert.equal(app.fetched('catalog.json'), 1, '1 km: the set is asked for');
+  await fleetModelSetLoading();
 });
