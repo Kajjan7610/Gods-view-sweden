@@ -1,0 +1,45 @@
+# Swedish fork: the checks only this fork has, beside upstream's own CI
+# (ci.yml, kept unchanged so upstream syncs merge cleanly): every catalog
+# complete in all 13 languages, and every Swedish source documented with its
+# licence and credit (scripts/sweden-sources.mjs).
+name: Sweden checks
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sweden-checks-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sweden:
+    name: Catalogs and Swedish sources
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      PUPPETEER_SKIP_DOWNLOAD: '1'
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - name: Use Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version: 24.22.2
+          cache: npm
+
+      - name: Install locked dependencies
+        run: npm ci
+
+      - name: Every catalog complete in all languages
+        run: node scripts/i18n.mjs --check
+
+      - name: Every Swedish source documented
+        run: node scripts/sweden-sources.mjs --check

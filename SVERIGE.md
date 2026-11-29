@@ -500,6 +500,16 @@ git merge origin/main
 
 ## Logg över justeringar
 
+### 2026-11-29 (testkörning på GitHub vid varje push)
+- Varje push till main körs nu också på GitHub (Actions): originalets egen
+  CI (`.github/workflows/ci.yml`, oförändrad så att synkarna går rent:
+  kontroller, alla enhetstester på Node 24 och 26, bygget, ett
+  webbläsartest med testdata och en Windows-installation) och forkens egna
+  kontroller (`.github/workflows/sweden-checks.yml`: alla språkfiler
+  kompletta och alla svenska källor dokumenterade). Inga nycklar används;
+  testerna svarar från testdata. Repot är publikt, så körningarna är
+  gratis. Originalets Discord-flöde körs bara i originalets repo.
+
 ### 2026-11-29 (en nål visar exakt var en sökt adress ligger)
 - Väljer man en husadress, en butik eller en annan enskild plats i
   sökrutan, eller skriver koordinater, flyger kameran dit som förut och en

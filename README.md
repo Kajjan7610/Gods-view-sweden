@@ -102,6 +102,8 @@ Du får gärna använda, ändra och bygga vidare på projektet. Licensen är MIT
 
 Knappen **Cite this repository** i sidopanelen på GitHub ger en färdig källhänvisning ([CITATION.cff](CITATION.cff)).
 
+Varje ändring testas på GitHub: [![CI](https://github.com/Kajjan7610/Gods-view-sweden/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/Kajjan7610/Gods-view-sweden/actions/workflows/ci.yml) [![Sweden checks](https://github.com/Kajjan7610/Gods-view-sweden/actions/workflows/sweden-checks.yml/badge.svg?branch=main)](https://github.com/Kajjan7610/Gods-view-sweden/actions/workflows/sweden-checks.yml)
+
 > **English:** You are welcome to use, modify and build on this project under the MIT license. Keep the [LICENSE](LICENSE) file with both copyright lines; that is the license's only requirement. I also ask that you credit the project, for example: *"Based on [God's Eye View Sverige](https://github.com/Kajjan7610/Gods-view-sweden) by Kaj Obst, built on [God's Eye View](https://github.com/bilawalsidhu/gods-eye-view) by Bilawal Sidhu."* Please give your project its own name rather than presenting it as this one.
 
 <sub>Bilderna är tagna i God's Eye View Sverige med Google Photorealistic 3D Tiles och de svenska datalagren, med källhänvisningen synlig i bild. Se [docs/media/README.md](docs/media/README.md).</sub>
