@@ -185,8 +185,14 @@ export const PROBE_MIN_RANGE_M = 12;
 // resolves in milliseconds; a cold/slow upstream must never hang layer init,
 // so past this budget init proceeds on catalog fallbacks and the batch applies
 // post-hoc (applyLateGroundPriors) when it lands.
+// Swedish fork: no wait. The page's terrain heights go through one paced
+// queue (services/terrainHeights.js: 64 points a request, a request a
+// second), so the ~7,350 cameras' batch takes about two minutes and never
+// came in within the original's 8 s: the layer stood on ENABLING for those
+// 8 s for nothing. A batch the page already holds still wins the race (it
+// needs no request); every other batch applies late, as it did after 8 s.
 
-export const GROUND_PRIOR_INIT_WAIT_MS = 8000;
+export const GROUND_PRIOR_INIT_WAIT_MS = 0;
 
 /** Default calibration offsets — all zeroed, range scale 1x. */
 

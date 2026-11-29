@@ -388,3 +388,49 @@ test('the card painted on top takes world clicks, whatever is drawn under it', a
   click({ set: 'cctv:fixture', id: 'cam-1' }, [foreignCard, ownCard], []);
   click({ set: 'cctv:fixture', id: 'cam-1' }, [], ['cam-1']);
 });
+
+// Swedish fork: the page's terrain heights come through a paced queue that
+// takes minutes for the whole catalog, so init does not wait for them (the
+// original waited 8 s): the layer settles at once, and the heights apply
+// late when they land.
+test('init does not wait for ground heights that are not in yet', async (t) => {
+  const { viewer } = viewerWithCamera();
+  viewer.scene = { canvas: {}, pick: () => null };
+  const fake = fakeInputUnderLabel(viewer, { beneath: () => null });
+  t.after(() => fake.destroy());
+  const state = {};
+  const lifecycle = createLifecycle({
+    state,
+    services: { activation: {}, picking, focus: {}, render: {} },
+    parts: {
+      calibration: { loadCalibrationStore: () => new Map() },
+      catalog: {
+        loadCameraSources: async () => [],
+        buildCatalogFromSources: () => [],
+        seedCatalog: () => [],
+      },
+      ground: {
+        // Heights that have not come in.
+        resolveGroundPriors: () => new Promise(() => {}),
+        currentSurfaceRegime: () => null,
+      },
+      rendering: inert({ refreshHorizonCulling: () => false }),
+      health: { syncHealthState: async () => {} },
+      geometryQueue: inert(),
+      cards: inert(),
+      projection: inert(),
+      presentation: inert(),
+      navigation: inert(),
+      hover: inert(),
+      selection: inert({
+        bindCctvWorldClickGesture: (input, onClick) => input.onClick(onClick),
+      }),
+    },
+  });
+  t.after(() => state._clickSubscription?.());
+  const outcome = await Promise.race([
+    lifecycle.methods.init(viewer).then(() => 'settled'),
+    new Promise((resolve) => setTimeout(() => resolve('waiting'), 500)),
+  ]);
+  assert.equal(outcome, 'settled');
+});
