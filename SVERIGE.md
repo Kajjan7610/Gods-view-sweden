@@ -500,6 +500,64 @@ git merge origin/main
 
 ## Logg över justeringar
 
+### 2026-12-01 (rättelser efter granskningen av hela appen)
+En genomgång av forkens kod och layout (tre kodgranskare, två
+webbläsarkontroller, de allvarligaste fynden bekräftade av en oberoende
+granskare) gav nio rättelser, en commit var:
+- **Servern kraschar inte längre på en felformaterad adress.** Ett anrop
+  som `/api/smhi-weather//[` stoppade hela utvecklings- och
+  förhandsvisningsservern, eftersom flera vägar läste adressen utanför ett
+  felfång. Nu skyddas varje väg som appens leverantörer monterar
+  (`server/providers/common/guardMiddleware.js`, kopplad i
+  `server/providers/local.js`, också originalets vägar): en trasig adress
+  eller ett trasigt %-tecken får svaret 400, ett annat fel 500, och servern
+  lever vidare. Loggen får vägen och felets kod, aldrig adressen.
+- **Befolkning, Skyddad natur och Valdistrikt stänger inte av sig själva.**
+  Rörde man kameran medan lagret läste in sina första data räknades den
+  avbrutna läsningen som ett misslyckande och lagret slogs av. Nu gör de som
+  Skyddsrum: en läsning som en nyare ersätter är inget fel.
+- **Krisinformation: ett udda svar raderar inte längre ett gällande VMA.**
+  Ett svar som inte är en lista räknades som "inga VMA" och ersatte de
+  sparade, så banderollen, kartan och genomgången kunde tappa ett gällande
+  VMA. Nu är det en misslyckad läsning: de senaste VMA:n visas, markerade
+  som gamla. Ett tomt svar (`null` eller inget innehåll) betyder fortfarande
+  "inga VMA". Kan krisnyheterna inte läsas visas nya VMA ändå, med de
+  senaste nyheterna kvar.
+- **VMA-banderollen säger när meddelandet senast bekräftades.** Var serverns
+  svar gammalt visade "Uppdaterad" sidans laddningstid. Nu visas tiden då
+  servern senast läste Krisinformation, med datum om det inte var i dag;
+  saknas tiden visas ingen.
+- **"Inga varningar gäller" bara när SMHI faktiskt svarat.** Gick
+  varningarna inte att läsa visade raden "Inga varningar gäller 0" bredvid
+  OTILLGÄNGLIG. Nu visas raden bara efter en lyckad läsning, och utan
+  siffran. Tjäldjup gör likadant med "Ingen mätpunkt rapporterar".
+- **EMSC:s nordiska jordskalv syns nu i appen.** Ändringen 2026-11-19
+  kopplades till en källa som appen inte använder, så lagret visade bara
+  USGS fast raden sa "USGS · EMSC". Nu läser Jordbävningar båda. Ett skalv
+  från EMSC krediteras EMSC på sitt kort. EMSC får högst 5 s; svarar det
+  inte visas USGS:s skalv ändå. Svarar inte USGS behåller lagret sina
+  senaste skalv och visar felet, som förut.
+  Filtret mot gruvhändelser och sprängningar gäller EMSC:s rader; ett skalv
+  från M2.5 som bara USGS listar står kvar som förut.
+- **Lagerlistan går att använda på mobilen.** Listan rann ut under panelerna
+  Verktyg och Redigering, så Köer och restider, Kollektivtrafik och Kameror
+  gick inte att slå på. Nu rullar listan inne i sin panel under rubriken
+  (`src/ui/styles/sverige-legibility.css`).
+- **Kraftsystemet hänger inte på "AKTIVERAR".** Saknade servern ett svar
+  yngre än två timmar väntade den på alla ENTSO-E-anrop, upp till cirka tre
+  minuter, och raden gick inte att klicka på under tiden. Nu svarar servern
+  efter 15 s att den värmer upp (503 med Retry-After) och läser klart i
+  bakgrunden; lagret slås på, visar att det laddar och frågar igen.
+  Webbläsaren ger upp en läsning efter 25 s, dygnspanelen visar "laddar"
+  under uppvärmningen och hämtas en gång i stället för två när lagret slås
+  på.
+- **Källornas felmeddelanden på svenska.** "SMHI weather unavailable (HTTP
+  502)" och liknande för ett trettiotal svenska källor visades på engelska;
+  nu blir de till exempel "SMHI:s väder kunde inte läsas (HTTP 502)", på
+  alla 13 språk.
+- Ingen ny extern källa. Varje rättning har tester som först misslyckades;
+  hela sviten och alla kontroller är gröna.
+
 ### 2026-11-29 (testkörning på GitHub vid varje push)
 - Varje push till main körs nu också på GitHub (Actions): originalets egen
   CI (`.github/workflows/ci.yml`, oförändrad så att synkarna går rent:
