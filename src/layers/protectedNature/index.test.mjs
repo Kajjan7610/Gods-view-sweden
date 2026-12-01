@@ -43,6 +43,7 @@ function harness(
     capped = false,
     rect = undefined,
     extras = [],
+    source = null,
   } = {},
 ) {
   t.mock.method(console, 'warn', () => {});
@@ -71,7 +72,7 @@ function harness(
   const stack = new EventTarget();
   const shown = new Map();
   const layer = createProtectedNatureLayer({
-    source: {
+    source: source ?? {
       getAreas: async ({ bbox, skip }) => {
         state.reads.push(bbox);
         state.skips.push(skip);
@@ -112,7 +113,18 @@ function harness(
   const set = (name) => draw.set(`${PROTECTED_NATURE_LAYER_ID}:${name}`);
   const items = (name) => [...(set(name)?.items.values() ?? [])];
   const drawn = () => set('areas').items.size + set('edges').items.size;
-  return { layer, state, draw, set, items, drawn, shown, opened, stack };
+  return {
+    layer,
+    state,
+    draw,
+    set,
+    items,
+    drawn,
+    shown,
+    opened,
+    stack,
+    camera,
+  };
 }
 
 const legendLabels = (layer) =>
@@ -432,4 +444,101 @@ test('the areas shown are records at their boxes’ middles', async (t) => {
   assert.equal(layer.getAnalystRecords(2).length, 2);
   layer.disable();
   assert.deepEqual(layer.getAnalystRecords(), []);
+});
+
+test('a read the camera overtakes is no failure; one cut off by switching off is', async (t) => {
+  // Each read waits until the test answers it.
+  const reads = [];
+  const { layer, camera, drawn } = harness(t, {
+    source: {
+      getAreas(query) {
+        const read = { query, ...Promise.withResolvers() };
+        reads.push(read);
+        return read.promise;
+      },
+    },
+  });
+  const aborted = () => new DOMException('Aborted', 'AbortError');
+  layer.enable();
+  const first = layer.update();
+  // The camera settles somewhere else before the first answer is back.
+  camera.setViewRectangle({ west: 15, south: 57, east: 15.3, north: 57.2 });
+  camera.emit('moveEnd');
+  t.mock.timers.tick(500);
+  assert.equal(reads.length, 2);
+  assert.equal(reads[0].query.signal.aborted, true);
+  reads[0].reject(aborted());
+  assert.equal(await first, true, 'the data manager keeps the layer on');
+  reads[1].resolve({
+    areas: [area('2000001', 'np', 15.1, 57.1)],
+    wide: false,
+    close: true,
+    capped: false,
+    source: 'Naturvårdsverket',
+    built: '2026-11-12',
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(drawn(), 2, 'the newer view is drawn');
+  assert.equal(layer.getStats().error, null);
+
+  // A read that truly fails still says so, and the layer stays on.
+  camera.setViewRectangle({ west: 13, south: 55.5, east: 13.3, north: 55.7 });
+  const failed = layer.update();
+  reads[2].reject(new Error('Protected nature unavailable (HTTP 502)'));
+  assert.equal(await failed, true);
+  assert.equal(
+    layer.getStats().error,
+    'Protected nature unavailable (HTTP 502)',
+  );
+
+  // Switched off before the answer: no longer this layer's to report.
+  camera.setViewRectangle({ west: 18.1, south: 59.1, east: 18.4, north: 59.3 });
+  const cut = layer.update();
+  layer.disable();
+  reads[3].reject(aborted());
+  assert.equal(await cut, false);
+  layer.destroy();
+});
+
+test('an overtaken read that still answers is not drawn; one answering after switching off is no success', async (t) => {
+  // Each read waits until the test answers it, abort or not.
+  const reads = [];
+  const { layer, camera, drawn } = harness(t, {
+    source: {
+      getAreas(query) {
+        const read = { query, ...Promise.withResolvers() };
+        reads.push(read);
+        return read.promise;
+      },
+    },
+  });
+  const answer = (areas) => ({
+    areas,
+    wide: false,
+    close: true,
+    capped: false,
+    source: 'Naturvårdsverket',
+    built: '2026-11-12',
+  });
+  layer.enable();
+  const first = layer.update();
+  camera.setViewRectangle({ west: 15, south: 57, east: 15.3, north: 57.2 });
+  camera.emit('moveEnd');
+  t.mock.timers.tick(500);
+  // The overtaken read answers all the same.
+  reads[0].resolve(answer([area('2000001', 'np', 18.25, 59.18)]));
+  assert.equal(await first, true, 'the data manager keeps the layer on');
+  assert.equal(drawn(), 0, 'the overtaken answer is not drawn');
+  reads[1].resolve(answer([area('2000002', 'nr', 15.1, 57.1)]));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(drawn(), 2);
+
+  // Switched off before its answer: not this layer's any more.
+  camera.setViewRectangle({ west: 18.1, south: 59.1, east: 18.4, north: 59.3 });
+  const cut = layer.update();
+  layer.disable();
+  reads[2].resolve(answer([area('2000001', 'np', 18.25, 59.18)]));
+  assert.equal(await cut, false);
+  assert.equal(drawn(), 0);
+  layer.destroy();
 });

@@ -254,8 +254,10 @@ export function createElectionDistrictsLayer({
         bbox: box,
         signal: request.signal,
       });
-      if (request.signal.aborted || _request !== request || !_enabled)
-        return false;
+      // Switched off meanwhile: not this layer's data any more. A read the
+      // layer itself replaced (the camera moved on) is no failure.
+      if (!_enabled) return false;
+      if (request.signal.aborted || _request !== request) return true;
       _districts = answer.districts;
       _byCode = new Map(_districts.map((district) => [district.c, district]));
       _shapes = new Map(
@@ -276,8 +278,8 @@ export function createElectionDistrictsLayer({
       _panel?.invalidate();
       return true;
     } catch (e) {
-      if (request.signal.aborted || _request !== request || !_enabled)
-        return false;
+      if (!_enabled) return false;
+      if (request.signal.aborted || _request !== request) return true;
       console.warn('[Data:ElectionDistricts] Fetch error:', e?.message || e);
       _lastError = e?.message || msg('Election data unavailable');
       _panel?.invalidate();

@@ -33,7 +33,7 @@ const district = (c, lon, lat, shares, turnout = 850) => ({
   t: turnout,
 });
 
-function harness(t, { height = 20_000 } = {}) {
+function harness(t, { height = 20_000, source = null } = {}) {
   t.mock.method(console, 'warn', () => {});
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const state = {
@@ -55,7 +55,7 @@ function harness(t, { height = 20_000 } = {}) {
   const stack = new EventTarget();
   const shown = new Map();
   const layer = createElectionDistrictsLayer({
-    source: {
+    source: source ?? {
       getDistricts: async ({ bbox }) => {
         state.reads.push(bbox);
         return {
@@ -300,5 +300,107 @@ test('the analyst reads the shown districts, and nothing while off', async (t) =
   assert.equal(layer.getAnalystRecords(1).length, 1);
   layer.disable();
   assert.deepEqual(layer.getAnalystRecords(), []);
+  layer.destroy();
+});
+
+test('a read the camera overtakes is no failure; one cut off by switching off is', async (t) => {
+  // Each read waits until the test answers it.
+  const reads = [];
+  const { layer, camera, drawn } = harness(t, {
+    source: {
+      getDistricts(query) {
+        const read = { query, ...Promise.withResolvers() };
+        reads.push(read);
+        return read.promise;
+      },
+    },
+  });
+  const aborted = () => new DOMException('Aborted', 'AbortError');
+  layer.enable();
+  const first = layer.update();
+  // The camera settles somewhere else before the first answer is back.
+  camera.setViewRectangle({ west: 15, south: 57, east: 15.3, north: 57.2 });
+  camera.emit('moveEnd');
+  t.mock.timers.tick(500);
+  assert.equal(reads.length, 2);
+  assert.equal(reads[0].query.signal.aborted, true);
+  reads[0].reject(aborted());
+  assert.equal(await first, true, 'the data manager keeps the layer on');
+  reads[1].resolve({
+    districts: [district('06800101', 15.1, 57.1, [300, 250, 200])],
+    capped: false,
+    source: 'Valmyndigheten',
+    election: 'Riksdag 2026',
+    built: '2026-11-12',
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(drawn(), 2, 'the newer view is drawn');
+  assert.equal(layer.getStats().error, null);
+
+  // A read that truly fails still says so, and the layer stays on.
+  camera.setViewRectangle({ west: 13, south: 55.5, east: 13.3, north: 55.7 });
+  const failed = layer.update();
+  reads[2].reject(new Error('Election data unavailable (HTTP 502)'));
+  assert.equal(await failed, true);
+  assert.equal(layer.getStats().error, 'Election data unavailable (HTTP 502)');
+
+  // Switched off before the answer: no longer this layer's to report.
+  camera.setViewRectangle({
+    west: 17.9,
+    south: 59.25,
+    east: 18.2,
+    north: 59.4,
+  });
+  const cut = layer.update();
+  layer.disable();
+  reads[3].reject(aborted());
+  assert.equal(await cut, false);
+  layer.destroy();
+});
+
+test('an overtaken read that still answers is not drawn; one answering after switching off is no success', async (t) => {
+  // Each read waits until the test answers it, abort or not.
+  const reads = [];
+  const { layer, camera, drawn } = harness(t, {
+    source: {
+      getDistricts(query) {
+        const read = { query, ...Promise.withResolvers() };
+        reads.push(read);
+        return read.promise;
+      },
+    },
+  });
+  const answer = (districts) => ({
+    districts,
+    capped: false,
+    source: 'Valmyndigheten',
+    election: 'Riksdag 2026',
+    built: '2026-11-12',
+  });
+  layer.enable();
+  const first = layer.update();
+  camera.setViewRectangle({ west: 15, south: 57, east: 15.3, north: 57.2 });
+  camera.emit('moveEnd');
+  t.mock.timers.tick(500);
+  // The overtaken read answers all the same.
+  reads[0].resolve(answer([district('01800101', 18.0, 59.3, [300, 250])]));
+  assert.equal(await first, true, 'the data manager keeps the layer on');
+  assert.equal(drawn(), 0, 'the overtaken answer is not drawn');
+  reads[1].resolve(answer([district('06800101', 15.1, 57.1, [300, 250])]));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(drawn(), 2);
+
+  // Switched off before its answer: not this layer's any more.
+  camera.setViewRectangle({
+    west: 17.9,
+    south: 59.25,
+    east: 18.2,
+    north: 59.4,
+  });
+  const cut = layer.update();
+  layer.disable();
+  reads[2].resolve(answer([district('01800101', 18.0, 59.3, [300, 250])]));
+  assert.equal(await cut, false);
+  assert.equal(drawn(), 0);
   layer.destroy();
 });

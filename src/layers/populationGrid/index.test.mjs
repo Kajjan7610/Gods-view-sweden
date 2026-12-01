@@ -25,7 +25,10 @@ const SUMMED_ROWS = [
   [675, 6575, 2, 4320],
 ];
 
-function harness(t, { height = 20_000, rect = CLOSE, capped = false } = {}) {
+function harness(
+  t,
+  { height = 20_000, rect = CLOSE, capped = false, source = null } = {},
+) {
   t.mock.method(console, 'warn', () => {});
   t.mock.timers.enable({ apis: ['setTimeout'] });
   const state = { reads: [], picked: null, click: null, hit: null, rect };
@@ -40,7 +43,7 @@ function harness(t, { height = 20_000, rect = CLOSE, capped = false } = {}) {
   });
   const shown = new Map();
   const layer = createPopulationGridLayer({
-    source: {
+    source: source ?? {
       getSquares: async ({ bbox }) => {
         state.reads.push(bbox);
         const wide = bbox[2] - bbox[0] > 5;
@@ -225,4 +228,99 @@ test('a view from too high reads nothing', async (t) => {
   await layer.update();
   assert.equal(state.reads.length, 0);
   assert.deepEqual(items('squares'), []);
+});
+
+test('a read the camera overtakes is no failure; one cut off by switching off is', async (t) => {
+  // Each read waits until the test answers it.
+  const reads = [];
+  const { layer, camera, items } = harness(t, {
+    source: {
+      getSquares(query) {
+        const read = { query, ...Promise.withResolvers() };
+        reads.push(read);
+        return read.promise;
+      },
+    },
+  });
+  const aborted = () => new DOMException('Aborted', 'AbortError');
+  layer.enable();
+  const first = layer.update();
+  // The camera settles somewhere else before the first answer is back.
+  camera.setViewRectangle({ west: 15, south: 57, east: 15.3, north: 57.2 });
+  camera.emit('moveEnd');
+  t.mock.timers.tick(500);
+  assert.equal(reads.length, 2);
+  assert.equal(reads[0].query.signal.aborted, true);
+  reads[0].reject(aborted());
+  assert.equal(await first, true, 'the data manager keeps the layer on');
+  reads[1].resolve({
+    squares: FINE_ROWS,
+    level: 1,
+    capped: false,
+    year: 2025,
+    built: '2026-11-19',
+  });
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(items('squares').length, 2, 'the newer view is drawn');
+  assert.equal(layer.getStats().error, null);
+
+  // A read that truly fails still says so, and the layer stays on.
+  camera.setViewRectangle({ west: 13, south: 55.5, east: 13.3, north: 55.7 });
+  const failed = layer.update();
+  reads[2].reject(new Error('Population grid unavailable (HTTP 502)'));
+  assert.equal(await failed, true);
+  assert.equal(
+    layer.getStats().error,
+    'Population grid unavailable (HTTP 502)',
+  );
+
+  // Switched off before the answer: no longer this layer's to report.
+  camera.setViewRectangle(CLOSE);
+  const cut = layer.update();
+  layer.disable();
+  reads[3].reject(aborted());
+  assert.equal(await cut, false);
+  layer.destroy();
+});
+
+test('an overtaken read that still answers is not drawn; one answering after switching off is no success', async (t) => {
+  // Each read waits until the test answers it, abort or not.
+  const reads = [];
+  const { layer, camera, items } = harness(t, {
+    source: {
+      getSquares(query) {
+        const read = { query, ...Promise.withResolvers() };
+        reads.push(read);
+        return read.promise;
+      },
+    },
+  });
+  const answer = (squares) => ({
+    squares,
+    level: 1,
+    capped: false,
+    year: 2025,
+    built: '2026-11-19',
+  });
+  layer.enable();
+  const first = layer.update();
+  camera.setViewRectangle({ west: 15, south: 57, east: 15.3, north: 57.2 });
+  camera.emit('moveEnd');
+  t.mock.timers.tick(500);
+  // The overtaken read answers all the same.
+  reads[0].resolve(answer([FINE_ROWS[0]]));
+  assert.equal(await first, true, 'the data manager keeps the layer on');
+  assert.deepEqual(items('squares'), [], 'the overtaken answer is not drawn');
+  reads[1].resolve(answer(FINE_ROWS));
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(items('squares').length, 2);
+
+  // Switched off before its answer: not this layer's any more.
+  camera.setViewRectangle(CLOSE);
+  const cut = layer.update();
+  layer.disable();
+  reads[2].resolve(answer(FINE_ROWS));
+  assert.equal(await cut, false);
+  assert.deepEqual(items('squares'), []);
+  layer.destroy();
 });

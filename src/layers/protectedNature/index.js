@@ -309,8 +309,10 @@ export function createProtectedNatureLayer({
         skip: EXTRA_KINDS.filter((kind) => _hidden.has(kind)),
         signal: request.signal,
       });
-      if (request.signal.aborted || _request !== request || !_enabled)
-        return false;
+      // Switched off meanwhile: not this layer's data any more. A read the
+      // layer itself replaced (the camera moved on) is no failure.
+      if (!_enabled) return false;
+      if (request.signal.aborted || _request !== request) return true;
       _areas = answer.areas.filter((area) => !_hidden.has(area.t));
       _byId = new Map(_areas.map((area) => [area.i, area]));
       _shapes = new Map(
@@ -331,8 +333,8 @@ export function createProtectedNatureLayer({
       _panel?.invalidate();
       return true;
     } catch (e) {
-      if (request.signal.aborted || _request !== request || !_enabled)
-        return false;
+      if (!_enabled) return false;
+      if (request.signal.aborted || _request !== request) return true;
       console.warn('[Data:ProtectedNature] Fetch error:', e?.message || e);
       _lastError = e?.message || msg('Protected nature unavailable');
       _panel?.invalidate();

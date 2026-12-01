@@ -249,8 +249,10 @@ export function createPopulationGridLayer({
         bbox: box,
         signal: request.signal,
       });
-      if (request.signal.aborted || _request !== request || !_enabled)
-        return false;
+      // Switched off meanwhile: not this layer's data any more. A read the
+      // layer itself replaced (the camera moved on) is no failure.
+      if (!_enabled) return false;
+      if (request.signal.aborted || _request !== request) return true;
       const km = answer.level;
       _squares = answer.squares
         .map((row) => readSquareRow(row, km))
@@ -273,8 +275,8 @@ export function createPopulationGridLayer({
       _panel?.invalidate();
       return true;
     } catch (e) {
-      if (request.signal.aborted || _request !== request || !_enabled)
-        return false;
+      if (!_enabled) return false;
+      if (request.signal.aborted || _request !== request) return true;
       console.warn('[Data:PopulationGrid] Fetch error:', e?.message || e);
       _lastError = e?.message || msg('Population grid unavailable');
       _panel?.invalidate();
