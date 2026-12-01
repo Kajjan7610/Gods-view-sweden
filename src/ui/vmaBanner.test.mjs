@@ -18,14 +18,15 @@ const settle = async () => {
     await new Promise((resolve) => setImmediate(resolve));
 };
 
-function harness(t, { hidden = false } = {}) {
+function harness(t, { hidden = false, stale = false, updatedAt } = {}) {
   t.mock.timers.enable({ apis: ['setInterval'] });
   t.mock.method(console, 'warn', () => {});
   const state = {
     now: NOW,
     hidden,
     down: false,
-    stale: false,
+    stale,
+    updatedAt,
     vmas: [VMA],
     calls: 0,
     rows: null,
@@ -47,6 +48,9 @@ function harness(t, { hidden = false } = {}) {
         ok: true,
         json: async () => ({
           vmas: state.vmas,
+          ...(state.updatedAt !== undefined
+            ? { updatedAt: state.updatedAt }
+            : {}),
           ...(state.stale ? { stale: true } : {}),
         }),
       };
@@ -125,4 +129,63 @@ test('an alert that can no longer be confirmed stays, and says when it last was'
   state.vmas = [];
   await turn();
   assert.deepEqual(state.rows, []);
+});
+
+// The proxy's last known answer is as old as its own last read, which the
+// answer carries: a page opened at 14:00 UTC is not when an alert read at
+// 09:00 UTC was updated.
+const READ_AT = Date.parse('2026-11-05T09:00:00Z'); // 10:00 Swedish time
+
+for (const [kind, updatedAt] of [
+  ['milliseconds', READ_AT],
+  ['an ISO time', '2026-11-05T09:00:00.000Z'],
+])
+  test(`a stale first answer says when it was read (${kind}), not when the page asked`, async (t) => {
+    setLocale('sv');
+    t.after(() => setLocale('en'));
+    const { state, turn } = harness(t, { stale: true, updatedAt });
+    await settle();
+    assert.equal(state.rows[0].note, 'Uppdaterad 10:00');
+    // Still the proxy's last answer at the next turn: still its time.
+    await turn();
+    assert.equal(state.rows[0].note, 'Uppdaterad 10:00');
+    // A fresh answer confirms the alert again.
+    state.stale = false;
+    await turn();
+    assert.equal(state.rows[0].note, '');
+  });
+
+test('a stale answer read on another day says the day too', async (t) => {
+  setLocale('sv');
+  t.after(() => setLocale('en'));
+  const { state } = harness(t, {
+    stale: true,
+    updatedAt: Date.parse('2026-11-03T09:00:00Z'),
+  });
+  await settle();
+  assert.equal(state.rows[0].note, 'Uppdaterad 3 nov. 10:00');
+});
+
+for (const updatedAt of [undefined, null, 'yesterday', {}, 0, -5])
+  test(`a stale answer with no readable time (${JSON.stringify(updatedAt)}) shows no time rather than a wrong one`, async (t) => {
+    setLocale('sv');
+    t.after(() => setLocale('en'));
+    const { state, turn } = harness(t, { stale: true, updatedAt });
+    await settle();
+    assert.equal(state.rows.length, 1, 'the alert stays');
+    assert.equal(state.rows[0].note, '');
+    await turn();
+    assert.equal(state.rows[0].note, '');
+  });
+
+test('a stale answer never moves the time back past a fresh confirmation', async (t) => {
+  setLocale('sv');
+  t.after(() => setLocale('en'));
+  // Confirmed fresh at 15:00 Swedish time; the proxy's last read was 14:59.
+  const { state, turn } = harness(t);
+  await settle();
+  state.stale = true;
+  state.updatedAt = NOW - 60_000;
+  await turn();
+  assert.equal(state.rows[0].note, 'Uppdaterad 15:00');
 });

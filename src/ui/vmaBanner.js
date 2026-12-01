@@ -12,12 +12,35 @@ const POLL_MS = 2 * 60_000;
 /** A banner not confirmed for this long says when it last was. */
 const UNCONFIRMED_MS = 5 * 60_000;
 
-const clock = (ms) =>
+/** Swedish calendar day of a moment, to compare two. */
+const swedishDay = (ms) =>
+  new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Stockholm' }).format(ms);
+
+/** "15:00" in Swedish time, with the day when it is not today's. */
+const clock = (ms, nowMs) =>
   new Intl.DateTimeFormat(getLocale(), {
     timeZone: 'Europe/Stockholm',
+    ...(swedishDay(ms) === swedishDay(nowMs)
+      ? {}
+      : { day: 'numeric', month: 'short' }),
     hour: '2-digit',
     minute: '2-digit',
   }).format(ms);
+
+/**
+ * When the proxy last read the answer (its `updatedAt`, milliseconds or an
+ * ISO time), no later than `nowMs`; null when it does not say.
+ */
+function answerReadAt(body, nowMs) {
+  const value = body?.updatedAt;
+  const ms =
+    typeof value === 'number'
+      ? value
+      : typeof value === 'string'
+        ? Date.parse(value)
+        : NaN;
+  return Number.isFinite(ms) && ms > 0 ? Math.min(ms, nowMs) : null;
+}
 
 /**
  * The banner's rows from /api/krisinformation, closed ones left out.
@@ -53,7 +76,10 @@ export function createVmaBanner({
 }) {
   let destroyed = false;
   let body = null;
-  /** When the alerts were last confirmed by a fresh answer. */
+  /**
+   * When the alerts were last confirmed: by a fresh answer, or by the proxy's
+   * last read that a stale answer names.
+   */
   let confirmedAt = null;
   let timer = null;
   const closed = new Set();
@@ -62,7 +88,7 @@ export function createVmaBanner({
   const note = () =>
     confirmedAt !== null &&
     (body?.stale === true || now() - confirmedAt > UNCONFIRMED_MS)
-      ? t('Updated {time}', { time: clock(confirmedAt) })
+      ? t('Updated {time}', { time: clock(confirmedAt, now()) })
       : '';
 
   const render = () => {
@@ -75,8 +101,15 @@ export function createVmaBanner({
       const response = await fetchImpl('/api/krisinformation');
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       body = await response.json();
-      // The proxy's last known answer confirms nothing new.
-      if (body?.stale !== true || confirmedAt === null) confirmedAt = now();
+      if (body?.stale !== true) confirmedAt = now();
+      else {
+        // The proxy's last known answer confirms nothing new: it is as old
+        // as the proxy's last read, and without that time it shows none
+        // rather than the time this page asked.
+        const readAt = answerReadAt(body, now());
+        if (readAt !== null && (confirmedAt === null || readAt > confirmedAt))
+          confirmedAt = readAt;
+      }
     } catch (error) {
       console.warn('[VmaBanner] read failed:', error?.message || error);
     }
