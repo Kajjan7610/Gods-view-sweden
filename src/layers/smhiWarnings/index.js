@@ -521,11 +521,13 @@ export function createSmhiWarningsLayer({
         if (count)
           legend.unshift({ label: t(CRISIS_LABELS[id]), color, count });
       }
-      if (!legend.length)
+      // An all clear only from a read that found none: after a failed read
+      // the row's own state says so. A sentence, so no count beside it.
+      if (!legend.length && _lastUpdate !== null && !_lastError)
         legend.push({
           label: t('No warnings in effect'),
           color: '#4caf50',
-          count: 0,
+          count: null,
         });
       return {
         chips: [

@@ -470,6 +470,25 @@ test('turning the layer off clears its error', async (t) => {
   layer.destroy();
 });
 
+// The row's own UNAVAILABLE already says a read failed; an all clear beside it
+// would claim what nobody read. The all clear is a sentence, not a count.
+test('the all clear shows only after a read that found no warnings, with no count', async (t) => {
+  const { layer, feed } = harness(t);
+  const legend = () =>
+    layer.getRowControls().legend.map(({ label, count }) => ({ label, count }));
+  layer.enable();
+  feed.error = new Error('SMHI warnings unavailable (HTTP 502)');
+  assert.equal(await layer.update(), true);
+  assert.deepEqual(legend(), [], 'a failed first read');
+  feed.error = null;
+  await layer.update();
+  assert.deepEqual(legend(), [{ label: 'No warnings in effect', count: null }]);
+  feed.error = new Error('down');
+  await layer.update();
+  assert.deepEqual(legend(), [], 'a failed read after a good one');
+  layer.destroy();
+});
+
 test('the time of the last update follows the injected clock', async (t) => {
   const { layer, feed, clock } = harness(t, [area('1:1')]);
   layer.enable();

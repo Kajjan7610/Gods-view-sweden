@@ -388,14 +388,16 @@ export function createFrostDepthLayer({
             },
           },
         ],
-        // With no point reporting (out of season), one row still says why.
-        legend: (legend.length
+        // With no point reporting (out of season), one row still says why;
+        // only from a read that found none, as after a failed read the
+        // row's own state says so. A sentence, so no count beside it.
+        legend: (legend.length || _lastUpdate === null || _lastError
           ? legend
           : [
               {
                 label: t('No point is reporting'),
                 color: FROST_CLASSES[0].color,
-                count: 0,
+                count: null,
               },
             ]
         ).map((item, index) => (index === 0 ? { ...item, blurb } : item)),
