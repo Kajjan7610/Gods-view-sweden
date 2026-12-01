@@ -319,3 +319,26 @@
 .ui-tooltip__tip {
   z-index: 2;
 }
+
+/* Swedish fork: on a phone the Layers sheet keeps every row tappable. The
+   sheet (mobile-shell.css) shrinks the open Data Layers panel to the room
+   left above Tools and Editing, but the panel is a block, so the list's
+   max-height: 100% never resolves: the list grew to its full length and ran
+   on under the two panels below it, whose headers took the taps meant for
+   the rows there. As a flex column the panel hands its height down, and the
+   list scrolls inside it under its header, as it does on a desktop. */
+body.mobile-shell[data-mobile-sheet='layers']
+  #left-panel-stack
+  > #data-panel:not(.collapsed) {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+}
+body.mobile-shell[data-mobile-sheet='layers']
+  #left-panel-stack
+  > #data-panel:not(.collapsed)
+  > .data-panel-inner {
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
+}
