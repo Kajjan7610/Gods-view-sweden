@@ -374,6 +374,8 @@ test('a request without an answer to serve waits 15 s, then is told to come back
   let release;
   const gate = new Promise((resolve) => (release = resolve));
   t.after(() => release());
+  const rename = t.mock.method(fsp, 'rename');
+  const cachePath = await cacheFile(t);
   const request = harness(
     powerGridEntsoeProxy({
       env: { ENTSOE_SECURITY_TOKEN: TOKEN },
@@ -384,7 +386,7 @@ test('a request without an answer to serve waits 15 s, then is told to come back
         return live.fetchImpl(url);
       },
       now: () => NOW,
-      cachePath: await cacheFile(t),
+      cachePath,
     }),
   );
   let answered = 0;
@@ -420,6 +422,13 @@ test('a request without an answer to serve waits 15 s, then is told to come back
   assert.equal(fresh.json().stale, undefined);
   assert.equal(fresh.json().links.length, 2);
   assert.equal(asked, 28, 'one refresh of 28 requests');
+  // The refresh saves its answer after answering; the test's folder goes
+  // only once that save is in place (on Windows a folder being written to
+  // cannot be removed).
+  const saved = () =>
+    rename.mock.calls.find((call) => call.arguments[1] === cachePath);
+  assert.ok(await turnsUntil(() => saved() !== undefined), 'saved');
+  await saved().result;
 });
 
 test('an answer at its two hours is served stale at once, not lost a millisecond later', async (t) => {
