@@ -45,16 +45,54 @@ const FEED_ERRORS = new Set([
   msg('OpenSky auth invalid'),
   msg('OpenSky auth failed'),
 ]);
-/** Names in the Swedish fork's "<name> unavailable (HTTP n)" errors. */
-const SWEDISH_FEED_NAMES = Object.freeze({
-  'Population grid': msg('Population grid'),
-  Trails: msg('Trails'),
-  'Protected nature': msg('Protected nature'),
-  Remains: msg('Remains'),
-  'Protected buildings': msg('Protected buildings'),
-  'World Heritage': msg('World Heritage'),
-  'Wind turbines': msg('Wind turbines'),
-});
+/**
+ * Swedish fork: the names in the layers' "<name> unavailable (HTTP n)"
+ * errors (their source.js), by layer folder. Keep these in step with the
+ * producers; another name shows its catalog entry, or as it came.
+ */
+const UNAVAILABLE_NAMES = new Set([
+  msg('Aurora forecast'), // aurora
+  msg('Store data'), // companyStores
+  msg('Election data'), // electionDistricts
+  msg('Electricity prices'), // electricity
+  msg('Fire station data'), // fireStations
+  msg('Frost depth'), // frostDepth
+  msg('Radiation data'), // gammaRadiation
+  msg('Remains'), // heritageRemains
+  msg('Protected buildings'),
+  msg('World Heritage'),
+  msg('Historical aerial photos'), // historicalOrtho
+  msg('Hospital data'), // hospitals
+  msg('Lightning data'), // lightningStrikes
+  msg('Boundary data'), // municipalities
+  msg('Trails'), // outdoorTrails
+  msg('Polisen events'), // policeEvents
+  msg('Police station data'), // policeStations
+  msg('Population grid'), // populationGrid
+  msg('Power grid'), // powerGrid
+  msg('Power day'),
+  msg('Power week'),
+  msg('Protected nature'), // protectedNature
+  msg('Rest areas'), // restAreas
+  msg('River flow'), // riverFlow
+  msg('Trafikverket feed'), // roadConditions, roadWeather
+  msg('Ferry data'), // roadFerries
+  msg('Queue data'), // roadQueues
+  msg('Sea weather'), // seaWeather
+  msg('Shelter data'), // shelters
+  msg('SMHI warnings'), // smhiWarnings
+  msg('SMHI weather'), // smhiWeather
+  msg('Speed camera data'), // speedCameras
+  msg('SR traffic messages'), // srTraffic
+  msg('Transit disruptions'), // transitAlerts
+  msg('Wind turbines'), // windTurbines
+  // Upstream's layers with the same shape.
+  msg('GhostMaps catalog'), // ghostMaps
+  msg('GhostMaps file'),
+  msg('Shipwrecks'), // shipwrecks
+  msg('OpenFreeMap tiles'), // traffic
+  msg('TomTom flow'),
+]);
 
 const FEED_ERROR_PATTERNS = [
   // Street Level provider errors (providers/{kartaview,panoramax}/source.js),
@@ -88,18 +126,21 @@ const FEED_ERROR_PATTERNS = [
   // Layer statuses with a number or a feed name in them: GNSS
   // (gnss/source.js), CelesTrak groups (satellites/ingestion.js) and transit
   // feeds (transit/ingestion.js).
-  // Swedish fork: the bundled-snapshot and RAÄ layers' proxy failures.
-  [
-    /^(Population grid|Trails|Protected nature|Remains|Protected buildings|World Heritage|Wind turbines) unavailable \(HTTP (\d{3})\)$/,
-    ([, what, status]) =>
-      t('{what} unavailable (HTTP {status})', {
-        what: t(SWEDISH_FEED_NAMES[what]),
-        status,
-      }),
-  ],
   [
     /^GNSS feed unavailable \(HTTP (\d{3})\)$/,
     ([, status]) => t('GNSS feed unavailable (HTTP {status})', { status }),
+  ],
+  // Swedish fork: any other source's failure of this shape (see
+  // UNAVAILABLE_NAMES), after the ones with a sentence of their own. The
+  // name never spans a " · ", so a joined status line is still read part by
+  // part.
+  [
+    /^((?:(?! · ).)+) unavailable \(HTTP (\d{3})\)$/,
+    ([, what, status]) =>
+      t('{what} unavailable (HTTP {status})', {
+        what: UNAVAILABLE_NAMES.has(what) ? t(what) : translateKnown(what),
+        status,
+      }),
   ],
   [
     /^(\d+) CelesTrak groups? unavailable$/,

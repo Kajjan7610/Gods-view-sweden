@@ -1,7 +1,10 @@
 // Layer status texts arrive as English data and show in the UI language by
 // their shape; English shows exactly as it came.
 import assert from 'node:assert/strict';
+import { readFileSync, readdirSync } from 'node:fs';
+import path from 'node:path';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { setLocale, t } from '../i18n/index.js';
 import { celestrakPausedError } from '../layers/satellites/ingestion.js';
 import {
@@ -39,6 +42,8 @@ test('en: status lines and errors show as they came', () => {
     ...STATUS_LINES,
     'Provider HTTP 503',
     'GNSS feed unavailable (HTTP 503)',
+    'SMHI weather unavailable (HTTP 502)',
+    'Snow depth unavailable (HTTP 503)',
     'Upstream response too large',
   ]) {
     assert.equal(translateFeedError(text), text);
@@ -238,5 +243,126 @@ test('missing groups are told in every language, every plural form, in at most 7
         if (locale !== 'en')
           assert.doesNotMatch(shown, /missing|answered/, `${locale}: ${shown}`);
       }
+    });
+});
+
+// Swedish fork: every layer source's "<name> unavailable (HTTP n)" failure,
+// read from the sources themselves so that a new one is not missed.
+const LAYERS_ROOT = fileURLToPath(new URL('../layers/', import.meta.url));
+
+function unavailableNames() {
+  const names = new Map();
+  const scan = (directory) => {
+    for (const entry of readdirSync(directory, { withFileTypes: true })) {
+      const file = path.join(directory, entry.name);
+      if (entry.isDirectory()) scan(file);
+      else if (/\.js$/.test(entry.name)) {
+        const source = readFileSync(file, 'utf8');
+        const where = path.relative(LAYERS_ROOT, file);
+        for (const [, name] of source.matchAll(
+          /`([^`$]+?) unavailable \(HTTP \$\{/g,
+        ))
+          names.set(name, where);
+        // heritageRemains names its three reads by `what`.
+        if (source.includes('`${what} unavailable (HTTP ${'))
+          for (const [, name] of source.matchAll(/\bwhat: '([^']+)'/g))
+            names.set(name, where);
+      }
+    }
+  };
+  scan(LAYERS_ROOT);
+  return names;
+}
+
+const UNAVAILABLE = unavailableNames();
+// Upstream's sentences of their own, whose name a language may keep
+// ("Routing nicht verfügbar").
+const OWN_SENTENCE = {
+  'GNSS feed': () =>
+    t('GNSS feed unavailable (HTTP {status})', { status: 502 }),
+  Routing: () => t('Routing unavailable (HTTP {status})', { status: 502 }),
+};
+
+/** A name's failure as shown, and whether it is wholly in the UI language. */
+function assertUnavailableShown(locale, name, where) {
+  const shown = translateFeedError(`${name} unavailable (HTTP 502)`);
+  if (OWN_SENTENCE[name]) {
+    assert.equal(shown, OWN_SENTENCE[name](), `${locale} ${where}`);
+    return;
+  }
+  assert.ok(!shown.includes(name), `${locale} ${where}: ${shown}`);
+  assert.doesNotMatch(shown, /unavailable/, `${locale} ${where}: ${shown}`);
+  assert.match(shown, /502/, `${locale} ${where}: ${shown}`);
+}
+
+test('the sources of every Swedish layer are among those read', () => {
+  for (const name of [
+    'SMHI weather',
+    'SMHI warnings',
+    'Polisen events',
+    'Power grid',
+    'River flow',
+    'Store data',
+    'Sea weather',
+    'Queue data',
+    'Frost depth',
+    'Remains',
+    'World Heritage',
+  ])
+    assert.ok(UNAVAILABLE.has(name), name);
+});
+
+test('sv: a source that could not be read is told wholly in Swedish', () => {
+  inLocale('sv', () => {
+    assert.equal(
+      translateFeedError('SMHI weather unavailable (HTTP 502)'),
+      'SMHI:s väder kunde inte läsas (HTTP 502)',
+    );
+    assert.equal(
+      translateFeedError('Population grid unavailable (HTTP 504)'),
+      'Befolkningsrutnätet kunde inte läsas (HTTP 504)',
+    );
+    for (const [name, where] of UNAVAILABLE)
+      assertUnavailableShown('sv', name, where);
+  });
+});
+
+test('sv: an unknown source keeps its name in a Swedish sentence', () => {
+  inLocale('sv', () =>
+    assert.equal(
+      translateFeedError('Snow depth unavailable (HTTP 503)'),
+      'Snow depth kunde inte läsas (HTTP 503)',
+    ),
+  );
+});
+
+test('sv: a joined status line is still read part by part', () => {
+  inLocale('sv', () => {
+    const shown = translateFeedError(
+      'Snow depth unavailable (HTTP 503) · SMHI weather unavailable (HTTP 502)',
+    );
+    assert.match(shown, /Snow depth kunde inte läsas \(HTTP 503\)/);
+    assert.match(shown, /SMHI:s väder kunde inte läsas \(HTTP 502\)/);
+  });
+});
+
+test('a source that could not be read is told in every language, its name too', () => {
+  for (const locale of [
+    'ar',
+    'de',
+    'es',
+    'fr',
+    'he',
+    'it',
+    'ja',
+    'pt',
+    'ru',
+    'uk',
+    'zh-CN',
+    'zh-Hant',
+  ])
+    inLocale(locale, () => {
+      for (const [name, where] of UNAVAILABLE)
+        assertUnavailableShown(locale, name, where);
     });
 });
