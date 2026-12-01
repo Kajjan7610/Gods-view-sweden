@@ -28,7 +28,13 @@ function upstream(state) {
     state.calls[key] = (state.calls[key] ?? 0) + 1;
     if (key.startsWith(KRISINFORMATION_URL)) {
       if (state.crisisDown) return new Response('down', { status: 503 });
-      return Response.json(key.includes('/vmas') ? [VMA] : []);
+      const path = key.includes('/vmas') ? '/vmas' : '/news';
+      // An answer of another shape or status, for one list.
+      const odd = state.answers?.[path];
+      if (odd) return odd();
+      return Response.json(
+        path === '/vmas' ? (state.vmas ?? [VMA]) : (state.news ?? []),
+      );
     }
     if (key === SMHI_WARNINGS_URL) return Response.json([]);
     return new Response('unknown', { status: 404 });
@@ -117,6 +123,113 @@ test('while Krisinformation is down each part keeps its own rule', async (t) => 
   assert.equal(later.body.stale, true);
   assert.equal(later.body.vmas.length, 1);
   assert.equal(later.body.updatedAt, T0);
+});
+
+/** A route over a reader of its own; `clock` moves its time. */
+function krisRoute(state) {
+  const clock = { now: T0 };
+  const now = () => clock.now;
+  const feed = createKrisinformationFeed({ fetchImpl: upstream(state), now });
+  return { clock, route: krisinformationProxy({ feed, now }) };
+}
+
+const NEWS = {
+  identifier: 'n1',
+  headline: 'Höga flöden i Dalälven',
+  published: '2026-11-13T14:00:00+01:00',
+};
+const VMA2 = { ...VMA, identifier: 'v2', headline: 'VMA: Gasutsläpp i Gävle' };
+
+test('a VMA answer that is not a list is a failed read, never "no VMAs"', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  const warnings = [];
+  t.mock.method(console, 'warn', (...args) => warnings.push(args.join(' ')));
+  for (const body of [{}, { message: 'x' }, 'x', 1]) {
+    const label = JSON.stringify(body);
+    const state = { calls: {} };
+    const { clock, route } = krisRoute(state);
+    assert.equal((await get(route)).body.vmas.length, 1, label);
+    // Two minutes on Krisinformation answers 200, but not with a list: the
+    // VMA read before is kept, marked stale, and said when it was confirmed.
+    state.answers = { '/vmas': () => Response.json(body) };
+    clock.now += 2 * 60_000;
+    const kept = await get(route);
+    assert.equal(kept.status, 200, label);
+    assert.equal(kept.body.stale, true, label);
+    assert.equal(kept.body.vmas[0]?.headline, VMA.headline, label);
+    assert.equal(kept.body.updatedAt, T0, label);
+  }
+  assert.ok(warnings.some((line) => /not a list/.test(line)));
+  // Without a read before it, the answer is the error, not an empty list.
+  const first = await get(
+    krisRoute({ calls: {}, answers: { '/vmas': () => Response.json({}) } })
+      .route,
+  );
+  assert.equal(first.status, 502);
+});
+
+test('an empty VMA answer (null, no body, 204) is no VMA in effect, not a failure', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(console, 'warn', () => {});
+  for (const [label, answer] of [
+    ['null', () => Response.json(null)],
+    ['no body', () => new Response('', { status: 200 })],
+    ['204', () => new Response(null, { status: 204 })],
+  ]) {
+    const state = { calls: {} };
+    const { clock, route } = krisRoute(state);
+    assert.equal((await get(route)).body.vmas.length, 1, label);
+    state.answers = { '/vmas': answer, '/news': answer };
+    clock.now += 2 * 60_000;
+    const empty = await get(route);
+    assert.equal(empty.status, 200, label);
+    assert.equal(empty.body.stale, false, label);
+    assert.deepEqual(empty.body.vmas, [], label);
+    assert.deepEqual(empty.body.news, [], label);
+    assert.equal(empty.body.updatedAt, clock.now, label);
+  }
+});
+
+test('news that cannot be read keeps the last news and never holds back new VMAs', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(console, 'warn', () => {});
+  for (const [label, answer] of [
+    ['news {}', () => Response.json({})],
+    ['news 502', () => new Response('bad gateway', { status: 502 })],
+  ]) {
+    const state = { calls: {}, news: [NEWS] };
+    const { clock, route } = krisRoute(state);
+    assert.equal((await get(route)).body.news[0]?.headline, NEWS.headline);
+    // Two minutes on a new VMA is out, and the news list does not answer.
+    state.vmas = [VMA2];
+    state.answers = { '/news': answer };
+    clock.now += 2 * 60_000;
+    const fresh = await get(route);
+    assert.equal(fresh.status, 200, label);
+    assert.equal(fresh.body.stale, false, label);
+    assert.deepEqual(
+      fresh.body.vmas.map((row) => row.headline),
+      [VMA2.headline],
+      label,
+    );
+    assert.equal(fresh.body.updatedAt, clock.now, label);
+    assert.deepEqual(
+      fresh.body.news.map((row) => row.headline),
+      [NEWS.headline],
+      `${label}: the last news kept`,
+    );
+    // Without news read before, the new VMAs come with no news.
+    const firstState = {
+      calls: {},
+      vmas: [VMA2],
+      answers: { '/news': answer },
+    };
+    const first = await get(krisRoute(firstState).route);
+    assert.equal(first.status, 200, label);
+    assert.equal(first.body.stale, false, label);
+    assert.equal(first.body.vmas[0]?.headline, VMA2.headline, label);
+    assert.deepEqual(first.body.news, [], label);
+  }
 });
 
 test('a failed read leaves the source alone for a minute', async (t) => {

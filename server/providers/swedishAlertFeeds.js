@@ -1,5 +1,5 @@
 import { normalizeWarnings } from '../../src/layers/smhiWarnings/records.js';
-import { readResponseJsonCapped } from './common/http.js';
+import { readResponseTextCapped } from './common/http.js';
 
 // One read of Krisinformation.se and one of SMHI's warning file, shared by
 // every part that shows them: the VMA banner and the city dossier
@@ -82,7 +82,9 @@ async function getJson(fetchImpl, url, maxBytes) {
         `upstream HTTP ${response.status} (${new URL(url).host})`,
       );
     }
-    return await readResponseJsonCapped(response, maxBytes);
+    const text = await readResponseTextCapped(response, maxBytes);
+    // No body at all (a 204 among them) reads as JSON null.
+    return text.trim() ? JSON.parse(text) : null;
   } finally {
     clearTimeout(timer);
   }
@@ -90,30 +92,42 @@ async function getJson(fetchImpl, url, maxBytes) {
 
 /**
  * Krisinformation's VMAs and news as it answers them (raw rows: each part
- * reads them its own way), kept two minutes.
+ * reads them its own way), kept two minutes. A read stands or falls with the
+ * VMAs: its `savedAt` and `fresh` are theirs. News that cannot be read is the
+ * last news read (none before: none), and never holds back new VMAs.
  */
 export function createKrisinformationFeed({
   fetchImpl = (...args) => globalThis.fetch(...args),
   now = () => Date.now(),
 } = {}) {
+  let lastNews = [];
   const list = async (path) => {
-    const body = await getJson(
-      fetchImpl,
-      `${KRISINFORMATION_URL}${path}`,
-      4 * 1024 * 1024,
-    );
-    return Array.isArray(body) ? body : [];
+    const url = `${KRISINFORMATION_URL}${path}`;
+    const body = await getJson(fetchImpl, url, 4 * 1024 * 1024);
+    // An empty answer is nothing in effect. Any other shape is a failed read,
+    // not an empty list: as one, it would replace the VMAs kept and say none
+    // is in effect.
+    if (body === null) return [];
+    if (!Array.isArray(body))
+      throw new Error(`upstream answer not a list (${new URL(url).host})`);
+    return body;
   };
   return createFeed({
     name: 'krisinformation',
     ttlMs: KRIS_TTL_MS,
     now,
     load: async () => {
-      const [vmas, news] = await Promise.all([
+      const [vmas, news] = await Promise.allSettled([
         list('/vmas'),
         list(`/news?days=${KRIS_NEWS_DAYS}`),
       ]);
-      return { vmas, news };
+      if (vmas.status === 'rejected') throw vmas.reason;
+      if (news.status === 'fulfilled') lastNews = news.value;
+      else
+        console.warn(
+          `[krisinformation] news read failed: ${news.reason?.message || news.reason}`,
+        );
+      return { vmas: vmas.value, news: lastNews };
     },
   });
 }
