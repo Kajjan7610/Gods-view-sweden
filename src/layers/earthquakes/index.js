@@ -287,7 +287,8 @@ export function createEarthquakesLayer({
         id,
         layerId: EARTHQUAKES_LAYER_ID,
         layerName: layer.name,
-        source: 'USGS',
+        // Swedish fork: the EMSC's Nordic quakes name their own source.
+        source: event.source || 'USGS',
         // Hidden with the layer: the context store reads its `show`.
         dataSource: _discs,
         targetPosition: fromDegrees(event.lon, event.lat),
@@ -499,6 +500,7 @@ export function createEarthquakesLayer({
           mag,
           place,
           time,
+          source: from,
         } of rows) {
           count++;
           const position = fromDegrees(lon, lat);
@@ -511,6 +513,8 @@ export function createEarthquakesLayer({
             depthKm,
             lon,
             lat,
+            // Swedish fork: another feed's quake (the EMSC's) says so.
+            ...(from ? { source: from } : {}),
           };
           nextEvents.push(event);
           nextDiscs.push(

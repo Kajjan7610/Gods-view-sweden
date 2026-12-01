@@ -93,3 +93,47 @@ test('reference factories retain compatibility without starting acquisition or s
   assert.equal(typeof first['gnss-integrity'].getSnapshot, 'function');
   assert.equal(requests, 0);
 });
+
+test("Swedish fork: the earthquakes are USGS's world with the EMSC's Nordic quakes", async (t) => {
+  const asked = [];
+  const quakeAt = Date.parse('2026-11-19T10:00:00Z');
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    asked.push(String(url));
+    if (String(url) === '/api/emsc-nordic')
+      return Response.json({
+        events: [
+          {
+            id: 'e1',
+            lat: 59.3,
+            lon: 18.1,
+            depthKm: 5,
+            mag: 1.4,
+            magType: 'ML',
+            time: quakeAt,
+            region: 'Southern Sweden',
+          },
+        ],
+      });
+    return Response.json({
+      features: [
+        {
+          id: 'us1',
+          geometry: { type: 'Point', coordinates: [140, 35, 10] },
+          properties: { mag: 5, place: 'Japan', time: quakeAt },
+        },
+      ],
+    });
+  });
+  const rows = await createReferenceSources().earthquakes.getSnapshot();
+  assert.deepEqual(asked.sort(), [
+    '/api/emsc-nordic',
+    'https://earthquake.usgs.gov/earthquakes/feed/v1.0/summary/all_day.geojson',
+  ]);
+  assert.deepEqual(
+    rows.map(({ stableId, place }) => [stableId, place]),
+    [
+      ['us1', 'Japan'],
+      ['emsc:e1', 'Southern Sweden (EMSC, ML)'],
+    ],
+  );
+});

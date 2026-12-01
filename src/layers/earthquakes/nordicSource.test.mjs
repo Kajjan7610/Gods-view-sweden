@@ -59,3 +59,55 @@ test('the EMSC route failing leaves the world feed working', async () => {
   });
   assert.equal((await working.getSnapshot()).length, 3);
 });
+
+/** A fetch that never answers: only the request's signal ends the wait. */
+const hanging = (url, { signal }) =>
+  new Promise((_, reject) =>
+    signal?.addEventListener('abort', () => reject(signal.reason), {
+      once: true,
+    }),
+  );
+const emscAnswer = async () => new Response(JSON.stringify({ events: emsc }));
+
+test('a slow EMSC holds the world feed back 5 s at most, then USGS shows alone', async (t) => {
+  t.mock.timers.enable({ apis: ['setTimeout', 'AbortSignal.timeout'] });
+  const source = createNordicEarthquakeSource({
+    usgs: { getSnapshot: async () => usgs },
+    fetchImpl: hanging,
+  });
+  let rows = null;
+  const reading = source.getSnapshot().then((answer) => (rows = answer));
+  t.mock.timers.tick(4_999);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(rows, null, 'still waiting for the EMSC');
+  t.mock.timers.tick(1);
+  await reading;
+  assert.deepEqual(rows, usgs, 'no EMSC rows this time');
+});
+
+test('USGS failing fails the read, whatever the EMSC answers', async () => {
+  // The layer then keeps its last rows and says USGS failed; the Nordic
+  // quakes alone would stand in for the world's as a healthy answer.
+  const down = {
+    getSnapshot: async () => Promise.reject(new Error('USGS HTTP 503')),
+  };
+  for (const fetchImpl of [
+    emscAnswer,
+    async () => new Response('', { status: 502 }),
+    async () => new Response(JSON.stringify({ events: [] })),
+  ]) {
+    const source = createNordicEarthquakeSource({ usgs: down, fetchImpl });
+    await assert.rejects(source.getSnapshot(), { message: 'USGS HTTP 503' });
+  }
+});
+
+test('the caller letting go aborts the read', async () => {
+  const source = createNordicEarthquakeSource({
+    usgs: { getSnapshot: ({ signal }) => hanging('usgs', { signal }) },
+    fetchImpl: hanging,
+  });
+  const caller = new AbortController();
+  const reading = source.getSnapshot({ signal: caller.signal });
+  caller.abort();
+  await assert.rejects(reading, { name: 'AbortError' });
+});

@@ -23,6 +23,7 @@ import {
   earthquakeSeverityMeter,
   earthquakeDepthBandName,
 } from './index.js';
+import { emscRow } from './nordicSource.js';
 
 const quake = (id, extra = {}) => ({
   stableId: id,
@@ -1218,5 +1219,49 @@ test('a quake that ages out of the feed is cleared as evicted', async () => {
   h.clickDisc('ak2');
   h.click(null);
   assert.deepEqual(clears.at(-1), ['earthquakes', false], 'empty map');
+  h.layer.destroy();
+});
+
+test("Swedish fork: an EMSC quake's card and context name the EMSC; a USGS one's USGS", async () => {
+  const entities = new Map();
+  const context = {
+    getContextStore: () => ({ entities }),
+    registerEntityContext(carrier, metadata) {
+      entities.set(metadata.id, metadata);
+    },
+    selectEntityContext() {},
+    clearSelectedEntityContextForLayer() {},
+  };
+  const nordic = emscRow({
+    id: 'e1',
+    lat: 59.3,
+    lon: 18.1,
+    depthKm: 5,
+    mag: 1.4,
+    magType: 'ML',
+    time: Date.UTC(2026, 10, 13, 15, 37),
+    region: 'Southern Sweden',
+  });
+  const h = harness([quake('ak1'), nordic], { context });
+  h.layer.enable(h.viewer);
+  await h.layer.update(h.viewer);
+
+  h.clickDisc('emsc:e1');
+  const [card] = h.lastCard();
+  assert.ok(card.details.includes('Source: EMSC'));
+  assert.ok(!card.details.includes('Source: USGS'));
+  assert.match(card.accessibilityLabel, /, Source: EMSC$/);
+  assert.equal(entities.get('earthquake:emsc:e1').source, 'EMSC');
+
+  h.clickDisc('ak1');
+  const [usgs] = h.lastCard();
+  assert.ok(usgs.details.includes('Source: USGS'));
+  assert.match(usgs.accessibilityLabel, /, Source: USGS$/);
+  assert.equal(entities.get('earthquake:ak1').source, 'USGS');
+  // The card alone, as other callers use it.
+  assert.deepEqual(
+    describeEarthquake({ mag: 2, source: 'EMSC' }).details.at(-1),
+    'Source: EMSC',
+  );
   h.layer.destroy();
 });

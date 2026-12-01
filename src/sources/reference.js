@@ -1,4 +1,4 @@
-import { createUsgsEarthquakeSource } from '../layers/earthquakes/source.js';
+import { createNordicEarthquakeSource } from '../layers/earthquakes/nordicSource.js';
 import {
   createAirQualitySource,
   createDefaultAirQualityProviders,
@@ -79,7 +79,9 @@ function createReferenceAirQualitySource() {
 /** Construct the existing reference feeds independently of application setup. */
 export function createReferenceSources() {
   return {
-    earthquakes: createUsgsEarthquakeSource(),
+    // Swedish fork: USGS's world feed with the EMSC's Nordic quakes, small
+    // ones included, in place of USGS's own inside the Nordic box.
+    earthquakes: createNordicEarthquakeSource(),
     'air-quality': createReferenceAirQualitySource(),
     'fire-perimeters': createWfigsPerimeterSource(),
     'drone-airspace': createDroneAirspaceSource(),

@@ -6,6 +6,8 @@ import { createUsgsEarthquakeSource } from './source.js';
 // once, from the EMSC; one the EMSC lacks (newer than its answer, or typed
 // otherwise) stays from USGS.
 const EMSC_ROUTE = '/api/emsc-nordic';
+/** How long the EMSC may hold the world's quakes back; past it, none this time. */
+const EMSC_DEADLINE_MS = 5_000;
 /** The box the server asks the EMSC about (server/providers/emscNordic.js). */
 const NORDIC_BOX = Object.freeze({
   minlat: 54,
@@ -20,7 +22,10 @@ const inBox = ({ lat, lon }) =>
   lon >= NORDIC_BOX.minlon &&
   lon <= NORDIC_BOX.maxlon;
 
-/** One EMSC event as the layer's row: "Southern Sweden (EMSC, ML)". */
+/**
+ * One EMSC event as the layer's row: "Southern Sweden (EMSC, ML)", its card
+ * and context naming the EMSC as the source (USGS's rows carry none).
+ */
 export function emscRow(event) {
   return {
     stableId: `emsc:${event.id}`,
@@ -31,6 +36,7 @@ export function emscRow(event) {
     mag: event.mag,
     place: `${event.region || 'Nordic'} (EMSC${event.magType ? `, ${event.magType}` : ''})`,
     time: event.time,
+    source: 'EMSC',
   };
 }
 
@@ -66,13 +72,17 @@ export function createNordicEarthquakeSource({
   usgs = createUsgsEarthquakeSource({ fetchImpl }),
 } = {}) {
   async function emscEvents(signal) {
+    const deadline = AbortSignal.timeout(EMSC_DEADLINE_MS);
+    const request = signal ? AbortSignal.any([signal, deadline]) : deadline;
     try {
-      const response = await fetchImpl(EMSC_ROUTE, { signal });
+      const response = await fetchImpl(EMSC_ROUTE, { signal: request });
       if (!response.ok) return null;
       const body = await response.json();
       return Array.isArray(body?.events) ? body.events : null;
-    } catch (error) {
-      if (error?.name === 'AbortError') throw error;
+    } catch {
+      // The caller letting go stays an abort; the EMSC late or down is no
+      // Nordic quakes this time.
+      signal?.throwIfAborted();
       return null;
     }
   }

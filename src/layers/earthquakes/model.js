@@ -164,7 +164,8 @@ const oneDecimal = (value) => String(Math.round(value * 10) / 10);
  * then where, when and how deep, and the source. With a USGS event id the
  * card opens that event's page.
  * @param {{mag: number, place?: string|null, time?: number|null,
- *   depthKm?: number|null, usgsId?: string|null}} event
+ *   depthKm?: number|null, usgsId?: string|null, source?: string}} event
+ *   Swedish fork: `source` names another feed than USGS (the EMSC's).
  * @param {object} [text] The application's formatters.
  * @param {(text: string, values?: object) => string} [text.t] Translator.
  * @param {(time: number) => string} [text.formatTime] An event time.
@@ -221,7 +222,7 @@ export function describeEarthquake(
     details.push(time);
     spoken.push(time);
   }
-  const source = t('Source: {value}', { value: 'USGS' });
+  const source = t('Source: {value}', { value: event?.source || 'USGS' });
   details.push(source);
   // The source closes the spoken details, so they are never empty.
   spoken.push(source);
