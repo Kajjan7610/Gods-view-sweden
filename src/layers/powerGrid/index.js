@@ -69,6 +69,8 @@ const DIMMED_ALPHA = 0.18;
  * (server/providers/powerGridEntsoe.js), so it never asks ENTSO-E itself.
  */
 const STALE_REREAD_MS = 90_000;
+/** After a warming proxy's answer without a wait of its own, ask this soon. */
+const WARM_UP_REREAD_MS = 15_000;
 
 /** The point halfway along a link, for its label. */
 function midpoint([lon1, lat1], [lon2, lat2]) {
@@ -168,6 +170,11 @@ export function createPowerGridLayer({
   /** The one early re-read after a stale answer, and whether it was spent. */
   let _rereadTimer = null;
   let _rereadSpent = false;
+  /** The proxy is still warming up: the read again after its wait. */
+  let _warmTimer = null;
+  let _warming = false;
+  /** Turning on asked for the day: the first answer needs no read of its own. */
+  let _dayAskedOnEnable = false;
   const _occluder = new Cesium.EllipsoidalOccluder(Cesium.Ellipsoid.WGS84);
   /** The day's production, consumption and exchange on the right rail. */
   const _day = createPowerDay({ source });
@@ -279,6 +286,33 @@ export function createPowerGridLayer({
     clearTimeout(_rereadTimer);
     _rereadTimer = null;
     _rereadSpent = false;
+  }
+
+  /**
+   * The proxy is still reading ENTSO-E with nothing to answer yet (a 503
+   * `power_grid_warming_up`): no failure. The layer stays on, its row says
+   * loading, and it asks again after the proxy's wait, as long as it is on.
+   */
+  function scheduleWarmReread(waitMs) {
+    clearTimeout(_warmTimer);
+    _warming = true;
+    _warmTimer = setTimeout(
+      () => {
+        _warmTimer = null;
+        if (!_enabled) return;
+        // Through the manager, as its own refreshes run, when there is one.
+        if (_manager) void _manager.refreshLayer(layer.id);
+        else void layer.update();
+      },
+      Number.isFinite(waitMs) ? waitMs : WARM_UP_REREAD_MS,
+    );
+    _warmTimer?.unref?.();
+  }
+
+  function cancelWarmReread() {
+    clearTimeout(_warmTimer);
+    _warmTimer = null;
+    _warming = false;
   }
 
   function onMotionChange() {
@@ -565,6 +599,7 @@ export function createPowerGridLayer({
       _settleUntil = Date.now() + SETTLE_MS;
       syncTicker();
       _day.setActive(true);
+      _dayAskedOnEnable = true;
     },
 
     disable() {
@@ -573,6 +608,8 @@ export function createPowerGridLayer({
       _ground.cancel();
       _enabled = false;
       cancelStaleReread();
+      cancelWarmReread();
+      _dayAskedOnEnable = false;
       _lastError = null;
       // The next answer after a pause draws, and asks for heights, again.
       _signature = null;
@@ -599,6 +636,7 @@ export function createPowerGridLayer({
             ? snapshot.fetchedAt
             : now();
         _lastError = null;
+        cancelWarmReread();
         // Stale while the proxy reads ENTSO-E anew: ask once more soon.
         scheduleStaleReread(_stale === true, snapshot.refreshing === true);
         const signature = signatureOf(snapshot);
@@ -633,15 +671,26 @@ export function createPowerGridLayer({
         // ENTSO-E without production: no POWER panel to fill.
         _day.setOffered(snapshot.productionOffered !== false);
         const dayKey = `${snapshot.updated}/${snapshot.production?.at}`;
-        if (dayKey !== _dayKey || _day.wantsRetry()) {
-          _dayKey = dayKey;
+        // The day turning on asked for, on its way or in, is the first
+        // answer's day too, unless it failed or came back old.
+        const dayAsked = _dayAskedOnEnable;
+        _dayAskedOnEnable = false;
+        if (_day.wantsRetry() || (dayKey !== _dayKey && !dayAsked))
           _day.refresh();
-        }
+        _dayKey = dayKey;
         _panel?.invalidate();
         return true;
       } catch (e) {
         if (request.signal.aborted || _request !== request || !_enabled)
           return false;
+        if (e?.code === 'warming_up') {
+          _lastError = null;
+          scheduleWarmReread(e.retryAfterMs);
+          _panel?.invalidate();
+          return true;
+        }
+        cancelWarmReread();
+        _day.warmUpFailed();
         console.warn('[Data:PowerGrid] Fetch error:', e?.message || e);
         _lastError = e?.message || msg('Power grid unavailable');
         _stale = false;
@@ -806,6 +855,8 @@ export function createPowerGridLayer({
         lastUpdate: _lastUpdate,
         error: _lastError,
         stale: _stale,
+        // The proxy warming up: on, with nothing new yet.
+        loading: _warming,
       };
     },
   };

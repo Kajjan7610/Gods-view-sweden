@@ -89,6 +89,11 @@ export function createPowerDay({ source }) {
   let data = null;
   /** The last load failed; what `data` holds is from the one before. */
   let failed = false;
+  /**
+   * The proxy was still warming up at the last load: shown as loading, not
+   * failed, and read again with the layer's first good answer.
+   */
+  let warming = false;
   let request = null;
   /** Whether production may be shown at all (ENTSOE_PRODUCTION=on); the
    * panel hides when not. */
@@ -153,8 +158,9 @@ export function createPowerDay({ source }) {
     };
     return {
       span,
-      // In flight; "Loading…" is for when there is nothing else to show.
-      loading: request !== null,
+      // In flight, or the proxy warming up; "Loading…" is for when there is
+      // nothing else to show.
+      loading: request !== null || warming,
       failed,
       stale: Boolean(data?.stale),
       // A load that finished without quarter-hours: just after midnight.
@@ -274,9 +280,15 @@ export function createPowerDay({ source }) {
       if (controller.signal.aborted) return;
       data = next;
       failed = false;
+      warming = false;
       if (next.productionOffered === false) offered = false;
     } catch (error) {
       if (controller.signal.aborted) return;
+      warming = error?.code === 'warming_up';
+      if (warming) {
+        failed = false;
+        return;
+      }
       console.warn(
         '[Data:PowerGrid] Day unavailable:',
         error?.message || error,
@@ -302,6 +314,7 @@ export function createPowerDay({ source }) {
             span = id;
             data = null;
             failed = false;
+            warming = false;
             load();
           },
         }) ?? null;
@@ -316,6 +329,7 @@ export function createPowerDay({ source }) {
       else {
         request?.abort();
         request = null;
+        warming = false;
         publish();
       }
     },
@@ -331,8 +345,22 @@ export function createPowerDay({ source }) {
       if (offered && active && panel) load();
       else publish();
     },
-    /** The last load failed or came back old: the next poll asks again. */
-    wantsRetry: () => failed || data?.stale === true,
+    /**
+     * The last load failed, came back old or met the proxy warming up: the
+     * next answer asks again. A load on its way answers for itself.
+     */
+    wantsRetry: () =>
+      request === null && (failed || warming || data?.stale === true),
+    /**
+     * The layer's own read failed for real: a day still waiting on the
+     * proxy's warm-up is unavailable too, until a good answer asks again.
+     */
+    warmUpFailed() {
+      if (!warming) return;
+      warming = false;
+      failed = true;
+      publish();
+    },
     /** Re-word the view in the reader's language. */
     publish,
     destroy() {

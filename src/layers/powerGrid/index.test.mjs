@@ -478,7 +478,8 @@ test('an identical answer draws nothing again and leaves the day alone', async (
 
 test('a day that failed or came back old is asked for at the next poll', async (t) => {
   t.mock.method(console, 'warn', () => {});
-  // Turning on and the first answer each load the day: both fail.
+  // Turning on loads the day and it fails; the first answer, after that,
+  // asks again and it fails too.
   const answers = [
     new Error('HTTP 502'),
     new Error('HTTP 502'),
@@ -497,6 +498,7 @@ test('a day that failed or came back old is asked for at the next poll', async (
   });
   layer.attachDayPanel({ publish() {}, connect: () => () => {} });
   layer.enable();
+  await new Promise((resolve) => setImmediate(resolve));
   await layer.update();
   await new Promise((resolve) => setImmediate(resolve));
   const failed = dayLoads;
@@ -860,4 +862,239 @@ test('the zones and the links drawn are records, the links at their middles', as
   assert.equal(layer.getAnalystRecords(4).length, 4);
   layer.disable();
   assert.deepEqual(layer.getAnalystRecords(), []);
+});
+
+/** The source's answer while the proxy reads ENTSO-E with nothing kept. */
+const warmingUp = () =>
+  Object.assign(new Error('Power grid unavailable'), {
+    status: 503,
+    code: 'warming_up',
+    retryAfterMs: 15_000,
+  });
+
+test('a proxy still warming up turns the layer on, loading, and it asks again after the wait', async (t) => {
+  mockTimers(t);
+  const source = countingSource(warmingUp());
+  source.getSnapshot = async () => {
+    source.reads += 1;
+    if (source.answer instanceof Error) throw source.answer;
+    return source.answer;
+  };
+  const { layer, entities } = harness(t, source);
+  layer.enable();
+  assert.equal(await layer.update(), true, 'on, not failed');
+  assert.equal(layer.getStats().error, null);
+  assert.equal(layer.getStats().loading, true, 'the row says loading');
+  // Once after the proxy's wait, not before.
+  t.mock.timers.tick(14_999);
+  assert.equal(source.reads, 1);
+  t.mock.timers.tick(1);
+  assert.equal(source.reads, 2);
+  await settle();
+  // Still warming: once more after the next wait, then the answer is in.
+  source.answer = snapshot();
+  t.mock.timers.tick(15_000);
+  assert.equal(source.reads, 3);
+  await settle();
+  assert.equal(layer.getStats().loading, false);
+  assert.equal(entities().filter((entity) => entity.polyline).length, 3);
+  t.mock.timers.tick(10 * 60_000);
+  assert.equal(source.reads, 3, 'nothing early after the answer');
+});
+
+test('turned off while the proxy warms up, its read again is gone; a real failure plans none', async (t) => {
+  mockTimers(t);
+  t.mock.method(console, 'warn', () => {});
+  const source = countingSource(null);
+  source.getSnapshot = async () => {
+    source.reads += 1;
+    throw source.answer;
+  };
+  const { layer } = harness(t, source);
+  const refreshed = [];
+  layer.attachDataManager({
+    refreshLayer: async (id) => {
+      refreshed.push(id);
+      return true;
+    },
+  });
+  source.answer = warmingUp();
+  layer.enable();
+  await layer.update();
+  // Through the manager, as its own refreshes run.
+  t.mock.timers.tick(15_000);
+  assert.deepEqual(refreshed, ['power-grid']);
+  await layer.update();
+  layer.disable();
+  assert.equal(layer.getStats().loading, false);
+  t.mock.timers.tick(10 * 60_000);
+  assert.deepEqual(refreshed, ['power-grid'], 'nothing after turning off');
+
+  // Any other failure is one, as before, and asks nothing early.
+  source.answer = new Error('Power grid unavailable (HTTP 502)');
+  layer.enable();
+  assert.equal(await layer.update(), true);
+  assert.equal(layer.getStats().error, 'Power grid unavailable (HTTP 502)');
+  assert.equal(layer.getStats().loading, false);
+  t.mock.timers.tick(10 * 60_000);
+  assert.deepEqual(refreshed, ['power-grid']);
+});
+
+test('turning on asks for the day once, whichever answer comes first', async (t) => {
+  const days = [];
+  let answer = Promise.resolve(snapshot());
+  const { layer } = harness(t, {
+    getSnapshot: () => answer,
+    getDay: (date, { signal }) => {
+      const day = { signal, ...Promise.withResolvers() };
+      days.push(day);
+      return day.promise;
+    },
+  });
+  layer.attachDayPanel({ publish() {}, connect: () => () => {} });
+  const today = { date: '2026-11-10', points: [], stale: false };
+
+  // The first answer before the day: the day on its way is its day too.
+  layer.enable();
+  await layer.update();
+  assert.equal(days.length, 1, 'one read of the day');
+  assert.equal(days[0].signal.aborted, false, 'not cut off by the answer');
+  days[0].resolve(today);
+  await settle();
+
+  // The day before the first answer: not asked again either.
+  layer.disable();
+  const late = Promise.withResolvers();
+  answer = late.promise;
+  layer.enable();
+  const first = layer.update();
+  days[1].resolve(today);
+  await settle();
+  late.resolve(
+    snapshot({
+      updated: UPDATED + QUARTER_MS,
+      production: { ...snapshot().production, at: UPDATED + QUARTER_MS },
+    }),
+  );
+  await first;
+  assert.equal(days.length, 2, 'one read for each turning on');
+
+  // A new quarter-hour still grows the day.
+  answer = Promise.resolve(
+    snapshot({
+      updated: UPDATED + 2 * QUARTER_MS,
+      production: { ...snapshot().production, at: UPDATED + 2 * QUARTER_MS },
+    }),
+  );
+  await layer.update();
+  assert.equal(days.length, 3);
+});
+
+test('a day read while the proxy warms up is read again with the first good answer', async (t) => {
+  mockTimers(t);
+  const source = countingSource(warmingUp());
+  source.getSnapshot = async () => {
+    source.reads += 1;
+    if (source.answer instanceof Error) throw source.answer;
+    return source.answer;
+  };
+  let days = 0;
+  source.getDay = async () => {
+    days += 1;
+    if (days === 1) throw warmingUp();
+    return { date: '2026-11-10', points: [], stale: false };
+  };
+  const views = [];
+  const { layer } = harness(t, source);
+  layer.attachDayPanel({
+    publish: (view) => views.push(view),
+    connect: () => () => {},
+  });
+  layer.enable();
+  await layer.update();
+  await settle();
+  assert.equal(days, 1);
+  assert.deepEqual(
+    { loading: views.at(-1).loading, failed: views.at(-1).failed },
+    { loading: true, failed: false },
+    'the day panel says Loading… while the proxy warms up',
+  );
+  source.answer = snapshot();
+  t.mock.timers.tick(15_000);
+  await settle();
+  assert.equal(days, 2, 'asked again with the first good answer');
+  assert.deepEqual(
+    { loading: views.at(-1).loading, failed: views.at(-1).failed },
+    { loading: false, failed: false },
+  );
+});
+
+test('a day left warming up when the answer then fails for real is unavailable, not loading', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  let days = 0;
+  let answer = new Error('Power grid unavailable (HTTP 502)');
+  const views = [];
+  const { layer } = harness(t, {
+    getSnapshot: async () => {
+      if (answer instanceof Error) throw answer;
+      return answer;
+    },
+    getDay: async () => {
+      days += 1;
+      if (days === 1) throw warmingUp();
+      return { date: '2026-11-10', points: [], stale: false };
+    },
+  });
+  layer.attachDayPanel({
+    publish: (view) => views.push(view),
+    connect: () => () => {},
+  });
+  layer.enable();
+  await settle();
+  assert.equal(views.at(-1).loading, true, 'the day waits on the proxy');
+  await layer.update();
+  assert.deepEqual(
+    { loading: views.at(-1).loading, failed: views.at(-1).failed },
+    { loading: false, failed: true },
+  );
+  assert.equal(days, 1, 'no extra read for it');
+  // The next good answer asks for the day again.
+  answer = snapshot();
+  await layer.update();
+  await settle();
+  assert.equal(days, 2);
+  assert.equal(views.at(-1).failed, false);
+});
+
+test('turned on again after a failed or old day, the day is asked for once', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const days = [];
+  const { layer } = harness(t, {
+    getSnapshot: async () => snapshot(),
+    getDay: (date, { signal }) => {
+      const day = { signal, ...Promise.withResolvers() };
+      days.push(day);
+      return day.promise;
+    },
+  });
+  layer.attachDayPanel({ publish() {}, connect: () => () => {} });
+  const fresh = { date: '2026-11-10', points: [], stale: false };
+  for (const [end, what] of [
+    [(day) => day.reject(new Error('HTTP 502')), 'failed'],
+    [(day) => day.resolve({ ...fresh, stale: true }), 'old'],
+  ]) {
+    layer.enable();
+    await layer.update();
+    end(days.at(-1));
+    await settle();
+    layer.disable();
+    const before = days.length;
+    layer.enable();
+    await layer.update();
+    assert.equal(days.length, before + 1, `one read after a ${what} day`);
+    assert.equal(days.at(-1).signal.aborted, false);
+    days.at(-1).resolve(fresh);
+    await settle();
+    layer.disable();
+  }
 });

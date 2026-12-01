@@ -36,8 +36,11 @@ import { makeRateLimiter, clientKey } from './common/rate-limit.js';
 // a minute ENTSO-E allows a token. A refresh takes up to about a minute, so an
 // answer past its quarter-hour is served at once, marked stale, while one
 // refresh runs behind it; only without an answer of the last two hours is the
-// refresh waited for. A stale answer says `refreshing` while that refresh
-// runs, and the layer then reads once more 90 s on (STALE_REREAD_MS in
+// refresh waited for, and then for 15 s at most: a slow ENTSO-E (30 s a call)
+// makes it minutes, so the request is answered 503 `power_grid_warming_up`
+// with Retry-After while the one shared refresh goes on behind it, and a
+// later request gets its answer. A stale answer says `refreshing` while that
+// refresh runs, and the layer then reads once more 90 s on (STALE_REREAD_MS in
 // src/layers/powerGrid/index.js) for the fresh one. A failed refresh leaves
 // ENTSO-E alone for a minute, and until those reads are in, so they never ask
 // ENTSO-E themselves; meanwhile the last answer is served, marked stale, for
@@ -58,6 +61,11 @@ const CACHE_FILE = path.join(
 const CACHE_VERSION = 1;
 export const ENTSOE_RETRY_AFTER_FAILURE_MS = 60_000;
 /**
+ * How long a request without an answer to serve waits for the refresh; then
+ * it is told to come back, and the refresh goes on behind it.
+ */
+export const POWER_GRID_WAIT_MS = 15_000;
+/**
  * How long after an answer that said `refreshing` a failed refresh still
  * leaves ENTSO-E alone: the layer's read 90 s on comes within it.
  */
@@ -77,6 +85,19 @@ const STOCKHOLM_DATE = new Intl.DateTimeFormat('sv-SE', {
 const stockholmDate = (ms) => STOCKHOLM_DATE.format(ms);
 /** Days the week route shows, today included. */
 export const WEEK_DAYS = 7;
+
+/** Whether `promise` settles within `ms`; the timer never outlives the wait. */
+async function settlesWithin(promise, ms) {
+  let timer;
+  const late = new Promise((resolve) => {
+    timer = setTimeout(() => resolve(false), ms);
+  });
+  try {
+    return await Promise.race([promise.then(() => true), late]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
 
 /** A short one-way fingerprint: the saved answer names its token without it. */
 const fingerprint = (token) =>
@@ -414,10 +435,17 @@ export function powerGridEntsoeProxy({
         return json(429, { error: 'rate_limited' }, { 'Retry-After': '60' });
       // The refresh never rejects. An answer of the last two hours is served
       // at once, marked stale, while it runs; only without one is it waited
-      // for, and the answer is then of the time it ended.
+      // for, and the answer is then of the time it ended. With ENTSO-E slow
+      // a refresh takes minutes: past POWER_GRID_WAIT_MS the request is told
+      // to come back, and the refresh goes on for the next one.
       const reload = refresh(token);
       if (!cached || end - cached.at > STALE_MAX_MS) {
-        await reload;
+        if (!(await settlesWithin(reload, POWER_GRID_WAIT_MS)))
+          return json(
+            503,
+            { error: 'power_grid_warming_up' },
+            { 'Retry-After': String(POWER_GRID_WAIT_MS / 1000) },
+          );
         end = now();
       }
     }

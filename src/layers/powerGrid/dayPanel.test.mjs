@@ -447,3 +447,26 @@ test('without production on offer the panel hides and asks nothing', async () =>
   assert.equal(h.calls.day.length, asked + 1);
   assert.notEqual(h.view(), null);
 });
+
+test('a day read while the proxy warms up stays loading, and wants reading again', async (t) => {
+  const warn = t.mock.method(console, 'warn', () => {});
+  const warming = Object.assign(new Error('Power day unavailable'), {
+    status: 503,
+    code: 'warming_up',
+    retryAfterMs: 15_000,
+  });
+  const h = await loaded({ day: [warming, day('2026-11-10', 4)] });
+  assert.equal(h.view().loading, true, 'Loading…, not unavailable');
+  assert.equal(h.view().failed, false);
+  assert.equal(h.view().chart, null);
+  assert.equal(h.power.wantsRetry(), true);
+  assert.equal(warn.mock.callCount(), 0, 'no failure to report');
+
+  // The first good snapshot asks again.
+  h.power.refresh();
+  await settle();
+  assert.equal(h.view().loading, false);
+  assert.equal(h.view().failed, false);
+  assert.equal(h.view().chart.points.length, 4);
+  assert.equal(h.power.wantsRetry(), false);
+});

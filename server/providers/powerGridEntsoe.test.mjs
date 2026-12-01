@@ -14,7 +14,7 @@ import {
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
-import { powerGridEntsoeProxy } from './powerGridEntsoe.js';
+import { POWER_GRID_WAIT_MS, powerGridEntsoeProxy } from './powerGridEntsoe.js';
 import { ENTSOE_AREAS } from '../../src/layers/powerGrid/entsoe.js';
 import {
   entsoeAcknowledgement,
@@ -154,6 +154,22 @@ async function until(done) {
   for (let waited = 0; !(await done()) && waited < 5000; waited += 10)
     await new Promise((resolve) => setTimeout(resolve, 10));
   assert.ok(await done(), 'waited too long');
+}
+
+/**
+ * Let the event loop turn, file reads and writes included, until `done()`
+ * holds or `max` turns (else five seconds) have passed; whether it holds.
+ * Works with setTimeout mocked.
+ */
+async function turnsUntil(done, max = Infinity) {
+  const start = performance.now();
+  for (
+    let turn = 0;
+    !done() && turn < max && performance.now() - start < 5000;
+    turn += 1
+  )
+    await new Promise((resolve) => setImmediate(resolve));
+  return done();
 }
 
 /** The answer if it comes within two seconds, else null. */
@@ -348,6 +364,62 @@ test('an answer past its quarter-hour is served at once while one refresh runs b
   assert.equal(fresh.json().refreshing, undefined);
   assert.equal(fresh.json().fetchedAt, state.now);
   assert.equal(live.calls.length, 28 + 28);
+});
+
+test('a request without an answer to serve waits 15 s, then is told to come back while the refresh goes on', async (t) => {
+  const lines = quietLogs(t);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  const live = fakeEntsoe();
+  let asked = 0;
+  let release;
+  const gate = new Promise((resolve) => (release = resolve));
+  t.after(() => release());
+  const request = harness(
+    powerGridEntsoeProxy({
+      env: { ENTSOE_SECURITY_TOKEN: TOKEN },
+      // ENTSO-E is slow: nothing answers until the gate opens.
+      fetchImpl: async (url) => {
+        asked += 1;
+        await gate;
+        return live.fetchImpl(url);
+      },
+      now: () => NOW,
+      cachePath: await cacheFile(t),
+    }),
+  );
+  let answered = 0;
+  const waiting = [request(), request('/day')].map((answer) =>
+    answer.then((value) => {
+      answered += 1;
+      return value;
+    }),
+  );
+  // Both wait on one refresh, six requests to ENTSO-E under way.
+  assert.ok(await turnsUntil(() => asked === 6));
+  t.mock.timers.tick(POWER_GRID_WAIT_MS - 1);
+  await turnsUntil(() => answered > 0, 50);
+  assert.equal(answered, 0, 'waited up to the 15 s');
+  t.mock.timers.tick(1);
+  assert.ok(await turnsUntil(() => answered === 2), 'answered after 15 s');
+  for (const answer of await Promise.all(waiting)) {
+    assert.equal(answer.status, 503);
+    assert.deepEqual(answer.json(), { error: 'power_grid_warming_up' });
+    assert.equal(answer.headers['Retry-After'], '15');
+    assert.equal(answer.headers['Cache-Control'], 'no-store');
+  }
+  // The refresh goes on behind the answers, and the next request has it.
+  assert.equal(asked, 6);
+  release();
+  assert.ok(
+    await turnsUntil(() =>
+      lines.some((line) => line.includes('ENTSO-E: 2 links')),
+    ),
+  );
+  const fresh = await request();
+  assert.equal(fresh.status, 200);
+  assert.equal(fresh.json().stale, undefined);
+  assert.equal(fresh.json().links.length, 2);
+  assert.equal(asked, 28, 'one refresh of 28 requests');
 });
 
 test('an answer at its two hours is served stale at once, not lost a millisecond later', async (t) => {
