@@ -88,6 +88,7 @@ import { cycloneProxy } from './cyclones.js';
 import { windProxy } from './wind.js';
 import { libraryProxy } from './library.js';
 import { layerCountsEndpoint } from './common/layerCounts.js';
+import { guardProviderPlugin } from './common/guardMiddleware.js';
 
 /** Where the shared adsb.lol transport keeps its daily count and lockout. */
 export const ADSBLOL_BUDGET_FILE = path.join(
@@ -154,6 +155,9 @@ function localProviderPlugins({
     countReaders[layerId] = provider.api.readLayerCount;
     return provider;
   }
+  // Swedish fork: every plugin's middleware is guarded here, once, so a
+  // request a handler throws or rejects on is answered (400/500) instead of
+  // ending the dev or preview server (common/guardMiddleware.js).
   return [
     withCount('flights', openSkyProxy({ adsbLol })),
     // Swedish fork: CelesTrak's usage policy is followed across a KOPPLA PÅ
@@ -249,7 +253,7 @@ function localProviderPlugins({
     acartiaProxy(),
     layerCountsEndpoint(countReaders),
     keySetupEndpoint(),
-  ];
+  ].map(guardProviderPlugin);
 }
 
 export { localProviderPlugins };
