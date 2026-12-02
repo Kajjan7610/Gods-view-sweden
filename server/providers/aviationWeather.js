@@ -5,11 +5,15 @@ import { makeRateLimiter, clientKey } from './common/rate-limit.js';
 // latest METAR and TAF per airport from the NOAA Aviation Weather Center's
 // open data API (aviationweather.gov, US Government work, no key). Each
 // station's report is kept ten minutes; Swedish airports report every half
-// hour.
+// hour. Requests for a station being read share that read; after a failed
+// read the API is left alone for a minute, and a report kept past its ten
+// minutes meanwhile is served marked stale, with its own observation time.
 
 export const AVIATION_WEATHER_URL =
   'https://aviationweather.gov/api/data/metar';
 const REPORT_TTL_MS = 10 * 60_000;
+/** How long the API is left alone after a failed read. */
+const RETRY_AFTER_FAILURE_MS = 60_000;
 const FETCH_TIMEOUT_MS = 15_000;
 const MAX_BODY_BYTES = 512 * 1024;
 const MAX_STATIONS = 6;
@@ -100,6 +104,10 @@ export function aviationWeatherProxy({
   now = () => Date.now(),
 } = {}) {
   const reports = new Map();
+  /** Stations being read → that read, which every request for them shares. */
+  const reading = new Map();
+  /** No read before this, after a failure. */
+  let retryAt = 0;
   const allow = makeRateLimiter({ windowMs: 60_000, max: 60, globalMax: 600 });
 
   async function fetchStations(ids) {
@@ -129,28 +137,59 @@ export function aviationWeatherProxy({
     }
   }
 
-  /** Reports for `ids`, reading only the stations not kept fresh. */
-  async function stations(ids) {
+  /** Read these stations once for every request waiting on them. */
+  function readStations(ids) {
     const at = now();
-    const stale = ids.filter(
-      (id) => !(reports.get(id) && at - reports.get(id).at < REPORT_TTL_MS),
+    const read = fetchStations(ids)
+      .then(
+        (list) => {
+          for (const id of ids)
+            reports.set(id, {
+              value: list.find((report) => report.icao === id) ?? null,
+              at,
+            });
+          if (reports.size > 200) reports.delete(reports.keys().next().value);
+        },
+        (error) => {
+          retryAt = now() + RETRY_AFTER_FAILURE_MS;
+          console.warn(`[aviation-weather] ${error?.message}`);
+          throw error;
+        },
+      )
+      .finally(() => {
+        for (const id of ids) if (reading.get(id) === read) reading.delete(id);
+      });
+    for (const id of ids) reading.set(id, read);
+    return read;
+  }
+
+  /**
+   * Reports for `ids`, reading only the stations not kept fresh. A report
+   * kept past its time, because its read failed or waits after a failure,
+   * is marked `stale`; with none kept at all the failure is thrown.
+   */
+  async function stations(ids) {
+    const due = ids.filter(
+      (id) => !(reports.get(id) && now() - reports.get(id).at < REPORT_TTL_MS),
     );
-    if (stale.length) {
-      try {
-        const read = await fetchStations(stale);
-        for (const id of stale)
-          reports.set(id, {
-            value: read.find((report) => report.icao === id) ?? null,
-            at,
-          });
-        if (reports.size > 200) reports.delete(reports.keys().next().value);
-      } catch (error) {
-        // The last reports read, if any, stand in.
-        console.warn(`[aviation-weather] ${error?.message}`);
-        if (!ids.some((id) => reports.has(id))) throw error;
-      }
-    }
-    return ids.map((id) => reports.get(id)?.value).filter(Boolean);
+    const unread = due.filter((id) => !reading.has(id));
+    if (unread.length && now() >= retryAt) readStations(unread);
+    const reads = [...new Set(due.map((id) => reading.get(id)))];
+    let failure = null;
+    if (reads.includes(undefined))
+      failure = new Error('aviationweather.gov did not answer a moment ago');
+    for (const result of await Promise.allSettled(reads.filter(Boolean)))
+      if (result.status === 'rejected') failure = result.reason;
+    if (failure && !ids.some((id) => reports.has(id))) throw failure;
+    const at = now();
+    return ids
+      .map((id) => reports.get(id))
+      .filter((entry) => entry?.value)
+      .map((entry) =>
+        at - entry.at < REPORT_TTL_MS
+          ? entry.value
+          : { ...entry.value, stale: true },
+      );
   }
 
   async function handler(req, res) {
@@ -170,7 +209,12 @@ export function aviationWeatherProxy({
     if (!ids.length) return json(400, { error: 'ids_required' });
     if (!allow(clientKey(req))) return json(429, { error: 'rate_limited' });
     try {
-      return json(200, { reports: await stations(ids), fetchedAt: now() });
+      const reports = await stations(ids);
+      return json(200, {
+        reports,
+        fetchedAt: now(),
+        stale: reports.some((report) => report.stale),
+      });
     } catch {
       return json(502, { error: 'upstream_failed' });
     }

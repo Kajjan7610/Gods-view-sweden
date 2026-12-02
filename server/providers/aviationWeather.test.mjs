@@ -119,3 +119,79 @@ test('the route reads only stations not kept fresh', async () => {
   assert.equal(urls.length, 2);
   assert.equal((await get('/?ids=x')).status, 400);
 });
+
+/** The route over a fake clock and a fetch the test answers. */
+function route(answer) {
+  const urls = [];
+  const clock = { now: Date.parse('2026-11-07T12:00:00Z') };
+  const proxy = aviationWeatherProxy({
+    fetchImpl: async (url) => {
+      urls.push(url);
+      return answer(urls.length);
+    },
+    now: () => clock.now,
+  });
+  let handler = null;
+  proxy.configureServer({ middlewares: { use: (path, fn) => (handler = fn) } });
+  const get = async (url) => {
+    const res = {
+      writeHead(status) {
+        this.status = status;
+      },
+      end(body) {
+        this.body = JSON.parse(body);
+      },
+    };
+    await handler({ method: 'GET', url, headers: {}, socket: {} }, res);
+    return res;
+  };
+  return { urls, clock, get };
+}
+
+test('requests for a station being read share that read', async () => {
+  let release;
+  const gate = new Promise((resolve) => (release = resolve));
+  const { urls, get } = route(async () => {
+    await gate;
+    return new Response(JSON.stringify([ESGG]));
+  });
+  const pending = [get('/?ids=ESGG'), get('/?ids=ESGG'), get('/?ids=ESGG')];
+  release();
+  for (const res of await Promise.all(pending))
+    assert.equal(res.body.reports[0].icao, 'ESGG');
+  assert.equal(urls.length, 1);
+});
+
+test('after a failed read the API is left alone a minute; a report kept past its time is marked stale and keeps its own observation time', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  let down = false;
+  const { urls, clock, get } = route(() =>
+    down
+      ? new Response('', { status: 503 })
+      : new Response(JSON.stringify([ESGG])),
+  );
+  const fresh = await get('/?ids=ESGG');
+  assert.equal(fresh.body.stale, false);
+  assert.equal(fresh.body.reports[0].stale, undefined);
+  clock.now += 11 * 60_000;
+  down = true;
+  const old = await get('/?ids=ESGG');
+  assert.equal(old.status, 200);
+  assert.equal(old.body.stale, true);
+  assert.equal(old.body.reports[0].stale, true);
+  assert.equal(
+    old.body.reports[0].observed,
+    Date.parse('2026-11-07T11:20:00.000Z'),
+  );
+  assert.equal(urls.length, 2);
+  // Within the minute nothing is asked, for this station or another.
+  clock.now += 30_000;
+  assert.equal((await get('/?ids=ESGG')).body.stale, true);
+  assert.equal((await get('/?ids=ESSA')).status, 502);
+  assert.equal(urls.length, 2);
+  clock.now += 31_000;
+  down = false;
+  const back = await get('/?ids=ESGG');
+  assert.equal(back.body.stale, false);
+  assert.equal(urls.length, 3);
+});
