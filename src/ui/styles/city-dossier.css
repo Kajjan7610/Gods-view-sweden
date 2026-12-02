@@ -826,7 +826,8 @@
      The left stack, with its rail, the rail's tips and its panels, is at
      100 (layers.css); 105 put the card over all of them. */
   z-index: 99;
-  left: 28px;
+  /* From the reading side: right to left it mirrors with the left column. */
+  inset-inline-start: 28px;
   bottom: 150px;
   width: min(300px, calc(100vw - 56px));
   overflow: hidden;
@@ -900,7 +901,8 @@
   position: absolute;
   z-index: 3;
   top: 8px;
-  right: 8px;
+  /* At the card's far end, away from the left column it opens beside. */
+  inset-inline-end: 8px;
   display: grid;
   width: 26px;
   height: 26px;
@@ -1124,6 +1126,59 @@
 body.cockpit-mode .city-arrival {
   display: none;
 }
+/* A panel open in the left column covered the card, its close button and
+   its offer too, since the card sits under the column. With one open the
+   card moves out past the column (360px wide from --left-stack-x,
+   layers.css), and no further than the middle of the map, where the town
+   is: on a narrower screen it narrows to 240px, its name with it. From
+   1266px its text and buttons clear the Data Layers panel (from 1440px the
+   widest panel); narrower, there is no room beside the panel, so the card
+   lies above it, just past the rail (below). `.left-panel-open` is a
+   page-root class (src/ui/rail/rootClass.js); phones place the card below. */
+:root.left-panel-open body:not(.mobile-shell) .city-arrival {
+  --city-arrival-width: clamp(
+    240px,
+    calc(50vw - 16px - var(--left-stack-x) - 372px),
+    300px
+  );
+  width: var(--city-arrival-width);
+  inset-inline-start: min(
+    calc(var(--left-stack-x) + 372px),
+    calc(50vw - 16px - var(--city-arrival-width))
+  );
+}
+/* No room beside the open panel (a tablet upright, a zoomed window): the
+   card lies over the panel, above the left column (100, layers.css) and
+   below the right one (110), with its close button and offer in reach and
+   the rail beside it free. Closing it gives the panel back. */
+@media (max-width: 1265px) {
+  :root.left-panel-open body:not(.mobile-shell) .city-arrival {
+    z-index: 101;
+    inset-inline-start: calc(var(--left-stack-x) + 12px);
+  }
+}
+/* Twelve letters of the name fit (0.8em each with its spacing). */
+:root.left-panel-open body:not(.mobile-shell) .city-arrival strong {
+  font-size: min(
+    clamp(20px, 2.4vw, 26px),
+    calc((var(--city-arrival-width) - 36px) / 9.6)
+  );
+}
+/* Right to left the offer's arrow points the reading way. */
+html[dir='rtl'] .city-arrival-offer i {
+  transform: scaleX(-1);
+}
+html[dir='rtl'] .city-arrival-offer:hover i,
+html[dir='rtl'] .city-arrival-offer:focus-visible i {
+  transform: scaleX(-1) translateX(4px);
+}
+/* Right to left the card comes in from the right edge. */
+@media (prefers-reduced-motion: no-preference) {
+  html[dir='rtl'] .city-arrival-enter-from,
+  html[dir='rtl'] .city-arrival-leave-to {
+    transform: translateX(28px);
+  }
+}
 
 /* ── Phones: the CITY panel belongs to the Context sheet, like Recent
    Imagery (mobile-shell.css hides the rails until a sheet opens). ───── */
@@ -1155,7 +1210,7 @@ body.mobile-shell #city-panel-body {
   max-height: none;
 }
 body.mobile-shell .city-arrival {
-  left: 12px;
+  inset-inline-start: 12px;
   bottom: calc(var(--mobile-tab-space, 64px) + 90px);
 }
 /* Visits: the town's count under its name, counts in the passport. */

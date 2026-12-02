@@ -522,7 +522,13 @@
   border-color: rgba(255, 201, 77, 0.6);
 }
 body.mobile-shell .airport-card.airport-routes-chip {
-  bottom: calc(var(--mobile-tab-space, 64px) + 126px);
+  bottom: calc(
+    var(
+        --omnibar-dock-raised,
+        calc(var(--mobile-tab-space, 64px) + var(--mobile-credit-band, 32px))
+      ) +
+      120px
+  );
 }
 .airport-card-enter-active,
 .airport-card-leave-active {
@@ -577,6 +583,28 @@ body.mobile-shell .ab-where {
 body.mobile-shell .airport-board-details {
   margin-inline-start: 8px;
 }
+/* On a phone the chips stand 8px above the search dock (56px tall), which
+   stands on the credit line's band and rises with the World Timeline and
+   the keyboard (--omnibar-dock-raised, mobile-shell.css); outside the
+   dock's layout, from the band. Before, the chip's second line ran under
+   the dock. The routes chip stands above (rule above). */
 body.mobile-shell .airport-card {
-  bottom: calc(var(--mobile-tab-space, 64px) + 70px);
+  bottom: calc(
+    var(
+        --omnibar-dock-raised,
+        calc(var(--mobile-tab-space, 64px) + var(--mobile-credit-band, 32px))
+      ) +
+      64px
+  );
+}
+/* While a town's arrival card is up on a narrow screen the airport chips
+   wait: centred at the bottom, they lay over the card's foot (its photo
+   credit). Wider, the two are clear of each other. The card comes before
+   the chips in the page (both are placed at the end of body from the
+   Context view, the town's panel first), so a sibling selector finds it. */
+@media (max-width: 1000px) {
+  .city-arrival ~ .airport-card {
+    visibility: hidden;
+    pointer-events: none;
+  }
 }
