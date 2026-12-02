@@ -227,8 +227,9 @@ export const DATA_CREDITS = [
   },
   {
     key: 'open-meteo',
+    // Swedish fork: the city panel's "Weather now" falls back on it.
     html:
-      'Current conditions (Cockpit, Context): ' +
+      'Current conditions (Cockpit, Context and the city panel when SMHI has no reading): ' +
       '<a href="https://open-meteo.com/en/licence" target="_blank" rel="noopener">Weather data by Open-Meteo.com</a> ' +
       '(CC BY 4.0)',
   },

@@ -338,6 +338,16 @@ test('the always-on rail credit names live feeds only, never timetables', () => 
   assert.doesNotMatch(rail.html, /timetable|placed from/i);
 });
 
+test("Open-Meteo's credit names the city panel, which falls back on it", () => {
+  // The city panel's "Weather now" is Open-Meteo's when SMHI has no reading.
+  const credit = DATA_CREDITS.find((entry) => entry.key === 'open-meteo');
+  assert.match(
+    credit.html,
+    /^Current conditions \(Cockpit, Context and the city panel when SMHI has no reading\): /,
+  );
+  assert.match(credit.html, /href="https:\/\/open-meteo\.com\/en\/licence"/);
+});
+
 test('the OpenAQ credit says where each station names its network and licence', () => {
   const credit = DATA_CREDITS.find((entry) => entry.key === 'openaq');
   assert.match(

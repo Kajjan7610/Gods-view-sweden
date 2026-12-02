@@ -96,6 +96,8 @@ const CAMERA_CREDIT = Object.freeze([
 ]);
 /** How often an open NOW tab asks for the camera's newest picture. */
 const CAMERA_REFRESH_MS = 5 * 60_000;
+/** Whether the briefing's weather is SMHI's, not its fallback Open-Meteo's. */
+const fromSmhi = (brief) => brief?.weatherSource === 'SMHI';
 /** Great-circle kilometres between two [lat, lon] points. */
 const kmBetween = (aLat, aLon, bLat, bLon) => {
   const rad = Math.PI / 180;
@@ -1372,7 +1374,14 @@ export function createCityDossier({
             ]
               .filter(Boolean)
               .join(' · '),
-            source: brief.weatherSource || 'SMHI',
+            // The briefing falls back on Open-Meteo when SMHI has no reading;
+            // Open-Meteo's licence asks for a link beside its data.
+            credit: fromSmhi(brief)
+              ? { text: t('Weather data by SMHI'), url: 'https://www.smhi.se/' }
+              : {
+                  text: t('Weather data by Open-Meteo.com'),
+                  url: 'https://open-meteo.com/',
+                },
           }
         : null,
       alerts: alerts.map((alert, index) => ({
@@ -1982,6 +1991,7 @@ export function createCityDossier({
           : null,
         live?.transit?.flights?.airports?.length ? 'Swedavia' : null, // i18n-ignore: provider name
         live?.transit?.local?.stop ? 'Trafiklab (CC BY 4.0)' : null, // i18n-ignore: provider name
+        live?.brief?.weather && !fromSmhi(live.brief) ? 'Open-Meteo' : null, // i18n-ignore: provider name
         live?.kris ? 'Krisinformation.se' : null, // i18n-ignore: provider name
         live?.aurora?.level ? 'NOAA SWPC' : null, // i18n-ignore: provider name
         live?.cameras &&

@@ -425,6 +425,38 @@ test('a transport source that failed is not shown as an empty one', async (t) =>
   assert.equal(state.view.now.failed, '');
 });
 
+test('"Weather now" credits the source its values came from, Open-Meteo linked', async (t) => {
+  const { state, visit } = harness(t);
+  state.panelOpen = true;
+  // SMHI had no reading: the briefing's values are Open-Meteo's.
+  state.bodies['/api/regional-brief'] = {
+    weather: { temperatureC: 3.4, weatherCode: 3, windKph: 10.8 },
+    weatherSource: 'Open-Meteo',
+  };
+  await visit(TOWNS.arboga);
+  state.actions.setTab('now');
+  await settle();
+  assert.equal(state.view.now.weather.value, '3°C');
+  // Open-Meteo's licence asks for its credit with a link beside the data.
+  assert.deepEqual(state.view.now.weather.credit, {
+    text: 'Weather data by Open-Meteo.com',
+    url: 'https://open-meteo.com/',
+  });
+  assert.match(state.view.source, /Open-Meteo/);
+  // SMHI's own reading is SMHI's.
+  state.bodies['/api/regional-brief'] = {
+    weather: { temperatureC: 3.4, weatherCode: 3, windKph: 10.8 },
+    weatherSource: 'SMHI',
+  };
+  state.now += 11 * 60_000;
+  await visit(TOWNS.arboga);
+  assert.deepEqual(state.view.now.weather.credit, {
+    text: 'Weather data by SMHI',
+    url: 'https://www.smhi.se/',
+  });
+  assert.doesNotMatch(state.view.source, /Open-Meteo/);
+});
+
 test('the dossier lists no queues and names no TomTom, whatever the route answers', async (t) => {
   const { state, visit } = harness(t);
   state.panelOpen = true;

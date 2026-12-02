@@ -108,7 +108,7 @@ watch(
           <p v-if="d.now.loading" class="city-dossier-note">{{ d.now.status }}</p>
           <template v-else>
             <dl class="city-dossier-rows">
-              <div v-if="d.now.weather"><dt>{{ t('Weather now') }}</dt><dd>{{ d.now.weather.value }} <small>{{ d.now.weather.detail }}</small></dd></div>
+              <div v-if="d.now.weather"><dt>{{ t('Weather now') }}</dt><dd>{{ d.now.weather.value }} <small>{{ d.now.weather.detail }}</small><small><a class="city-dossier-credit" :href="d.now.weather.credit.url" target="_blank" rel="noopener noreferrer">{{ d.now.weather.credit.text }}</a></small></dd></div>
               <div v-if="d.now.air"><dt>{{ t('Air quality') }}</dt><dd><i class="city-dossier-dot" :style="{ background: d.now.air.color }"></i>{{ d.now.air.value }} <small>{{ d.now.air.risk }}</small></dd></div>
               <div><dt>{{ t('Sun') }}</dt><dd>{{ d.now.sun }}</dd></div>
             </dl>
