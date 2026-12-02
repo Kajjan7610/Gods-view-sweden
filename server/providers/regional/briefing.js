@@ -57,19 +57,28 @@ function regionalBriefProxy({
     // Swedish sources answer; elsewhere the original sources do.
     const swedishPlace = maybeInSweden(point) ? swedish.place(point) : null;
     const inSweden = Boolean(swedishPlace);
-    const [placeResult, weatherResult, smhiResult, alertsResult] =
-      await Promise.allSettled([
+    // Swedish fork: over Sweden SMHI gives the conditions, and Open-Meteo is
+    // asked only when SMHI has no reading.
+    const conditions = async () => {
+      const smhi = inSweden
+        ? await Promise.resolve()
+            .then(() => swedish.weather(point))
+            .catch(() => null)
+        : null;
+      return smhi
+        ? { smhi, weather: smhi }
+        : { smhi: null, weather: await fetchRegionalWeather(point) };
+    };
+    const [placeResult, weatherResult, alertsResult] = await Promise.allSettled(
+      [
         swedishPlace || placeProvider(point),
-        fetchRegionalWeather(point),
-        inSweden ? swedish.weather(point) : null,
+        conditions(),
         inSweden ? swedish.alerts(point) : null,
-      ]);
+      ],
+    );
     const place = placeResult.status === 'fulfilled' ? placeResult.value : null;
-    const smhi =
-      inSweden && smhiResult.status === 'fulfilled' ? smhiResult.value : null;
-    const weather =
-      smhi ||
-      (weatherResult.status === 'fulfilled' ? weatherResult.value : null);
+    const { smhi = null, weather = null } =
+      weatherResult.status === 'fulfilled' ? weatherResult.value : {};
     const alerts =
       inSweden && alertsResult.status === 'fulfilled'
         ? alertsResult.value
