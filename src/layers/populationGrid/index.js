@@ -5,6 +5,7 @@ import { drawOf, findCamera, findFrame } from '../../render/rendererOf.js';
 import { inputFor } from '../../input/dispatcher.js';
 import { cableClassificationTypeForScene } from '../submarineCables/surface.js';
 import { analystRows } from '../analystRows.js';
+import { formatRegisterDate } from '../windTurbines/cards.js';
 import {
   DENSITY_CLASSES,
   GRID_YEAR,
@@ -267,7 +268,10 @@ export function createPopulationGridLayer({
       _level = km;
       _capped = answer.capped;
       _readBox = box;
-      _lastUpdate = answer.built ? Date.parse(answer.built) : null;
+      // The row's age is when the squares were read; the figures' own date
+      // (SCB's, end of GRID_YEAR) is told in words, so a bundled grid never
+      // reads as hours stale.
+      _lastUpdate = Date.now();
       _lastError = null;
       if (_selected) _selected = _byId.get(_selected.id) ?? null;
       draw();
@@ -453,24 +457,31 @@ export function createPopulationGridLayer({
         'SCB’s people per square kilometre, end of {year}. Close up the 1 km squares, farther out the 5, 10 and 25 km squares summed from them. Fewer than 5 people show as 1–4.',
         { year: GRID_YEAR },
       );
+      // The figures' date, SCB's 31 December, not the snapshot's build date.
+      const counted = formatRegisterDate(`${GRID_YEAR}-12-31`);
       const info =
         _level === null
           ? ''
           : [
-              summed
-                ? t(
-                    '{size} km squares (processed from SCB data); click one for its people. Zoom in for 1 km squares.',
-                    { size: _level },
-                  )
-                : t('1 km squares (Source: SCB).'),
-              _capped
-                ? t('The {count} squares nearest the centre are shown.', {
-                    count: _squares.length,
-                  })
-                : '',
+              [
+                summed
+                  ? t(
+                      '{size} km squares (processed from SCB data); click one for its people. Zoom in for 1 km squares.',
+                      { size: _level },
+                    )
+                  : t('1 km squares (Source: SCB).'),
+                _capped
+                  ? t('The {count} squares nearest the centre are shown.', {
+                      count: _squares.length,
+                    })
+                  : '',
+              ]
+                .filter(Boolean)
+                .join(' '),
+              t('Population on {date} (SCB)', { date: counted }),
             ]
               .filter(Boolean)
-              .join(' ');
+              .join(' · ');
       return {
         legend: legend.map((item, index) =>
           index === 0 ? { ...item, blurb } : item,

@@ -165,7 +165,7 @@ test('a view reads and draws its areas, each kind in its colour', async (t) => {
     'National park 1',
     'Nature reserve 2',
   ]);
-  assert.equal(layer.getRowControls().info, '');
+  assert.equal(layer.getRowControls().info, 'Snapshot Nov 12, 2026');
   assert.equal(layer.getStats().count, 3);
   // The same view again: nothing new to read.
   await layer.update();
@@ -183,7 +183,7 @@ test('a wide view asks to zoom in for the reserves, and reads again', async (t) 
   await layer.update();
   assert.equal(
     layer.getRowControls().info,
-    'Zoom in to see the nature reserves, culture reserves, Natura 2000 areas and access bans.',
+    'Zoom in to see the nature reserves, culture reserves, Natura 2000 areas and access bans. · Snapshot Nov 12, 2026',
   );
   await layer.update();
   assert.equal(state.reads.length, 2);
@@ -196,7 +196,7 @@ test('a wide view asks to zoom in for the reserves, and reads again', async (t) 
   await layer.update();
   assert.equal(
     layer.getRowControls().info,
-    'Zoom in to see the nature reserves and culture reserves.',
+    'Zoom in to see the nature reserves and culture reserves. · Snapshot Nov 12, 2026',
   );
 });
 
@@ -206,7 +206,7 @@ test('a view not yet close asks to zoom in for the Natura 2000 areas, and reads 
   await layer.update();
   assert.equal(
     layer.getRowControls().info,
-    'Zoom in further to see the Natura 2000 areas and access bans.',
+    'Zoom in further to see the Natura 2000 areas and access bans. · Snapshot Nov 12, 2026',
   );
   // The same view again is read again: a close one may have come.
   await layer.update();
@@ -323,13 +323,25 @@ test('a view that sees the horizon reads Sweden', async (t) => {
   assert.deepEqual(state.reads[0], [10, 55, 24.5, 69.2]);
 });
 
+test("the row tells the snapshot's date; its age is when the areas were read", async (t) => {
+  const { layer } = harness(t);
+  layer.enable();
+  const before = Date.now();
+  await layer.update();
+  // Built on 12 November, read now: never "N h ago" for a bundled snapshot.
+  const { lastUpdate } = layer.getStats();
+  assert.ok(lastUpdate >= before && lastUpdate <= Date.now(), lastUpdate);
+  assert.equal(layer.getRowControls().info, 'Snapshot Nov 12, 2026');
+  layer.destroy();
+});
+
 test('a capped view says how many areas it shows', async (t) => {
   const { layer } = harness(t, { capped: true });
   layer.enable();
   await layer.update();
   assert.equal(
     layer.getRowControls().info,
-    'The 3 areas nearest the centre are shown.',
+    'The 3 areas nearest the centre are shown. · Snapshot Nov 12, 2026',
   );
 });
 

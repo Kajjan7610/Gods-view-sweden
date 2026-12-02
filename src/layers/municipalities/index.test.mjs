@@ -330,7 +330,7 @@ test('names follow the view: counties from high up, municipalities lower', async
   assert.deepEqual(labels(), ['Väst', 'Öst']);
   assert.equal(
     layer.getRowControls().info,
-    'Map centre: Väst, Stockholms län · 100,000 people (+1.0 % in a year)',
+    'Map centre: Väst, Stockholms län · 100,000 people (+1.0 % in a year) · Map data Nov 1, 2026',
   );
   camera.setPose({ height: 400_000 });
   moveCentre([18.15, 59.35]);
@@ -343,6 +343,18 @@ test('names follow the view: counties from high up, municipalities lower', async
   assert.equal(layer.getRowControls().info, '');
   assert.equal(camera.listenerCount('moveEnd'), 0);
   assert.equal(camera.listenerCount('changed'), 0);
+});
+
+test("the row's age is when the borders were read; the snapshot keeps its date", async (t) => {
+  const { layer } = harness(t);
+  layer.enable();
+  const before = Date.now();
+  await layer.update();
+  // OpenStreetMap as of 1 November, read now: never "N h ago".
+  const { lastUpdate } = layer.getStats();
+  assert.ok(lastUpdate >= before && lastUpdate <= Date.now(), lastUpdate);
+  assert.match(layer.getRowControls().info, / · Map data Nov 1, 2026$/);
+  layer.destroy();
 });
 
 test('a municipality is selected by its code and flown over', async (t) => {

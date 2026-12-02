@@ -176,6 +176,18 @@ test('a high view reads nothing and asks to zoom in', async (t) => {
   );
 });
 
+test("the row tells the snapshot's date; its age is when the districts were read", async (t) => {
+  const { layer } = harness(t);
+  layer.enable();
+  const before = Date.now();
+  await layer.update();
+  // Built on 12 November, read now: never "N h ago" for a bundled snapshot.
+  const { lastUpdate } = layer.getStats();
+  assert.ok(lastUpdate >= before && lastUpdate <= Date.now(), lastUpdate);
+  assert.equal(layer.getRowControls().info, 'Snapshot Nov 12, 2026');
+  layer.destroy();
+});
+
 test('the camera settling reads the new view', async (t) => {
   const { layer, state, camera } = harness(t);
   layer.enable();

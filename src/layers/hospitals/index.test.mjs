@@ -121,6 +121,19 @@ test('the hospitals are one set of dots, shown only while the layer is on', asyn
   assert.equal(set(), undefined, 'the set is disposed');
 });
 
+test("the row's age is when the hospitals were read; the snapshot keeps its date", async (t) => {
+  quiet(t);
+  const { layer } = harness();
+  layer.enable();
+  const before = Date.now();
+  await layer.update();
+  // OpenStreetMap as of 1 November, read now: never "N h ago".
+  const { lastUpdate } = layer.getStats();
+  assert.ok(lastUpdate >= before && lastUpdate <= Date.now(), lastUpdate);
+  assert.match(layer.getRowControls().info, /(^| · )Map data Nov 1, 2026$/);
+  layer.destroy();
+});
+
 test('a dot is coloured by its figure, departments larger and drawn last', async (t) => {
   quiet(t);
   const { layer, dots } = harness();

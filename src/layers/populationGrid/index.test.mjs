@@ -109,7 +109,10 @@ test('a close view draws its 1 km squares as flat fills nobody picks', async (t)
   // "Under 1 per km²" is for summed squares alone.
   assert.equal(layer.getRowControls().legend.length, 6);
   assert.equal(layer.getRowControls().legend[0].label, '1–4 per km²');
-  assert.equal(layer.getRowControls().info, '1 km squares (Source: SCB).');
+  assert.equal(
+    layer.getRowControls().info,
+    '1 km squares (Source: SCB). · Population on Dec 31, 2025 (SCB)',
+  );
   // The same view again: nothing new to read.
   await layer.update();
   assert.equal(state.reads.length, 1);
@@ -212,13 +215,29 @@ test('zooming in reads again at the finer square size', async (t) => {
   assert.deepEqual(items('sums'), []);
 });
 
+test("the row tells the figures' date; its age is when the squares were read", async (t) => {
+  const { layer } = harness(t);
+  layer.enable();
+  const before = Date.now();
+  await layer.update();
+  // Built on 19 November, read now: never "N h ago" for a bundled snapshot,
+  // and the date told is SCB's (end of 2025), not the build's.
+  const { lastUpdate } = layer.getStats();
+  assert.ok(lastUpdate >= before && lastUpdate <= Date.now(), lastUpdate);
+  assert.equal(
+    layer.getRowControls().info,
+    '1 km squares (Source: SCB). · Population on Dec 31, 2025 (SCB)',
+  );
+  layer.destroy();
+});
+
 test('a capped view says how many squares it shows', async (t) => {
   const { layer } = harness(t, { capped: true });
   layer.enable();
   await layer.update();
   assert.equal(
     layer.getRowControls().info,
-    '1 km squares (Source: SCB). The 2 squares nearest the centre are shown.',
+    '1 km squares (Source: SCB). The 2 squares nearest the centre are shown. · Population on Dec 31, 2025 (SCB)',
   );
 });
 

@@ -6602,5 +6602,6 @@
   "Loading the weather report…": "جارٍ تحميل تقرير الطقس…",
   "The weather report could not be read": "تعذّرت قراءة تقرير الطقس",
   "The news from Krisinformation.se could not be read": "تعذّرت قراءة أخبار Krisinformation.se",
-  "Precision": "الدقة"
+  "Precision": "الدقة",
+  "Map data {date}": "بيانات الخريطة {date}"
 }

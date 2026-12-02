@@ -6224,5 +6224,6 @@
   "Loading the weather report…": "Caricamento del bollettino meteo…",
   "The weather report could not be read": "Impossibile leggere il bollettino meteo",
   "The news from Krisinformation.se could not be read": "Impossibile leggere le notizie di Krisinformation.se",
-  "Precision": "Precisione"
+  "Precision": "Precisione",
+  "Map data {date}": "Dati cartografici del {date}"
 }

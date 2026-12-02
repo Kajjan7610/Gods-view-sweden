@@ -181,8 +181,23 @@ test('a low view reads its clipped box and draws each line and dot', async () =>
   );
   assert.match(controls.legend[0].blurb, /Only published areas are covered/);
   assert.match(controls.legend[0].blurb, /Reserve rules and access bans/);
-  assert.equal(controls.info, 'In view: 1 trails · 2 facilities');
+  assert.equal(
+    controls.info,
+    'In view: 1 trails · 2 facilities · Snapshot Nov 19, 2026',
+  );
   assert.equal(layer.getStats().count, 3);
+  layer.destroy();
+});
+
+test("the row's age is when the view was read; the snapshot keeps its date", async () => {
+  const { layer } = harness();
+  layer.enable();
+  const before = Date.now();
+  await layer.update();
+  // Built on 19 November, read now: never "N h ago" for a bundled snapshot.
+  const { lastUpdate } = layer.getStats();
+  assert.ok(lastUpdate >= before && lastUpdate <= Date.now(), lastUpdate);
+  assert.match(layer.getRowControls().info, / · Snapshot Nov 19, 2026$/);
   layer.destroy();
 });
 
@@ -241,7 +256,7 @@ test('a view seen from 30 km is asked as a whole; an empty one says why', async 
   assert.deepEqual(controls.legend, []);
   assert.equal(
     controls.info,
-    'Nothing published in view. Only protected areas whose managers publish their trails and facilities are covered, plus the state mountain trails.',
+    'Nothing published in view. Only protected areas whose managers publish their trails and facilities are covered, plus the state mountain trails. · Snapshot Nov 19, 2026',
   );
   assert.equal(layer.getStats().count, 0);
   layer.destroy();
@@ -269,7 +284,7 @@ test('a capped view asks to zoom in for the rest', async () => {
   await layer.update();
   assert.equal(
     layer.getRowControls().info,
-    'Zoom in to see every trail and facility here.',
+    'Zoom in to see every trail and facility here. · Snapshot Nov 19, 2026',
   );
 });
 

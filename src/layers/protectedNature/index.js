@@ -5,6 +5,7 @@ import { drawOf, findCamera, findFrame } from '../../render/rendererOf.js';
 import { inputFor } from '../../input/dispatcher.js';
 import { cableClassificationTypeForScene } from '../submarineCables/surface.js';
 import { analystRows, yearText } from '../analystRows.js';
+import { formatRegisterDate } from '../windTurbines/cards.js';
 import {
   AREA_KINDS,
   EXTRA_KINDS,
@@ -133,6 +134,8 @@ export function createProtectedNatureLayer({
   let _offLocale = null;
   let _selectedCardId = null;
   let _lastUpdate = null;
+  /** The snapshot's build date (yyyy-mm-dd), as the server tells it. */
+  let _built = null;
   let _lastError = null;
 
   const canSelect = () => overlayHost && picking;
@@ -325,7 +328,10 @@ export function createProtectedNatureLayer({
       _close = answer.close === true;
       _capped = answer.capped;
       _readBox = box;
-      _lastUpdate = answer.built ? Date.parse(answer.built) : null;
+      // The row's age is when the areas were read; the snapshot's own date
+      // is told in words, so a bundled register never reads as hours stale.
+      _lastUpdate = Date.now();
+      _built = answer.built ?? null;
       _lastError = null;
       if (_selected && !_byId.has(_selected.i)) _selected = null;
       draw();
@@ -503,6 +509,7 @@ export function createProtectedNatureLayer({
       _viewer = null;
       _panel = null;
       _lastUpdate = null;
+      _built = null;
       _lastError = null;
     },
 
@@ -516,6 +523,8 @@ export function createProtectedNatureLayer({
         'Naturvårdsverket’s national parks, nature reserves, culture reserves, Natura 2000 areas and access bans in protected areas, most of them for bird and seal protection. Click an area for its details; most open in Skyddad natur.',
       );
       const extrasWanted = EXTRA_KINDS.some((kind) => !_hidden.has(kind));
+      // The register as of the snapshot's date, as Vindbrukskollen's row has it.
+      const snapshot = formatRegisterDate(_built);
       return {
         chips: EXTRA_CHIPS.map((chip) => ({
           id: chip.kind,
@@ -528,19 +537,26 @@ export function createProtectedNatureLayer({
         legend: legend.map((item, index) =>
           index === 0 ? { ...item, blurb } : item,
         ),
-        info: _wide
-          ? extrasWanted
-            ? t(
-                'Zoom in to see the nature reserves, culture reserves, Natura 2000 areas and access bans.',
-              )
-            : t('Zoom in to see the nature reserves and culture reserves.')
-          : !_close && extrasWanted
-            ? t('Zoom in further to see the Natura 2000 areas and access bans.')
-            : _capped
-              ? t('The {count} areas nearest the centre are shown.', {
-                  count: _areas.length,
-                })
-              : '',
+        info: [
+          _wide
+            ? extrasWanted
+              ? t(
+                  'Zoom in to see the nature reserves, culture reserves, Natura 2000 areas and access bans.',
+                )
+              : t('Zoom in to see the nature reserves and culture reserves.')
+            : !_close && extrasWanted
+              ? t(
+                  'Zoom in further to see the Natura 2000 areas and access bans.',
+                )
+              : _capped
+                ? t('The {count} areas nearest the centre are shown.', {
+                    count: _areas.length,
+                  })
+                : '',
+          snapshot ? t('Snapshot {date}', { date: snapshot }) : '',
+        ]
+          .filter(Boolean)
+          .join(' · '),
       };
     },
 

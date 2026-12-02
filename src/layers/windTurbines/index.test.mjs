@@ -189,7 +189,19 @@ test('built turbines are drawn by default, the view cut to its span', async () =
     '1 wind turbines in view · built 5.6 MW · Snapshot Nov 20, 2026',
   );
   assert.equal(layer.getStats().count, 1);
-  assert.equal(layer.getStats().lastUpdate, SNAPSHOT_AT);
+  layer.destroy();
+});
+
+test("the row's age is when the turbines were read; the snapshot keeps its date", async () => {
+  const { layer } = harness();
+  layer.enable();
+  const before = Date.now();
+  await layer.update();
+  // Exported 20 November, read now: never "N h ago" for a bundled register.
+  // (A turbine's card keeps the snapshot's date too: see the card test.)
+  const { lastUpdate } = layer.getStats();
+  assert.ok(lastUpdate >= before && lastUpdate <= Date.now(), lastUpdate);
+  assert.match(layer.getRowControls().info, / · Snapshot Nov 20, 2026$/);
   layer.destroy();
 });
 

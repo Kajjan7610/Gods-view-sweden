@@ -11,6 +11,7 @@ import {
 import { inputFor } from '../../input/dispatcher.js';
 import { createGroundHeights } from '../groundHeights.js';
 import { analystRows } from '../analystRows.js';
+import { formatRegisterDate } from '../windTurbines/cards.js';
 import {
   FACILITY_CLASS,
   FACILITY_CLASSES,
@@ -128,6 +129,8 @@ export function createOutdoorTrailsLayer({
   let _removeMove = null;
   let _moveTimer = null;
   let _lastUpdate = null;
+  /** The snapshot's build date (epoch ms): the rows are as old as that. */
+  let _snapshotAt = null;
   let _lastError = null;
   let _stale = false;
   let _zoomIn = true;
@@ -382,10 +385,12 @@ export function createOutdoorTrailsLayer({
       if (!_enabled) return false;
       if (request.signal.aborted || _request !== request) return true;
       _stale = snapshot.stale;
-      // The snapshot's build date: the rows are as old as that.
-      _lastUpdate = Number.isFinite(snapshot.fetchedAt)
+      // The row's age is when the view was read; the snapshot's own build
+      // date is told in words, so bundled rows never read as hours stale.
+      _lastUpdate = Date.now();
+      _snapshotAt = Number.isFinite(snapshot.fetchedAt)
         ? snapshot.fetchedAt
-        : Date.now();
+        : null;
       _lastError = null;
       _zoomIn = snapshot.tooWide;
       _capped = snapshot.capped;
@@ -542,6 +547,7 @@ export function createOutdoorTrailsLayer({
       _viewer = null;
       _panel = null;
       _lastUpdate = null;
+      _snapshotAt = null;
       _lastError = null;
       _stale = false;
     },
@@ -561,26 +567,34 @@ export function createOutdoorTrailsLayer({
         ...legendOf(TRAIL_CLASSES, TRAIL_LABELS, _trails),
         ...legendOf(FACILITY_CLASSES, FACILITY_LABELS, _facilities),
       ].map((item, index) => (index === 0 ? { ...item, blurb } : item));
+      const info =
+        _facilityTotal === null && _trailTotal === null
+          ? ''
+          : _capped
+            ? t('Zoom in to see every trail and facility here.')
+            : !_trailTotal && !_facilityTotal
+              ? // An empty view is the register's gaps, not a fault: the
+                // legend that says so has no rows to stand in. After a
+                // failed read nothing is known; the row shows the error.
+                _lastError
+                ? ''
+                : t(
+                    'Nothing published in view. Only protected areas whose managers publish their trails and facilities are covered, plus the state mountain trails.',
+                  )
+              : t('In view: {trails} trails · {facilities} facilities', {
+                  trails: formatNumber(_trailTotal ?? 0),
+                  facilities: formatNumber(_facilityTotal ?? 0),
+                });
+      // The register as of the snapshot's date, beside what the view holds.
+      const snapshot =
+        info && Number.isFinite(_snapshotAt)
+          ? formatRegisterDate(new Date(_snapshotAt).toISOString().slice(0, 10))
+          : '';
       return {
         legend,
-        info:
-          _facilityTotal === null && _trailTotal === null
-            ? ''
-            : _capped
-              ? t('Zoom in to see every trail and facility here.')
-              : !_trailTotal && !_facilityTotal
-                ? // An empty view is the register's gaps, not a fault: the
-                  // legend that says so has no rows to stand in. After a
-                  // failed read nothing is known; the row shows the error.
-                  _lastError
-                  ? ''
-                  : t(
-                      'Nothing published in view. Only protected areas whose managers publish their trails and facilities are covered, plus the state mountain trails.',
-                    )
-                : t('In view: {trails} trails · {facilities} facilities', {
-                    trails: formatNumber(_trailTotal ?? 0),
-                    facilities: formatNumber(_facilityTotal ?? 0),
-                  }),
+        info: snapshot
+          ? `${info} · ${t('Snapshot {date}', { date: snapshot })}`
+          : info,
       };
     },
 

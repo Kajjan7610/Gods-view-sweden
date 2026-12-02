@@ -3,6 +3,7 @@ import { fromDegrees } from '../../geo/ellipsoid.js';
 import { drawOf, findFrame } from '../../render/rendererOf.js';
 import { inputFor } from '../../input/dispatcher.js';
 import { analystPick, analystRows } from '../analystRows.js';
+import { formatRegisterDate } from '../windTurbines/cards.js';
 import { COMPANIES, companyById, storeColor, tidyStores } from './records.js';
 import { COMPANY_STORES_OVERLAY_SOURCE_ID, buildStoreCard } from './cards.js';
 export * from './records.js';
@@ -10,6 +11,11 @@ export * from './cards.js';
 export { createCompanyStoresSource } from './source.js';
 
 export const COMPANY_STORES_LAYER_ID = 'company-stores';
+/** "Snapshot 1 Nov 2026" for the snapshot's OpenStreetMap time, or ''. */
+function snapshotText(osmBase) {
+  const date = formatRegisterDate(String(osmBase ?? '').slice(0, 10));
+  return date ? t('Snapshot {date}', { date }) : '';
+}
 /**
  * A store by its chain and its own name ("Willys · Sickla"), the chain left
  * out when the name already says it ("ICA Nära Sjöstaden").
@@ -81,6 +87,8 @@ export function createCompanyStoresLayer({
   let _panel = null;
   let _loaded = false;
   let _lastUpdate = null;
+  /** The snapshot's OpenStreetMap time (ISO), the stores as of then. */
+  let _osmBase = null;
   let _lastError = null;
   let _selectedId = null;
   let _offLocale = null;
@@ -270,7 +278,10 @@ export function createCompanyStoresLayer({
         _storeById.clear();
         for (const row of _stores) _storeById.set(row.id, row);
         _loaded = true;
-        _lastUpdate = snapshot.osmBase ? Date.parse(snapshot.osmBase) : null;
+        // The row's age is when the stores were read; the snapshot's own
+        // date is told in words, so a bundled map never reads as hours stale.
+        _lastUpdate = Date.now();
+        _osmBase = snapshot.osmBase ?? null;
         _lastError = null;
         render();
         console.log(`[Data:CompanyStores] Loaded: ${_stores.length} stores`);
@@ -302,6 +313,7 @@ export function createCompanyStoresLayer({
       _viewer = null;
       _panel = null;
       _lastUpdate = null;
+      _osmBase = null;
       _lastError = null;
     },
 
@@ -360,6 +372,8 @@ export function createCompanyStoresLayer({
               }
             : item,
         ),
+        // The map as of the snapshot's date, as Vindbrukskollen's row has it.
+        info: snapshotText(_osmBase),
       };
     },
 

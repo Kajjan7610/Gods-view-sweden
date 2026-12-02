@@ -15,6 +15,7 @@ import {
 import { inputFor } from '../../input/dispatcher.js';
 import { analystRows } from '../analystRows.js';
 import { cableClassificationTypeForScene } from '../submarineCables/surface.js';
+import { formatRegisterDate } from '../windTurbines/cards.js';
 import {
   BOUNDARY_KINDS,
   areaAt,
@@ -483,7 +484,9 @@ export function createMunicipalitiesLayer({
           snapshot.counties.map((county) => [county.code, county]),
         );
         _loaded = true;
-        _lastUpdate = snapshot.osmBase ? Date.parse(snapshot.osmBase) : null;
+        // The row's age is when the borders were read; the snapshot's own
+        // date is told in words, so a bundled map never reads as hours stale.
+        _lastUpdate = Date.now();
         _lastError = null;
         _view = readView();
         _centre = _view ? areaAt(_municipalityIndex, _view.center) : null;
@@ -556,6 +559,11 @@ export function createMunicipalitiesLayer({
         municipality: t('Municipal border'),
       };
       const date = formatPopulationDate(_snapshot.populationPeriod);
+      // The borders as of the snapshot's OpenStreetMap date, told as the
+      // map data's so it is not read as SCB's population date.
+      const snapshot = _enabled
+        ? formatRegisterDate(String(_snapshot.osmBase ?? '').slice(0, 10))
+        : '';
       const centre = _centre;
       const county = centre ? _countyByCode.get(centre.county) : null;
       return {
@@ -588,13 +596,18 @@ export function createMunicipalitiesLayer({
               : {}),
           }),
         ),
-        info: centre
-          ? t('Map centre: {municipality}, {county} · {population}', {
-              municipality: centre.name,
-              county: county?.name ?? '',
-              population: populationText(centre),
-            })
-          : '',
+        info: [
+          centre
+            ? t('Map centre: {municipality}, {county} · {population}', {
+                municipality: centre.name,
+                county: county?.name ?? '',
+                population: populationText(centre),
+              })
+            : '',
+          snapshot ? t('Map data {date}', { date: snapshot }) : '',
+        ]
+          .filter(Boolean)
+          .join(' · '),
         infoTitle: date ? t('Population on {date} (SCB)', { date }) : '',
       };
     },

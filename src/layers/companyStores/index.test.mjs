@@ -95,6 +95,18 @@ test('the stores are one set of dots, shown only while the layer is on', async (
   assert.equal(set(), undefined, 'the set is disposed');
 });
 
+test("the row's age is when the stores were read; the snapshot keeps its date", async () => {
+  const { layer } = harness([store(1)]);
+  layer.enable();
+  const before = Date.now();
+  await layer.update();
+  // OpenStreetMap as of 1 November, read now: never "N h ago".
+  const { lastUpdate } = layer.getStats();
+  assert.ok(lastUpdate >= before && lastUpdate <= Date.now(), lastUpdate);
+  assert.equal(layer.getRowControls().info, 'Snapshot Nov 1, 2026');
+  layer.destroy();
+});
+
 test('a dot is coloured by its store, at its bundled height', async () => {
   const { layer, dots } = harness([store(1, { height: 31 }), store(2)]);
   layer.enable();

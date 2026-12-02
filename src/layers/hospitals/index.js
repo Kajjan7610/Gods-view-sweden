@@ -9,6 +9,7 @@ import {
 } from '../../render/rendererOf.js';
 import { inputFor } from '../../input/dispatcher.js';
 import { analystPick, analystRows } from '../analystRows.js';
+import { formatRegisterDate } from '../windTurbines/cards.js';
 import {
   ED_BANDS,
   ED_METRICS,
@@ -32,6 +33,14 @@ export * from './cards.js';
 export { createHospitalsSource } from './source.js';
 
 export const HOSPITALS_LAYER_ID = 'hospitals';
+/**
+ * "Map data 1 Nov 2026" for the snapshot's OpenStreetMap time, or '': the
+ * hospitals' places, not Socialstyrelsen's figures beside them.
+ */
+function mapDataText(osmBase) {
+  const date = formatRegisterDate(String(osmBase ?? '').slice(0, 10));
+  return date ? t('Map data {date}', { date }) : '';
+}
 const PICK_PREFIX = 'se-hospital:';
 const CARD_HOST_OPTIONS = Object.freeze({
   cohortLimit: 1,
@@ -87,6 +96,8 @@ export function createHospitalsLayer({
   let _moveTimer = null;
   let _loaded = false;
   let _lastUpdate = null;
+  /** The snapshot's OpenStreetMap time (ISO), the hospitals as of then. */
+  let _osmBase = null;
   let _lastError = null;
   let _selectedId = null;
   let _offLocale = null;
@@ -325,7 +336,10 @@ export function createHospitalsLayer({
         _hospitalById.clear();
         for (const row of _hospitals) _hospitalById.set(row.id, row);
         _loaded = true;
-        _lastUpdate = snapshot.osmBase ? Date.parse(snapshot.osmBase) : null;
+        // The row's age is when the hospitals were read; the snapshot's own
+        // date is told in words, so a bundled map never reads as hours stale.
+        _lastUpdate = Date.now();
+        _osmBase = snapshot.osmBase ?? null;
         _lastError = null;
         _view = readView();
         render();
@@ -381,6 +395,7 @@ export function createHospitalsLayer({
       _viewer = null;
       _panel = null;
       _lastUpdate = null;
+      _osmBase = null;
       _lastError = null;
     },
 
@@ -467,7 +482,8 @@ export function createHospitalsLayer({
           },
         ],
         legend,
-        info:
+        // The national medians, then the map as of the snapshot's date.
+        info: [
           median === null
             ? ''
             : t('Sweden {year}: {ttl} to physician, {tvt} in total (medians)', {
@@ -475,6 +491,10 @@ export function createHospitalsLayer({
                 ttl: formatMinutes(nationalMinutes('ttl', _statistics)),
                 tvt: formatMinutes(nationalMinutes('tvt', _statistics)),
               }),
+          mapDataText(_osmBase),
+        ]
+          .filter(Boolean)
+          .join(' · '),
         infoTitle: t(
           'Socialstyrelsen, Patientregistret: emergency departments with two or more specialties at the hospital, visits by patients aged 19 and over. Published {date}.',
           { date: _statistics.published ?? '' },

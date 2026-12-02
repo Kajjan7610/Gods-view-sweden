@@ -6350,5 +6350,6 @@
   "Loading the weather report…": "Загрузка сводки погоды…",
   "The weather report could not be read": "Не удалось загрузить сводку погоды",
   "The news from Krisinformation.se could not be read": "Не удалось загрузить новости Krisinformation.se",
-  "Precision": "Точность"
+  "Precision": "Точность",
+  "Map data {date}": "Картографические данные от {date}"
 }

@@ -6098,5 +6098,6 @@
   "Loading the weather report…": "Wetterbericht wird geladen…",
   "The weather report could not be read": "Der Wetterbericht konnte nicht geladen werden",
   "The news from Krisinformation.se could not be read": "Die Nachrichten von Krisinformation.se konnten nicht geladen werden",
-  "Precision": "Genauigkeit"
+  "Precision": "Genauigkeit",
+  "Map data {date}": "Kartendaten vom {date}"
 }

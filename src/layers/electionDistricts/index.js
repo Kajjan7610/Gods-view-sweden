@@ -5,6 +5,7 @@ import { drawOf, findCamera, findFrame } from '../../render/rendererOf.js';
 import { inputFor } from '../../input/dispatcher.js';
 import { analystPick, analystRows, middleOf } from '../analystRows.js';
 import { cableClassificationTypeForScene } from '../submarineCables/surface.js';
+import { formatRegisterDate } from '../windTurbines/cards.js';
 import {
   OTHER_PARTIES,
   PARTIES,
@@ -102,6 +103,8 @@ export function createElectionDistrictsLayer({
   let _selected = null;
   let _offLocale = null;
   let _lastUpdate = null;
+  /** The snapshot's build date (yyyy-mm-dd), as the server tells it. */
+  let _built = null;
   let _lastError = null;
 
   const canSelect = () => overlayHost && picking;
@@ -270,7 +273,10 @@ export function createElectionDistrictsLayer({
       );
       _capped = answer.capped;
       _readBox = box;
-      _lastUpdate = answer.built ? Date.parse(answer.built) : null;
+      // The row's age is when the districts were read; the snapshot's own
+      // date is told in words, so a bundled count never reads as hours stale.
+      _lastUpdate = Date.now();
+      _built = answer.built ?? null;
       _lastError = null;
       if (_selected && !_byCode.has(_selected.c)) _selected = null;
       draw();
@@ -469,6 +475,7 @@ export function createElectionDistrictsLayer({
       _viewer = null;
       _panel = null;
       _lastUpdate = null;
+      _built = null;
       _lastError = null;
     },
 
@@ -499,6 +506,8 @@ export function createElectionDistrictsLayer({
             'Districts coloured by their largest party in the 2026 Riksdag election. Click a district for every party’s share.',
           );
       const shown = legend.filter((item) => item.count > 0);
+      // The count as of the snapshot's date, as Vindbrukskollen's row has it.
+      const snapshot = formatRegisterDate(_built);
       return {
         chips: [
           {
@@ -521,11 +530,16 @@ export function createElectionDistrictsLayer({
         ),
         info: _tooHigh
           ? t('Zoom in below 120 km to see the election districts.')
-          : _capped
-            ? t('The {count} districts nearest the centre are shown.', {
-                count: _districts.length,
-              })
-            : '',
+          : [
+              _capped
+                ? t('The {count} districts nearest the centre are shown.', {
+                    count: _districts.length,
+                  })
+                : '',
+              snapshot ? t('Snapshot {date}', { date: snapshot }) : '',
+            ]
+              .filter(Boolean)
+              .join(' · '),
       };
     },
 

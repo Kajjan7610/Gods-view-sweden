@@ -133,6 +133,8 @@ export function createWindTurbinesLayer({
   let _removeMove = null;
   let _moveTimer = null;
   let _lastUpdate = null;
+  /** The register snapshot's date (epoch ms): the rows are as old as that. */
+  let _snapshotAt = null;
   let _lastError = null;
   let _stale = false;
   let _zoomIn = true;
@@ -182,7 +184,7 @@ export function createWindTurbinesLayer({
       );
       return;
     }
-    const card = buildTurbineCard(row, { snapshotAt: _lastUpdate });
+    const card = buildTurbineCard(row, { snapshotAt: _snapshotAt });
     const at = position(row);
     card.position = fromDegrees(at.lon, at.lat, at.height);
     overlayHost.setEntries(
@@ -363,8 +365,10 @@ export function createWindTurbinesLayer({
       if (!_enabled) return false;
       if (request.signal.aborted || _request !== request) return true;
       _stale = snapshot.stale;
-      // The snapshot's date: the rows are as old as that.
-      _lastUpdate = Number.isFinite(snapshot.fetchedAt)
+      // The row's age is when the view was read; the snapshot's own date is
+      // told in words, so a bundled register never reads as hours stale.
+      _lastUpdate = Date.now();
+      _snapshotAt = Number.isFinite(snapshot.fetchedAt)
         ? snapshot.fetchedAt
         : null;
       _lastError = null;
@@ -526,6 +530,7 @@ export function createWindTurbinesLayer({
       _viewer = null;
       _panel = null;
       _lastUpdate = null;
+      _snapshotAt = null;
       _lastError = null;
       _stale = false;
     },
@@ -569,8 +574,8 @@ export function createWindTurbinesLayer({
               }
             : item,
         );
-      const snapshot = Number.isFinite(_lastUpdate)
-        ? formatRegisterDate(new Date(_lastUpdate).toISOString().slice(0, 10))
+      const snapshot = Number.isFinite(_snapshotAt)
+        ? formatRegisterDate(new Date(_snapshotAt).toISOString().slice(0, 10))
         : '';
       const parts = [
         ...(_total === null

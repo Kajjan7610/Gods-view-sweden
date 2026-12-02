@@ -5972,5 +5972,6 @@
   "Loading the weather report…": "気象通報を読み込み中…",
   "The weather report could not be read": "気象通報を読み込めませんでした",
   "The news from Krisinformation.se could not be read": "Krisinformation.se のニュースを読み込めませんでした",
-  "Precision": "精度"
+  "Precision": "精度",
+  "Map data {date}": "地図データ {date}"
 }
