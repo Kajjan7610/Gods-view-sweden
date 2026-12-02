@@ -521,7 +521,9 @@ export function createAirQualityLayer({
 
   /**
    * The networks the view asks, as the Layers row names them; one this server
-   * leaves switched off (`'disabled'`) is left out.
+   * leaves switched off (`'disabled'`) is left out. Swedish fork: so is one
+   * without its key (`'no-key'`) that draws nothing, once another network
+   * answered.
    */
   const sourceLabel = () => {
     const on = asked().filter(
@@ -529,7 +531,16 @@ export function createAirQualityLayer({
         stateOf(entry).status !== 'disabled' &&
         parkedStatus(entry) !== 'disabled',
     );
-    return (on.length ? on : asked())
+    const keyless = (entry) =>
+      (stateOf(entry).status === 'no-key' ||
+        parkedStatus(entry) === 'no-key') &&
+      stateOf(entry).readings.length === 0;
+    const named = on.filter(
+      (entry) =>
+        !keyless(entry) ||
+        !on.some((other) => other !== entry && answered(other)),
+    );
+    return (named.length ? named : on.length ? on : asked())
       .map((entry) => entry.sourceLabel || entry.network)
       .join(' · ');
   };

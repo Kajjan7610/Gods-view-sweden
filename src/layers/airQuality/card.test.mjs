@@ -1550,6 +1550,30 @@ test("a network's own index is never shown, in the AQI view or a pollutant view"
   );
 });
 
+test('the Layers row names a network without its key while it still draws, and only another network’s answer drops it', async () => {
+  // Swedish fork: OpenAQ's own earlier readings, kept after its key went,
+  // made it look answered and left it out while it still drew them.
+  let openaq = station('openaq', CAPE_TOWN, CAPE_TOWN_VALUES);
+  let national = new Error('national down');
+  const { layer } = cardHarness({
+    openaq: () => openaq,
+    national: () => national,
+  });
+  await layer.update();
+  await flush();
+  // Its key goes; the other network still fails.
+  openaq = noKey();
+  await layer.update();
+  await flush();
+  assert.ok(layer.getStats().count > 0, 'its earlier stations stay drawn');
+  assert.equal(layer.getStats().source, 'OPENAQ · NATIONAL');
+  // Another network answers: still named, while its stations are drawn.
+  national = station('national', DURBAN, CAPE_TOWN_VALUES);
+  await layer.update();
+  await flush();
+  assert.equal(layer.getStats().source, 'OPENAQ · NATIONAL');
+});
+
 test('keyless by default the layer turns on; its Layers row says KEY REQUIRED, not UNAVAILABLE, and names the missing key', async () => {
   const { layer } = routedLayer({
     '/api/air-quality/openaq': NO_KEY_ROUTE,

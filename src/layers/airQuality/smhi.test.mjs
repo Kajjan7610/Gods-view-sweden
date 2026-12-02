@@ -453,6 +453,22 @@ test('the app’s air quality needs no key for Sweden; only OpenAQ asks for one'
   );
   assert.match(controls.summary.detail, /^SMHI · updated /);
   assert.equal(controls.summary.coverage, 'Sweden · SMHI');
+  // OpenAQ answered that it has no key: the row names the network that did.
+  assert.equal(stats.source, 'SMHI · Sweden');
+  assert.equal(layer.source, stats.source);
+});
+
+test('a network without its key is named while no other network has answered', async (t) => {
+  t.mock.method(globalThis, 'fetch', async (url) =>
+    String(url) === '/api/air-quality-se'
+      ? Response.json({ error: 'upstream' }, { status: 502 })
+      : Response.json({ error: 'no_key' }, { status: 428 }),
+  );
+  const { layer } = layerOn(createReferenceSources()['air-quality']);
+  await layer.update();
+  await flush();
+  const stats = layer.getStats();
+  assert.equal(stats.count, 0);
   assert.equal(stats.source, 'OpenAQ · Worldwide · SMHI · Sweden');
 });
 
