@@ -151,19 +151,30 @@ async function fetchGoogleNews(query, swedish, recent) {
 }
 
 // GDELT answers 429 to more than one request every five seconds per address:
-// requests wait their turn, and a 429 leaves GDELT alone for a minute.
+// requests wait their turn, at most GDELT_QUEUE_MAX of them at a time, and a
+// 429 leaves GDELT alone for a minute, also for those already waiting.
 const GDELT_SPACING_MS = 5_500;
 const GDELT_BACKOFF_MS = 60_000;
+/** Requests waiting their turn; one more is answered "unavailable" at once. */
+const GDELT_QUEUE_MAX = 3;
 let gdeltQueue = Promise.resolve();
+let gdeltWaiting = 0;
 let gdeltNextAt = 0;
 let gdeltBackoffUntil = 0;
 
 function gdeltTurn() {
-  const turn = gdeltQueue.then(async () => {
-    const wait = gdeltNextAt - Date.now();
-    if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
-    gdeltNextAt = Date.now() + GDELT_SPACING_MS;
-  });
+  gdeltWaiting += 1;
+  const turn = gdeltQueue
+    .then(async () => {
+      // GDELT is left alone: no turn to wait for (the caller looks again).
+      if (Date.now() < gdeltBackoffUntil) return;
+      const wait = gdeltNextAt - Date.now();
+      if (wait > 0) await new Promise((resolve) => setTimeout(resolve, wait));
+      gdeltNextAt = Date.now() + GDELT_SPACING_MS;
+    })
+    .finally(() => {
+      gdeltWaiting -= 1;
+    });
   gdeltQueue = turn.catch(() => {});
   return turn;
 }
@@ -177,10 +188,18 @@ async function fetchGdeltNews(query, recent) {
     sort: 'datedesc',
     timespan: `${REGIONAL_NEWS_WINDOW_HOURS}h`,
   });
-  if (Date.now() < gdeltBackoffUntil)
-    return { status: 'unavailable', query, articles: [], source: null };
+  const unavailable = {
+    status: 'unavailable',
+    query,
+    articles: [],
+    source: null,
+  };
+  if (Date.now() < gdeltBackoffUntil || gdeltWaiting >= GDELT_QUEUE_MAX)
+    return unavailable;
   try {
     await gdeltTurn();
+    // A 429 met while this request waited its turn holds it back too.
+    if (Date.now() < gdeltBackoffUntil) return unavailable;
     const payload = await fetchRegionalJson(
       `https://api.gdeltproject.org/api/v2/doc/doc?${params}`,
       { headers: { 'User-Agent': USER_AGENT }, timeoutMs: 12_000 },
@@ -195,7 +214,7 @@ async function fetchGdeltNews(query, recent) {
   } catch (error) {
     if (/\b429\b/.test(String(error?.message)))
       gdeltBackoffUntil = Date.now() + GDELT_BACKOFF_MS;
-    return { status: 'unavailable', query, articles: [], source: null };
+    return unavailable;
   }
 }
 
