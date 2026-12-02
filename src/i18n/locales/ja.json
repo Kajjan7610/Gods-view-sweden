@@ -5970,5 +5970,6 @@
   "© OpenStreetMap contributors": "© OpenStreetMap 貢献者",
   "Remove the pin at {place}": "{place}のピンを削除",
   "Loading the weather report…": "気象通報を読み込み中…",
-  "The weather report could not be read": "気象通報を読み込めませんでした"
+  "The weather report could not be read": "気象通報を読み込めませんでした",
+  "The news from Krisinformation.se could not be read": "Krisinformation.se のニュースを読み込めませんでした"
 }

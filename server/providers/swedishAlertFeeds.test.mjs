@@ -232,6 +232,51 @@ test('news that cannot be read keeps the last news and never holds back new VMAs
   }
 });
 
+test('the route says when the news was last read: null until it is, kept through a failure', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(console, 'warn', () => {});
+  const down = () => new Response('bad gateway', { status: 502 });
+  const state = { calls: {}, news: [NEWS], answers: { '/news': down } };
+  const { clock, route } = krisRoute(state);
+  // The first news read fails: no news, and never read.
+  const unread = await get(route);
+  assert.equal(unread.status, 200);
+  assert.deepEqual(unread.body.news, []);
+  assert.equal(unread.body.newsUpdatedAt, null);
+  assert.equal(unread.body.updatedAt, T0, 'the VMAs were read');
+  // Two minutes on the news is read: when, as a number.
+  delete state.answers;
+  clock.now += 2 * 60_000;
+  const read = await get(route);
+  const readAt = clock.now;
+  assert.equal(read.body.newsUpdatedAt, readAt);
+  assert.equal(read.body.news[0]?.headline, NEWS.headline);
+  // Read and empty: a time with no news, not "could not be read".
+  state.news = [];
+  clock.now += 2 * 60_000;
+  const empty = await get(route);
+  assert.deepEqual(empty.body.news, []);
+  assert.equal(empty.body.newsUpdatedAt, clock.now);
+  const emptyAt = clock.now;
+  // A later failed news read keeps the earlier time and list; the VMAs,
+  // read anew, are what `updatedAt` and `stale` speak of.
+  state.answers = { '/news': () => Response.json({}) };
+  clock.now += 2 * 60_000;
+  const failed = await get(route);
+  assert.deepEqual(failed.body.news, []);
+  assert.equal(failed.body.newsUpdatedAt, emptyAt);
+  assert.equal(failed.body.updatedAt, clock.now);
+  assert.equal(failed.body.stale, false);
+  // A failed VMA read serves the kept read stale, its news time with it.
+  state.answers = { '/vmas': down };
+  const keptAt = clock.now;
+  clock.now += 2 * 60_000;
+  const stale = await get(route);
+  assert.equal(stale.body.stale, true);
+  assert.equal(stale.body.updatedAt, keptAt);
+  assert.equal(stale.body.newsUpdatedAt, emptyAt);
+});
+
 test('a failed read leaves the source alone for a minute', async (t) => {
   t.mock.method(console, 'warn', () => {});
   const state = { calls: {}, crisisDown: true };

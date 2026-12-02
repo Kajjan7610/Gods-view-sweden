@@ -81,6 +81,9 @@ export function krisinformationProxy({ feed, fetchImpl, now } = {}) {
     if (shaped?.at !== answer.savedAt)
       shaped = {
         at: answer.savedAt,
+        // When the news was last read, null if never: an empty list then
+        // says "no news", not "news unread".
+        newsAt: answer.newsAt ?? null,
         vmas: answer.vmas
           .map((row) => normalizeMessage(row, 'vma'))
           .filter(Boolean),
@@ -104,8 +107,15 @@ export function krisinformationProxy({ feed, fetchImpl, now } = {}) {
     if (req.method !== 'GET') return json(405, { error: 'method_not_allowed' });
     if (!allow(clientKey(req))) return json(429, { error: 'rate_limited' });
     try {
-      const { vmas, news, at, stale } = await read();
-      return json(200, { vmas, news, updatedAt: at, stale: Boolean(stale) });
+      const { vmas, news, at, newsAt, stale } = await read();
+      // `updatedAt` and `stale` speak of the VMAs; `newsUpdatedAt` of the news.
+      return json(200, {
+        vmas,
+        news,
+        updatedAt: at,
+        newsUpdatedAt: newsAt,
+        stale: Boolean(stale),
+      });
     } catch {
       return json(502, { error: 'upstream_failed' });
     }

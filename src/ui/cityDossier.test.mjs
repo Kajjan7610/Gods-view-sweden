@@ -949,3 +949,90 @@ test("Kiruna's all-sky camera: near Kiruna and only while its sky is dark", asyn
   await settle();
   assert.equal(state.view.now.aurora.camera, null);
 });
+
+test('Krisinformation: "no messages" only when its news was read', async (t) => {
+  const { state, visit } = harness(t);
+  state.panelOpen = true;
+  // The server's first news read failed: no news, but no "none" either.
+  state.bodies['/api/krisinformation'] = {
+    vmas: [],
+    news: [],
+    updatedAt: NOW,
+    stale: false,
+    newsUpdatedAt: null,
+  };
+  await visit(TOWNS.arboga);
+  state.actions.setTab('now');
+  await settle();
+  assert.equal(
+    state.view.now.kris.empty,
+    'The news from Krisinformation.se could not be read',
+  );
+  // A VMA still shows, and the note still says the news is missing.
+  state.bodies['/api/krisinformation'] = {
+    ...state.bodies['/api/krisinformation'],
+    vmas: [
+      {
+        id: 'vma-1',
+        headline: 'VMA Arboga',
+        preamble: 'Stäng dörrar och fönster.',
+        published: NOW - 60_000,
+        web: 'https://www.krisinformation.se/',
+        areas: [{ type: 'Municipality', name: 'Arboga kommun' }],
+      },
+    ],
+  };
+  state.now += 11 * 60_000;
+  await visit(TOWNS.arboga);
+  assert.equal(state.view.now.kris.vmas.length, 1);
+  assert.equal(
+    state.view.now.kris.empty,
+    'The news from Krisinformation.se could not be read',
+  );
+  // The news read, with nothing for the town: now it says so.
+  state.bodies['/api/krisinformation'] = {
+    vmas: [],
+    news: [],
+    updatedAt: NOW,
+    stale: false,
+    newsUpdatedAt: NOW - 30_000,
+  };
+  state.now += 11 * 60_000;
+  await visit(TOWNS.arboga);
+  assert.equal(
+    state.view.now.kris.empty,
+    'No messages from Krisinformation.se for the town',
+  );
+});
+
+test('Krisinformation: news read hours before the alerts is not "no messages" now', async (t) => {
+  const { state, visit } = harness(t);
+  state.panelOpen = true;
+  // The alerts were read now; the news last read four hours ago, every news
+  // read since then failed.
+  state.bodies['/api/krisinformation'] = {
+    vmas: [],
+    news: [],
+    updatedAt: NOW,
+    stale: false,
+    newsUpdatedAt: NOW - 4 * 3_600_000,
+  };
+  await visit(TOWNS.arboga);
+  state.actions.setTab('now');
+  await settle();
+  assert.equal(
+    state.view.now.kris.empty,
+    'The news from Krisinformation.se could not be read',
+  );
+  // Read within ten minutes of the alerts: it stands for now.
+  state.bodies['/api/krisinformation'] = {
+    ...state.bodies['/api/krisinformation'],
+    newsUpdatedAt: NOW - 9 * 60_000,
+  };
+  state.now += 11 * 60_000;
+  await visit(TOWNS.arboga);
+  assert.equal(
+    state.view.now.kris.empty,
+    'No messages from Krisinformation.se for the town',
+  );
+});

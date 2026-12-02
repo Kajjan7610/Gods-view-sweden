@@ -6222,5 +6222,6 @@
   "© OpenStreetMap contributors": "© colaboradores de OpenStreetMap",
   "Remove the pin at {place}": "Quitar el marcador de {place}",
   "Loading the weather report…": "Cargando el parte meteorológico…",
-  "The weather report could not be read": "No se pudo leer el parte meteorológico"
+  "The weather report could not be read": "No se pudo leer el parte meteorológico",
+  "The news from Krisinformation.se could not be read": "No se pudieron leer las noticias de Krisinformation.se"
 }

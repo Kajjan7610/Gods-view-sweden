@@ -6096,5 +6096,6 @@
   "© OpenStreetMap contributors": "© OpenStreetMap-bidragsgivare",
   "Remove the pin at {place}": "Ta bort nålen vid {place}",
   "Loading the weather report…": "Hämtar väderrapporten…",
-  "The weather report could not be read": "Väderrapporten kunde inte hämtas"
+  "The weather report could not be read": "Väderrapporten kunde inte hämtas",
+  "The news from Krisinformation.se could not be read": "Nyheterna från Krisinformation.se kunde inte hämtas"
 }

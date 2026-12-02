@@ -94,13 +94,16 @@ async function getJson(fetchImpl, url, maxBytes) {
  * Krisinformation's VMAs and news as it answers them (raw rows: each part
  * reads them its own way), kept two minutes. A read stands or falls with the
  * VMAs: its `savedAt` and `fresh` are theirs. News that cannot be read is the
- * last news read (none before: none), and never holds back new VMAs.
+ * last news read (none before: none), and never holds back new VMAs;
+ * `newsAt` says when the news was last read, null until it has been, so an
+ * empty list read is told from one never read.
  */
 export function createKrisinformationFeed({
   fetchImpl = (...args) => globalThis.fetch(...args),
   now = () => Date.now(),
 } = {}) {
   let lastNews = [];
+  let lastNewsAt = null;
   const list = async (path) => {
     const url = `${KRISINFORMATION_URL}${path}`;
     const body = await getJson(fetchImpl, url, 4 * 1024 * 1024);
@@ -122,12 +125,14 @@ export function createKrisinformationFeed({
         list(`/news?days=${KRIS_NEWS_DAYS}`),
       ]);
       if (vmas.status === 'rejected') throw vmas.reason;
-      if (news.status === 'fulfilled') lastNews = news.value;
-      else
+      if (news.status === 'fulfilled') {
+        lastNews = news.value;
+        lastNewsAt = now();
+      } else
         console.warn(
           `[krisinformation] news read failed: ${news.reason?.message || news.reason}`,
         );
-      return { vmas: vmas.value, news: lastNews };
+      return { vmas: vmas.value, news: lastNews, newsAt: lastNewsAt };
     },
   });
 }

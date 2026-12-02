@@ -71,6 +71,23 @@ const LIVE_PARTS = Object.freeze([
   ['kris', msg('Crisis information')],
   ['wastewater', msg('Viruses in wastewater')],
 ]);
+/** News read longer than this before the alerts is not the town's news now. */
+const KRIS_NEWS_MAX_AGE_MS = 10 * 60_000;
+/**
+ * Whether Krisinformation's answer carries news read with its alerts. A null
+ * `newsUpdatedAt` is news never read, not none: the route answers an empty
+ * list then; after a good read it keeps that list while later reads fail.
+ * An answer without the field says nothing either way.
+ */
+function newsReadNow(answer) {
+  const readAt = answer?.newsUpdatedAt;
+  if (readAt === undefined) return true;
+  return (
+    Number.isFinite(readAt) &&
+    Number.isFinite(answer?.updatedAt) &&
+    answer.updatedAt - readAt <= KRIS_NEWS_MAX_AGE_MS
+  );
+}
 /** The wastewater viruses in the order shown. */
 const WASTEWATER_VIRUSES = Object.freeze([
   ['covid', 'COVID-19'], // i18n-ignore: disease name
@@ -568,12 +585,13 @@ export function createCityDossier({
       // Trafikverket's speed camera sites around the town.
       part(`/api/speed-cameras?lat=${lat}&lon=${lon}`, 'cameras'),
       // Krisinformation.se: alerts and news for the country, county or town.
-      part('/api/krisinformation', 'kris', (value) =>
-        messagesFor(value, {
+      part('/api/krisinformation', 'kris', (value) => ({
+        ...messagesFor(value, {
           municipality: forCity.municipality,
           county: forCity.county,
         }),
-      ),
+        newsRead: newsReadNow(value),
+      })),
       // SLU's weekly wastewater samples, for the town's own plants.
       part('/api/wastewater-se', 'wastewater', (value) =>
         wastewaterFor(value, forCity),
@@ -1927,8 +1945,10 @@ export function createCityDossier({
           .join(' · '),
         url: message.web,
       })),
-      empty:
-        kris.vmas.length || kris.news.length
+      // "No messages" only from news that was read.
+      empty: !kris.newsRead
+        ? t('The news from Krisinformation.se could not be read')
+        : kris.vmas.length || kris.news.length
           ? ''
           : t('No messages from Krisinformation.se for the town'),
     };
