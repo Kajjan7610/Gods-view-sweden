@@ -8,7 +8,7 @@
  * Source and licence names are proper names and stay as written; the rest is
  * marked for translation. Counts are rounded ("about"), since the feeds move.
  */
-import { msg, t } from '../i18n/index.js';
+import { msg, t, translateKnown } from '../i18n/index.js';
 
 const CC0 = 'CC0 1.0';
 const CC_BY = 'CC BY 4.0';
@@ -379,26 +379,12 @@ export function presentProvenanceDetails(id) {
     );
   lines.push(
     line(msg('Updates'), t(entry.updates)),
-    // A licence is either a translated phrase or names as written.
-    line(msg('Licence'), translatedOrName(entry.licence)),
+    // A licence is either a phrase marked msg(), which the catalog
+    // translates, or names as written, which it does not hold: the same rule
+    // as SVERIGE.md's table (scripts/sweden-sources.mjs).
+    line(msg('Licence'), translateKnown(entry.licence)),
   );
   return lines;
-}
-
-const PHRASES = new Set([
-  CREDIT,
-  NO_LICENCE,
-  AIR_QUALITY_LICENCE,
-  msg('EU high-value dataset, source credited'),
-  msg('Public domain (US government)'),
-  msg('Free to use, source credited'),
-  msg('No conditions apply (INSPIRE)'),
-  msg(
-    'Statistics free to use, source credited (Socialstyrelsen) · ODbL (OpenStreetMap)',
-  ),
-]);
-function translatedOrName(text) {
-  return PHRASES.has(text) ? t(text) : text;
 }
 
 /** The provider line a row's metadata shows instead of the feed's own. */

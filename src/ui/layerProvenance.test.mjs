@@ -3,6 +3,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { getCatalog, setLocale } from '../i18n/index.js';
 import {
   LAYER_STATE_TOKEN_RESERVATIONS,
   REGISTERED_LAYER_IDS,
@@ -53,6 +54,25 @@ test('own layers show SE and coverage; extended ones keep the original apart', (
   assert.equal(hasSwedishData('flights'), false);
   assert.equal(presentProvenanceMark('flights'), null);
   assert.equal(presentProvenanceDetails('flights'), null);
+});
+
+test('in Swedish every licence phrase is translated; names stay as written', (t) => {
+  t.after(() => setLocale('en'));
+  setLocale('sv');
+  const sv = getCatalog('sv');
+  // The rule SVERIGE.md's table uses (scripts/sweden-sources.mjs): the
+  // catalog's words when it has them, else the licence as written.
+  for (const [id, entry] of Object.entries(LAYER_PROVENANCE))
+    assert.equal(
+      presentProvenanceDetails(id).at(-1).text,
+      sv[entry.licence] || entry.licence,
+      id,
+    );
+  assert.match(
+    presentProvenanceDetails('electricity-prices').at(-1).text,
+    /^Fri att använda enligt Elpriset just nu/,
+  );
+  assert.equal(presentProvenanceDetails('speed-cameras').at(-1).text, 'CC0 1.0');
 });
 
 test('the Swedish filter keeps Swedish layers and any layer that is on', async () => {
