@@ -5216,7 +5216,7 @@
   "{utc} UTC · local time loading…": "UTC {utc} · 現地時刻を取得中…",
   "{n} °C": "{n} °C",
   "{n} m/s": "{n} m/s",
-  "{n} mm/h": "{n} mm/h",
+  "{n} mm last hour": "過去 1 時間 {n} mm",
   "{n} cm": "{n} cm",
   "{n} µSv/h": "{n} µSv/h",
   "{n} kr/kWh": "{n} SEK/kWh",

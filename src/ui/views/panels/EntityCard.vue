@@ -19,6 +19,8 @@ import UiCloseButton from '../../kit/UiCloseButton.vue';
 import UiIcon from '../../kit/UiIcon.vue';
 import { useCctvStore } from '../../stores/cctv.js';
 import SpotConditions from './SpotConditions.vue';
+// Swedish fork: a station measuring its own precipitation shows only that.
+import { measuresPrecipitation } from '../../spotConditions.js';
 import { shownLayerName } from '../../layerNames.js';
 import { countryName, nearestCity } from '../../../data/wikidataCities.js';
 import { reportingProviderCredit } from '../../../layers/wildlifeSightings/photoText.js';
@@ -498,7 +500,7 @@ watch(
       </div>
 
       <slot />
-      <SpotConditions v-if="Number.isFinite(card.lat) && Number.isFinite(card.lon) && !locationWithheld" :key="card.key" :lat="card.lat" :lon="card.lon" :approximate="approximatePosition(card)" :exclude-key="card.key" :settle-km="settleKm" :with-contacts="props.withContacts" />
+      <SpotConditions v-if="Number.isFinite(card.lat) && Number.isFinite(card.lon) && !locationWithheld" :key="card.key" :lat="card.lat" :lon="card.lon" :approximate="approximatePosition(card)" :exclude-key="card.key" :settle-km="settleKm" :with-contacts="props.withContacts" :own-precipitation="measuresPrecipitation(card)" />
 
       <p v-if="source" class="entity-card__source">
         <span>{{ t('Source') }}</span> {{ source }}<template v-if="ageText"> · {{ ageText }}</template>

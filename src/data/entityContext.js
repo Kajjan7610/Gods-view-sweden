@@ -417,7 +417,7 @@ const FACT_LABELS = Object.freeze({
   peoplePerKm2: msg('People per km²'),
   places: msg('Shelter places'),
   population: msg('Population'),
-  precipitationMmPerHour: msg('Precipitation'),
+  precipitationMmLastHour: msg('Precipitation'),
   priority: msg('Priority'),
   productionGWhYear: msg('Calculated production'),
   property: msg('Property'),
@@ -766,7 +766,9 @@ const SWEDISH_UNITS = Object.freeze({
   waterTempC: [1, msg('{n} °C'), '{n} °C', 1],
   windMs: [1, msg('{n} m/s'), '{n} m/s', 1],
   gustMs: [1, msg('{n} m/s'), '{n} m/s', 1],
-  precipitationMmPerHour: [1, msg('{n} mm/h'), '{n} mm/h'],
+  // An amount over the hour (SMHI's parameter 7), to a tenth as SMHI reads
+  // it and the station's map card shows it: not a rate.
+  precipitationMmLastHour: [1, msg('{n} mm last hour'), '{n} mm last hour', 1],
   waveHeightM: [1, msg('{n} m'), '{n} m', 1],
   waterLevelCmMeanWater: [0, msg('{n} cm'), '{n} cm'],
   doseRate: [3, msg('{n} µSv/h'), '{n} µSv/h', 2],

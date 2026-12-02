@@ -546,7 +546,14 @@ test('Swedish fork: the Swedish layers’ fields have labels and their own units
   assert.equal(formatFact('doseRate', 0.1).value, '0.10 µSv/h');
   assert.equal(formatFact('doseRate', 0.1).words.fixed, 2);
   assert.equal(formatFact('waveHeightM', 0.84).value, '0.8 m');
-  assert.equal(formatFact('precipitationMmPerHour', 0.2).value, '0.2 mm/h');
+  assert.equal(
+    formatFact('precipitationMmLastHour', 0.2).value,
+    '0.2 mm last hour',
+  );
+  assert.equal(
+    formatFact('precipitationMmLastHour', 0).value,
+    '0.0 mm last hour',
+  );
   assert.equal(formatFact('hectares', 1234).value, '1,234 ha');
   assert.equal(formatFact('speedKmh', 47.6).value, '48 km/h');
   assert.equal(formatFact('vehiclesPerHour', 1200).value, '1,200 vehicles/h');

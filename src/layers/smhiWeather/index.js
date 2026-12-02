@@ -507,7 +507,8 @@ export function createSmhiWeatherLayer({
           airTempC: row.airTemp,
           windMs: row.wind,
           gustMs: row.gust,
-          precipitationMmPerHour: row.precipitation,
+          // SMHI's parameter 7: the amount that fell in the last hour.
+          precipitationMmLastHour: row.precipitation,
           measured: Number.isFinite(row.updated)
             ? new Date(row.updated).toISOString()
             : null,

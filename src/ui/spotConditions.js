@@ -231,7 +231,26 @@ export function weatherLook(code) {
   return { label: msg('Mixed conditions'), icon: 'partly_cloudy_day' };
 }
 
-export function weatherFacts(now) {
+/**
+ * Swedish fork: whether a Context card measures its own precipitation (an
+ * SMHI station's last hour), so the brief's reading below it, a forecast or
+ * model value with no period of its own, is left out rather than shown
+ * as a second, different "Precipitation".
+ * @param {{facts?: Array<{field?: string}>}|null|undefined} card
+ * @returns {boolean}
+ */
+export const measuresPrecipitation = (card) =>
+  Boolean(
+    card?.facts?.some((fact) =>
+      String(fact?.field).startsWith('precipitation'),
+    ),
+  );
+
+/**
+ * The brief's weather as facts; Swedish fork: `precipitation: false` leaves
+ * its precipitation out (measuresPrecipitation).
+ */
+export function weatherFacts(now, { precipitation = true } = {}) {
   if (!now) return [];
   const facts = [];
   if (Number.isFinite(now.windKph)) {
@@ -262,7 +281,7 @@ export function weatherFacts(now) {
         ),
       }),
     });
-  if (Number.isFinite(now.precipitationMm))
+  if (precipitation && Number.isFinite(now.precipitationMm))
     facts.push({
       label: t('Precipitation'),
       value: t('{n} mm', {

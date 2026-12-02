@@ -5335,7 +5335,7 @@
   "{utc} UTC · local time loading…": "{utc} UTC · hämtar lokal tid…",
   "{n} °C": "{n} °C",
   "{n} m/s": "{n} m/s",
-  "{n} mm/h": "{n} mm/h",
+  "{n} mm last hour": "{n} mm senaste timmen",
   "{n} cm": "{n} cm",
   "{n} µSv/h": "{n} µSv/h",
   "{n} kr/kWh": "{n} kr/kWh",

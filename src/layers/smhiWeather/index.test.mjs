@@ -6,6 +6,8 @@ import test from 'node:test';
 import { bindFakeDraw } from '../../testSupport/fakeDrawPort.mjs';
 import * as picking from '../../data/pickRegistry.js';
 import { recordFacts } from '../../data/entityContext.js';
+import { getLocale, setLocale } from '../../i18n/index.js';
+import { factValue } from '../../ui/stores/entityCard.js';
 import { cssColor } from '../../render/color.js';
 import { WIND_CLASSES, classOf } from '../seaWeather/records.js';
 import { NO_READING_COLOR, temperatureColor } from '../roadWeather/records.js';
@@ -171,6 +173,38 @@ test('the Context card and the map card both tell when the station measured', as
   click(null);
   click(`${PICK}a`);
   assert.equal(cards()[0].details.at(-1), 'Measured 2026-11-04 22:30 · SMHI');
+  layer.destroy();
+});
+
+test('the Context card and the map card give the same precipitation: millimetres in the last hour, to a tenth', async (t) => {
+  const { layer, click, cards } = harness(t, [
+    station('a', { precipitation: 0 }),
+    station('b', { precipitation: 1.2 }),
+  ]);
+  layer.enable();
+  await layer.update();
+  const precipitation = (row) =>
+    recordFacts(row, { nowMs: NOW, layerId: 'smhi-weather' }).facts.find(
+      ({ label }) => label === 'Precipitation',
+    );
+  const said = () => factValue(precipitation(layer.getAnalystRecords()[0]));
+  // SMHI's parameter 7 is the amount that fell in the last hour, read to a
+  // tenth of a millimetre: not a rate, and no "0 mm/h".
+  assert.equal(said(), '0.0 mm last hour');
+  assert.equal(
+    precipitation(layer.getAnalystRecords()[1]).value,
+    '1.2 mm last hour',
+  );
+  click(`${PICK}a`);
+  assert.match(cards()[0].details.join('\n'), /, 0\.0 mm last hour$/m);
+  // The same words in Swedish, on both cards.
+  const was = getLocale();
+  t.after(() => setLocale(was));
+  setLocale('sv');
+  assert.equal(said(), '0,0 mm senaste timmen');
+  click(null);
+  click(`${PICK}a`);
+  assert.match(cards()[0].details.join('\n'), /, 0,0 mm senaste timmen$/m);
   layer.destroy();
 });
 

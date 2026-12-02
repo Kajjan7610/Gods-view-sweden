@@ -5454,7 +5454,7 @@
   "{utc} UTC · local time loading…": "{utc} UTC · caricamento ora locale…",
   "{n} °C": "{n} °C",
   "{n} m/s": "{n} m/s",
-  "{n} mm/h": "{n} mm/h",
+  "{n} mm last hour": "{n} mm nell’ultima ora",
   "{n} cm": "{n} cm",
   "{n} µSv/h": "{n} µSv/h",
   "{n} kr/kWh": "{n} SEK/kWh",

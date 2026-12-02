@@ -5330,7 +5330,7 @@
   "{utc} UTC · local time loading…": "{utc} UTC · טוען את השעה המקומית…",
   "{n} °C": "{n} °C",
   "{n} m/s": "{n} m/s",
-  "{n} mm/h": "{n} mm/h",
+  "{n} mm last hour": "{n} mm בשעה האחרונה",
   "{n} cm": "{n} cm",
   "{n} µSv/h": "{n} µSv/h",
   "{n} kr/kWh": "{n} kr/kWh",

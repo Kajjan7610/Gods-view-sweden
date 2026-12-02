@@ -5216,7 +5216,7 @@
   "{utc} UTC · local time loading…": "UTC {utc} · 正在加载当地时间…",
   "{n} °C": "{n} °C",
   "{n} m/s": "{n} m/s",
-  "{n} mm/h": "{n} mm/h",
+  "{n} mm last hour": "过去一小时 {n} mm",
   "{n} cm": "{n} cm",
   "{n} µSv/h": "{n} µSv/h",
   "{n} kr/kWh": "{n} SEK/kWh",

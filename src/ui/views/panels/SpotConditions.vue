@@ -26,6 +26,8 @@ const props = defineProps({
   excludeKey: { type: String, default: '' },
   /** How far the spot moves before the weather and hazards are read again. */
   settleKm: { type: Number, default: 1 },
+  /** Swedish fork: the item measures its own precipitation; the brief's is left out. */
+  ownPrecipitation: Boolean,
 });
 
 const store = useEntityCardStore();
@@ -148,7 +150,7 @@ const localTime = computed(() => {
 const weather = computed(() => brief.value?.weather || null);
 const look = computed(() => weatherLook(weather.value?.weatherCode));
 const round = (n) => (Number.isFinite(n) ? Math.round(n) : null);
-const facts = computed(() => weatherFacts(weather.value));
+const facts = computed(() => weatherFacts(weather.value, { precipitation: !props.ownPrecipitation }));
 
 function distance({ distanceKm: km, identity }) {
   return distanceText(km, props.approximate || approximatePosition(identity?.record));
