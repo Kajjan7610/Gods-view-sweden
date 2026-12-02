@@ -190,15 +190,27 @@ export function createPowerGridLayer({
     requestRender
       ? requestRender('power-grid-flow')
       : _viewer?.scene?.requestRender?.();
-  /** Frames are wanted while lines in view move or finish building. */
+  /**
+   * Frames are wanted while lines in view move or finish building, and only
+   * while the page shows: a hidden page keeps no ticker running.
+   */
   const framesWanted = () =>
-    _enabled && _inView && ((_flowing && !_still) || Date.now() < _settleUntil);
+    _enabled &&
+    _inView &&
+    !globalThis.document?.hidden &&
+    ((_flowing && !_still) || Date.now() < _settleUntil);
 
   function tick() {
     if (!framesWanted()) {
       clearInterval(_ticker);
       _ticker = null;
-    } else if (!globalThis.document?.hidden) frame();
+    } else frame();
+  }
+
+  /** Hidden, the ticker stops; shown again, lines drawn meanwhile finish. */
+  function onVisibilityChange() {
+    if (!globalThis.document?.hidden) _settleUntil = Date.now() + SETTLE_MS;
+    syncTicker();
   }
 
   /** Start or stop asking for frames; the tick itself only reads flags. */
@@ -321,7 +333,10 @@ export function createPowerGridLayer({
     if (_enabled) render();
   }
 
-  /** Follow, or stop following, the camera, the window and the motion wish. */
+  /**
+   * Follow, or stop following, the camera, the window, the page's
+   * visibility and the motion wish.
+   */
   function watchView(on) {
     _offCameraChanged?.();
     _offCameraMoveEnd?.();
@@ -329,12 +344,20 @@ export function createPowerGridLayer({
     clearTimeout(_resizeTimer);
     _resizeTimer = null;
     globalThis.removeEventListener?.('resize', onResize);
+    globalThis.document?.removeEventListener?.(
+      'visibilitychange',
+      onVisibilityChange,
+    );
     _motionQuery?.removeEventListener?.('change', onMotionChange);
     if (!on) return;
     const camera = _viewer?.camera;
     _offCameraChanged = camera?.changed?.addEventListener(updateInView) ?? null;
     _offCameraMoveEnd = camera?.moveEnd?.addEventListener(updateInView) ?? null;
     globalThis.addEventListener?.('resize', onResize);
+    globalThis.document?.addEventListener?.(
+      'visibilitychange',
+      onVisibilityChange,
+    );
     _motionQuery ??= globalThis.matchMedia?.(REDUCED_MOTION_QUERY) ?? null;
     _motionQuery?.addEventListener?.('change', onMotionChange);
     _still = _motionQuery?.matches === true;

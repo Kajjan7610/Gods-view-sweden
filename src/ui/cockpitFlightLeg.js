@@ -91,6 +91,7 @@ export function createCockpitFlightLeg({
   fetchImpl = (...args) => globalThis.fetch(...args),
   now = () => Date.now(),
   windowRef = globalThis.window,
+  documentRef = globalThis.document,
 }) {
   let destroyed = false;
   let active = false;
@@ -103,6 +104,8 @@ export function createCockpitFlightLeg({
   const weather = new Map();
   /** The airport each aircraft was followed from on the board. */
   const hints = new Map();
+  /** A hidden page (another tab in front) is not read for. */
+  const hidden = () => documentRef?.visibilityState === 'hidden';
 
   function trackedInfo() {
     if (!subject) return null;
@@ -225,11 +228,21 @@ export function createCockpitFlightLeg({
       void read();
     }
     tick = setInterval(() => {
+      // A hidden page reads and draws nothing; it catches up when shown.
+      if (hidden()) return;
       if (now() - readAt >= REFRESH_MS) void read();
       else render();
     }, TICK_MS);
   }
+
+  /** Shown again: read now if the rows are a turn old, else move the clocks. */
+  function onVisibility() {
+    if (!active || hidden()) return;
+    if (now() - readAt >= REFRESH_MS) void read();
+    else render();
+  }
   windowRef?.addEventListener?.('gev:cockpit-mode-changed', onCockpit);
+  documentRef?.addEventListener?.('visibilitychange', onVisibility);
   const removeLocale = onLocaleChange(render);
 
   return {
@@ -243,6 +256,7 @@ export function createCockpitFlightLeg({
       request?.abort();
       clearInterval(tick);
       windowRef?.removeEventListener?.('gev:cockpit-mode-changed', onCockpit);
+      documentRef?.removeEventListener?.('visibilitychange', onVisibility);
       removeLocale?.();
       publish(null);
     },

@@ -289,6 +289,55 @@ test('chevrons ask for frames only while lines with a flow are in view', async (
   assert.equal(framesIn(660), 10, 'on again');
 });
 
+test('a hidden page keeps no chevron ticker running', async (t) => {
+  mockClock(t);
+  // The page, as far as the layer looks at it: whether it is hidden (each
+  // look counted) and its visibility listeners.
+  const page = { isHidden: false, looks: 0, listeners: new Set() };
+  const was = Object.getOwnPropertyDescriptor(globalThis, 'document');
+  globalThis.document = {
+    get hidden() {
+      page.looks += 1;
+      return page.isHidden;
+    },
+    addEventListener: (type, listener) => page.listeners.add(listener),
+    removeEventListener: (type, listener) => page.listeners.delete(listener),
+  };
+  t.after(() => {
+    if (was) Object.defineProperty(globalThis, 'document', was);
+    else delete globalThis.document;
+  });
+  const show = (hidden) => {
+    page.isHidden = hidden;
+    for (const listener of page.listeners) listener();
+  };
+  const camera = fakeCamera();
+  const { layer, state } = harness(
+    t,
+    { getSnapshot: async () => snapshot() },
+    { camera },
+  );
+  const framesIn = (ms) => {
+    state.frames = 0;
+    t.mock.timers.tick(ms);
+    return state.frames;
+  };
+  layer.enable();
+  await layer.update();
+  assert.equal(framesIn(330), 5);
+  // Hidden: the interval stops, so nothing runs at all, not even a look.
+  show(true);
+  page.looks = 0;
+  assert.equal(framesIn(5000), 0);
+  assert.equal(page.looks, 0, 'no tick while hidden');
+  // Shown again: the chevrons move on.
+  show(false);
+  assert.equal(framesIn(660), 10);
+  // The listener goes with the layer.
+  layer.disable();
+  assert.equal(page.listeners.size, 0);
+});
+
 test('the camera is read on its events, never by the tick', async (t) => {
   mockClock(t);
   const camera = fakeCamera();

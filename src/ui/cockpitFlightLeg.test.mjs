@@ -126,3 +126,84 @@ test('the cockpit asks at the route ends and the board hint, and clears on exit'
   assert.equal(published.at(-1), null);
   card.destroy();
 });
+
+test('a hidden page reads nothing; shown again it reads if the rows are a turn old', async (t) => {
+  t.mock.timers.enable({ apis: ['setInterval'] });
+  const windowRef = new EventTarget();
+  const page = { hidden: false, listeners: new Map() };
+  let clock = NOW;
+  const urls = [];
+  const card = createCockpitFlightLeg({
+    dataManager: {
+      layers: new Map([
+        [
+          'flights',
+          {
+            module: {
+              getTrackedInfo: () => ({
+                icao24: 'abc123',
+                callsign: 'SAS1427',
+                origin: 'ARN',
+              }),
+            },
+          },
+        ],
+      ]),
+    },
+    publish: () => {},
+    fetchImpl: async (url) => {
+      urls.push(String(url).split('?')[0]);
+      return new Response(JSON.stringify({ legs: [] }));
+    },
+    now: () => clock,
+    windowRef,
+    documentRef: {
+      get visibilityState() {
+        return page.hidden ? 'hidden' : 'visible';
+      },
+      addEventListener: (type, listener) => page.listeners.set(type, listener),
+      removeEventListener: (type) => page.listeners.delete(type),
+    },
+  });
+  t.after(() => card.destroy());
+  const flightReads = () =>
+    urls.filter((url) => url === '/api/airport-flight').length;
+  /** Half-minute turns of the card's clock, with the time moving on. */
+  const turns = async (count) => {
+    for (let i = 0; i < count; i += 1) {
+      clock += 30_000;
+      t.mock.timers.tick(30_000);
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+  };
+  windowRef.dispatchEvent(
+    new CustomEvent('gev:cockpit-mode-changed', {
+      detail: { active: true, subjectId: 'abc123', layerId: 'flights' },
+    }),
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(flightReads(), 1);
+  // Hidden for five minutes: nothing is read.
+  page.hidden = true;
+  page.listeners.get('visibilitychange')?.();
+  await turns(10);
+  assert.equal(flightReads(), 1);
+  // Shown again: the rows are old, read now.
+  page.hidden = false;
+  page.listeners.get('visibilitychange')?.();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(flightReads(), 2);
+  // A quick look away and back reads nothing more.
+  page.hidden = true;
+  page.listeners.get('visibilitychange')?.();
+  await turns(1);
+  page.hidden = false;
+  page.listeners.get('visibilitychange')?.();
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(flightReads(), 2);
+  // Shown, the two-minute turn reads as before.
+  await turns(3);
+  assert.equal(flightReads(), 3);
+  card.destroy();
+  assert.equal(page.listeners.has('visibilitychange'), false);
+});
