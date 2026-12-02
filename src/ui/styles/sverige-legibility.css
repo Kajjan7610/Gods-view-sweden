@@ -429,3 +429,30 @@ body.mobile-shell[data-mobile-sheet='layers']
   min-height: 0;
   max-height: none;
 }
+
+/* Swedish fork: the search field shows the app's keyboard focus ring
+   (foundation.css). The Omnibar takes the ring off its input for the
+   field's own cyan edge, which the docked layout (omnibar-dock.css) thins
+   to a 1px border: focus there was hard to see. The ring goes round the
+   whole field. */
+#gev-omnibar .omnibar-field:has(> #gev-omnibar-input:focus-visible) {
+  outline: 2px solid var(--text-primary);
+  outline-offset: 2px;
+}
+
+/* Swedish fork: a Context tile's name breaks a word only where it
+   hyphenates, in the page's language (<html lang>, src/i18n/locale.js), as
+   translated layer names do (radio.css); before, the name split anywhere
+   ("Kraftsystem|et"). On a phone, whose tiles are narrow, the name also
+   takes the tile's whole width under its dot and icon instead of the
+   ~54px beside them. */
+html:not([lang='en']) .view-context__tile-name {
+  hyphens: auto;
+  hyphenate-limit-chars: 8 4 4;
+}
+body.mobile-shell .view-context__tile-name {
+  flex-wrap: wrap;
+}
+body.mobile-shell .view-context__tile-name > span:last-child {
+  flex: 1 1 100%;
+}
