@@ -512,7 +512,8 @@ export function createPopulationGridLayer({
 
     /**
      * The summed squares shown, each at its middle, with its rounded people
-     * and people per km². The 1 km squares are never handed out.
+     * and people per km², the grid's year, and the source its card credits
+     * (once, as its source line). The 1 km squares are never handed out.
      */
     getAnalystRecords(maxCount = 1500) {
       if (!_enabled || !(_level > 1)) return [];
@@ -526,6 +527,8 @@ export function createPopulationGridLayer({
           fewerThan5: square.people === null,
           peoplePerKm2: shownDensity(square),
           densityClass: classLabel(square.cls),
+          // SCB's grid as of 31 December of this year.
+          statisticsYear: GRID_YEAR,
           source: t('Processed from SCB data'),
         }),
       });

@@ -4635,10 +4635,8 @@
   "NATIONAL PARK · {name}": "NATIONALPARK · {name}",
   "NATURE RESERVE · {name}": "NATURRESERVAT · {name}",
   "CULTURE RESERVE · {name}": "KULTURRESERVAT · {name}",
-  "{area} km²": "{area} km²",
   "{area} ha": "{area} ha",
   "protected since {year}": "skyddat sedan {year}",
-  "Skyddad natur ↗ · click card to open": "Skyddad natur ↗ · klicka på kortet för att öppna",
   "Source: Naturvårdsverket": "Källa: Naturvårdsverket",
   "Open {name} in Skyddad natur": "Öppna {name} i Skyddad natur",
   "National park": "Nationalpark",
@@ -5492,7 +5490,7 @@
   "{value} m above sea level": "{value} m över havet",
   "Text from Wikipedia (CC BY-SA 4.0)": "Text från Wikipedia (CC BY-SA 4.0)",
   "Town ({name})": "Tätorten ({name})",
-  "Municipality": "Kommunen",
+  "Municipality": "Kommun",
   "Women / men": "Kvinnor / män",
   "Mean age": "Medelålder",
   "{value} years": "{value} år",
@@ -6099,5 +6097,7 @@
   "The weather report could not be read": "Väderrapporten kunde inte hämtas",
   "The news from Krisinformation.se could not be read": "Nyheterna från Krisinformation.se kunde inte hämtas",
   "Precision": "Noggrannhet",
+  "Open in Skyddad natur ↗": "Öppna i Skyddad natur ↗",
+  "population|Municipality": "Kommunen",
   "Map data {date}": "Kartdata {date}"
 }

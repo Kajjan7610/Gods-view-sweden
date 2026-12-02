@@ -4709,10 +4709,8 @@
   "NATIONAL PARK · {name}": "פארק לאומי · {name}",
   "NATURE RESERVE · {name}": "שמורת טבע · {name}",
   "CULTURE RESERVE · {name}": "שמורת תרבות · {name}",
-  "{area} km²": "{area} km²",
   "{area} ha": "{area} ha",
   "protected since {year}": "מוגן מאז {year}",
-  "Skyddad natur ↗ · click card to open": "Skyddad natur ↗ · לחץ על הכרטיס לפתיחה",
   "Source: Naturvårdsverket": "מקור: Naturvårdsverket",
   "Open {name} in Skyddad natur": "פתח את {name} ב-Skyddad natur",
   "National park": "פארק לאומי",
@@ -6225,5 +6223,7 @@
   "The weather report could not be read": "לא ניתן לקרוא את דיווח מזג האוויר",
   "The news from Krisinformation.se could not be read": "לא ניתן לקרוא את החדשות מ-Krisinformation.se",
   "Precision": "דיוק",
+  "Open in Skyddad natur ↗": "פתח ב-Skyddad natur ↗",
+  "population|Municipality": "רשות מקומית",
   "Map data {date}": "נתוני מפה {date}"
 }

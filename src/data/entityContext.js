@@ -495,6 +495,13 @@ const LAYER_FACT_LABELS = Object.freeze({
   'river-flow': Object.freeze({ flow: msg('Water flow') }),
   'polisen-events': Object.freeze({ location: msg('Precision') }),
 });
+/**
+ * Swedish fork: a field one layer's card shows elsewhere, not as a fact. A
+ * population square's `source` is its card's source line already.
+ */
+const LAYER_HIDDEN_FACTS = Object.freeze({
+  'population-grid': new Set(['source']),
+});
 
 /** Items a layer lists beside its main kind, told apart by a record field. */
 const RECORD_KINDS = Object.freeze({
@@ -687,7 +694,9 @@ const CODE_WORDS = Object.freeze({
 /**
  * Swedish fork: the units of the Swedish layers' record fields, named field
  * by field so no suffix rule reaches an upstream layer's field. Each is
- * `[decimals, unit message, its English, fixed decimals]`.
+ * `[decimals, unit message, its English, fixed decimals]`; with more
+ * decimals than fixed ones, a value keeps those it has (SSM's dose rates
+ * have two or three).
  */
 const SWEDISH_UNITS = Object.freeze({
   airTempC: [1, msg('{n} °C'), '{n} °C', 1],
@@ -698,7 +707,7 @@ const SWEDISH_UNITS = Object.freeze({
   precipitationMmPerHour: [1, msg('{n} mm/h'), '{n} mm/h'],
   waveHeightM: [1, msg('{n} m'), '{n} m', 1],
   waterLevelCmMeanWater: [0, msg('{n} cm'), '{n} cm'],
-  doseRate: [2, msg('{n} µSv/h'), '{n} µSv/h', 2],
+  doseRate: [3, msg('{n} µSv/h'), '{n} µSv/h', 2],
   sekPerKwhNow: [2, msg('{n} kr/kWh'), '{n} kr/kWh', 2],
   sekPerKwhTodayMean: [2, msg('{n} kr/kWh'), '{n} kr/kWh', 2],
   sekPerKwhTomorrowMean: [2, msg('{n} kr/kWh'), '{n} kr/kWh', 2],
@@ -779,6 +788,12 @@ function swedishFact(field, value) {
     const n = field === 'peakCurrentKa' ? Math.abs(number) : number;
     // `|| 0` turns a rounded -0 into 0, so "-0.0 °C" never shows.
     const shown = roundTo(n, digits) || 0;
+    // The UI shows exactly the words' decimals: the fixed ones, or more
+    // where the value has them (0.054 µSv/h, never 0.05).
+    const places =
+      fixed === undefined
+        ? undefined
+        : Math.max(fixed, (String(shown).split('.')[1] ?? '').length);
     return said(
       english.replace(
         '{n}',
@@ -789,7 +804,7 @@ function swedishFact(field, value) {
       ),
       message,
       { n: shown },
-      fixed === undefined ? undefined : { fixed },
+      places === undefined ? undefined : { fixed: places },
     );
   }
   // Metres below a kilometre, as the shelter card shows the distance.
@@ -1002,6 +1017,8 @@ export function recordFacts(
     if (
       field.startsWith('__gev') ||
       HIDDEN_FACTS.has(field) ||
+      // Swedish fork: a field this layer's card shows elsewhere.
+      LAYER_HIDDEN_FACTS[layerId]?.has(field) ||
       seen.has(field) ||
       linksAs(field, record[field])
     )

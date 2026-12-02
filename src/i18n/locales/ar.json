@@ -5067,10 +5067,8 @@
   "NATIONAL PARK · {name}": "منتزه وطني · {name}",
   "NATURE RESERVE · {name}": "محمية طبيعية · {name}",
   "CULTURE RESERVE · {name}": "محمية ثقافية · {name}",
-  "{area} km²": "{area} كم²",
   "{area} ha": "{area} هكتار",
   "protected since {year}": "محمية منذ {year}",
-  "Skyddad natur ↗ · click card to open": "Skyddad natur ↗ · انقر على البطاقة لفتحها",
   "Source: Naturvårdsverket": "المصدر: Naturvårdsverket",
   "Open {name} in Skyddad natur": "افتح {name} في Skyddad natur",
   "National park": "منتزه وطني",
@@ -6603,5 +6601,7 @@
   "The weather report could not be read": "تعذّرت قراءة تقرير الطقس",
   "The news from Krisinformation.se could not be read": "تعذّرت قراءة أخبار Krisinformation.se",
   "Precision": "الدقة",
+  "Open in Skyddad natur ↗": "افتح في Skyddad natur ↗",
+  "population|Municipality": "البلدية",
   "Map data {date}": "بيانات الخريطة {date}"
 }

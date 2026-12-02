@@ -4527,10 +4527,8 @@
   "NATIONAL PARK · {name}": "國家公園 · {name}",
   "NATURE RESERVE · {name}": "自然保護區 · {name}",
   "CULTURE RESERVE · {name}": "文化保護區 · {name}",
-  "{area} km²": "{area} 平方公里",
   "{area} ha": "{area} 公頃",
   "protected since {year}": "自 {year} 年起受保護",
-  "Skyddad natur ↗ · click card to open": "Skyddad natur ↗ · 點擊卡片打開",
   "Source: Naturvårdsverket": "來源: Naturvårdsverket",
   "Open {name} in Skyddad natur": "在 Skyddad natur 中打開 {name}",
   "National park": "國家公園",
@@ -5973,5 +5971,7 @@
   "The weather report could not be read": "無法讀取天氣報告",
   "The news from Krisinformation.se could not be read": "無法讀取 Krisinformation.se 的新聞",
   "Precision": "精度",
+  "Open in Skyddad natur ↗": "在 Skyddad natur 中打開 ↗",
+  "population|Municipality": "市鎮",
   "Map data {date}": "地圖數據 {date}"
 }

@@ -4527,10 +4527,8 @@
   "NATIONAL PARK · {name}": "国立公園 · {name}",
   "NATURE RESERVE · {name}": "自然保護区 · {name}",
   "CULTURE RESERVE · {name}": "文化保護区 · {name}",
-  "{area} km²": "{area} km²",
   "{area} ha": "{area} ha",
   "protected since {year}": "{year} 年から保護",
-  "Skyddad natur ↗ · click card to open": "Skyddad natur ↗ · カードをクリックして開く",
   "Source: Naturvårdsverket": "出典: Naturvårdsverket",
   "Open {name} in Skyddad natur": "{name} を Skyddad natur で開く",
   "National park": "国立公園",
@@ -5973,5 +5971,7 @@
   "The weather report could not be read": "気象通報を読み込めませんでした",
   "The news from Krisinformation.se could not be read": "Krisinformation.se のニュースを読み込めませんでした",
   "Precision": "精度",
+  "Open in Skyddad natur ↗": "Skyddad natur で開く ↗",
+  "population|Municipality": "基礎自治体",
   "Map data {date}": "地図データ {date}"
 }

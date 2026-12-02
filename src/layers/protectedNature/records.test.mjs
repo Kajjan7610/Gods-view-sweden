@@ -75,10 +75,12 @@ test('a card names the area, its size and age, and its source', () => {
   assert.equal(card.title, 'NATIONAL PARK · Fulufjället');
   assert.deepEqual(card.details, [
     'Älvdalen',
-    '384 km² · protected since 2002',
-    'Skyddad natur ↗ · click card to open',
+    '38,441 ha · protected since 2002',
+    'Open in Skyddad natur ↗',
     'Source: Naturvårdsverket',
   ]);
+  // Nothing to "click" on a touch screen: the link line names no gesture.
+  assert.ok(card.details.every((line) => !/click|tap/i.test(line)));
   assert.equal(card.accessibilityLabel, 'Open Fulufjället in Skyddad natur');
   assert.equal(card.accent, '#1b5e20');
 
@@ -187,7 +189,7 @@ test('a ban card tells its reason, its period and its county', () => {
     'Örebro län',
     'Bird protection · No entry April 15 – July 15',
     '1.9 ha',
-    'Skyddad natur ↗ · click card to open',
+    'Open in Skyddad natur ↗',
     'Source: Naturvårdsverket',
   ]);
   assert.equal(card.accent, '#f4511e');
@@ -213,7 +215,7 @@ test('a Natura 2000 card tells its directives and site code', () => {
   assert.equal(card.title, 'NATURA 2000 · Agön-Kråkön');
   assert.deepEqual(card.details, [
     'Hudiksvall',
-    '46 km² · in Natura 2000 since 2000',
+    '4,622 ha · in Natura 2000 since 2000',
     'Birds and Habitats Directives (SPA/SCI) · SE0630068',
     'Source: Naturvårdsverket',
   ]);
@@ -221,12 +223,19 @@ test('a Natura 2000 card tells its directives and site code', () => {
   assert.equal(card.accent, '#1e88e5');
 });
 
-test('an area under 1 000 ha is told in hectares, a larger one in km²', () => {
+test('an area is told in hectares at every size, as the register gives it', () => {
   assert.equal(areaText(999), '999 ha');
-  assert.equal(areaText(1000), '10 km²');
+  // The unit the Context card shows too, so one area is not 18 km² on one
+  // card and 1,806 ha on the other.
+  assert.equal(areaText(1806), '1,806 ha');
+  assert.equal(areaText(38441), '38,441 ha');
   assert.equal(areaText(Number.NaN), '');
-  // A skerry is never "0 ha".
-  assert.equal(areaText(0), 'under 0.1 ha');
-  assert.equal(areaText(0.05), 'under 0.1 ha');
-  assert.equal(areaText(0.1), '0.1 ha');
+  // An area kept as 0 ha is never "0 ha", and only as small as its rounding
+  // says: whole hectares for a reserve, tenths for a ban or Natura 2000.
+  assert.equal(areaText(0), 'under 0.5 ha');
+  assert.equal(areaText(0, 'nr'), 'under 0.5 ha');
+  assert.equal(areaText(1, 'np'), '1 ha');
+  assert.equal(areaText(0, 'ban'), 'under 0.05 ha');
+  assert.equal(areaText(0, 'n2k'), 'under 0.05 ha');
+  assert.equal(areaText(0.1, 'ban'), '0.1 ha');
 });

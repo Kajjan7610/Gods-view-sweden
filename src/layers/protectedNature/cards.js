@@ -38,15 +38,38 @@ const CARD_BASE = Object.freeze({
 });
 
 /**
- * An area in hectares as "38,441 ha" or, from 1 000 ha, "384 km²"; a skerry
- * under a tenth of a hectare as "under 0.1 ha", never "0 ha".
+ * The most an area the snapshot keeps as 0 ha can be: the national parks'
+ * and reserves' hectares are kept whole, the Natura 2000 areas' and bans'
+ * to a tenth below 10 ha (scripts/build-protected-nature.mjs).
  */
-export function areaText(hectares) {
+const ROUNDED_TO_ZERO_BELOW = Object.freeze({ n2k: 0.05, ban: 0.05 });
+const roundedToZeroBelow = (kind) => ROUNDED_TO_ZERO_BELOW[kind] ?? 0.5;
+
+/**
+ * An area in hectares as the register gives it, "38,441 ha", at every size,
+ * on its map card and its Context card alike; one the snapshot rounded to
+ * 0 as "under 0.5 ha" (whole hectares) or "under 0.05 ha" (tenths), never
+ * "0 ha".
+ * @param {number} hectares The snapshot's `h`.
+ * @param {string} [kind] The snapshot's `t`; whole hectares when not given.
+ */
+export function areaText(hectares, kind) {
   if (!Number.isFinite(hectares)) return '';
-  if (hectares < 0.1) return t('under {area} ha', { area: formatNumber(0.1) });
-  return hectares >= 1000
-    ? t('{area} km²', { area: formatNumber(Math.round(hectares / 100)) })
-    : t('{area} ha', { area: formatNumber(hectares) });
+  const least = roundedToZeroBelow(kind);
+  if (hectares < least)
+    return t('under {area} ha', { area: formatNumber(least) });
+  return t('{area} ha', { area: formatNumber(hectares) });
+}
+
+/**
+ * An area's hectares for its Context record: the figure, or, for one the
+ * snapshot rounded to 0, the same words as its map card; null without one.
+ */
+export function areaFact(area) {
+  if (!Number.isFinite(area?.h)) return null;
+  return area.h < roundedToZeroBelow(area.t)
+    ? areaText(area.h, area.t)
+    : area.h;
 }
 
 /**
@@ -73,13 +96,13 @@ function kindDetails(area) {
       [BAN_REASONS[area.s] ? t(BAN_REASONS[area.s]) : '', banPeriodText(area.p)]
         .filter(Boolean)
         .join(' · '),
-      areaText(area.h),
+      areaText(area.h, area.t),
     ];
   if (area.t === 'n2k')
     return [
       area.k,
       [
-        areaText(area.h),
+        areaText(area.h, area.t),
         Number.isFinite(area.y)
           ? t('in Natura 2000 since {year}', { year: area.y })
           : '',
@@ -93,7 +116,7 @@ function kindDetails(area) {
   return [
     area.k,
     [
-      areaText(area.h),
+      areaText(area.h, area.t),
       Number.isFinite(area.y)
         ? t('protected since {year}', { year: area.y })
         : '',
@@ -111,7 +134,8 @@ function kindDetails(area) {
 export function buildAreaCard(area, { linkable = false } = {}) {
   const details = [
     ...kindDetails(area),
-    ...(linkable ? [t('Skyddad natur ↗ · click card to open')] : []),
+    // Named by no gesture: a card is clicked with a mouse, tapped on a phone.
+    ...(linkable ? [t('Open in Skyddad natur ↗')] : []),
     t('Source: Naturvårdsverket'),
   ].filter(Boolean);
   const title = t(KIND_TITLES[area.t] ?? KIND_TITLES.nr, { name: area.n });

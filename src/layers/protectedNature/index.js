@@ -17,6 +17,7 @@ import {
 } from './records.js';
 import {
   PROTECTED_NATURE_OVERLAY_SOURCE_ID,
+  areaFact,
   banPeriodText,
   buildAreaCard,
 } from './cards.js';
@@ -611,7 +612,8 @@ export function createProtectedNatureLayer({
                 banPeriod: banPeriodText(area.p) || null,
               }
             : { municipality: area.k || null }),
-          hectares: Number.isFinite(area.h) ? area.h : null,
+          // An area kept as 0 ha reads as on its card: "under 0.5 ha".
+          hectares: areaFact(area),
           ...(area.t === 'ban'
             ? {}
             : area.t === 'n2k'

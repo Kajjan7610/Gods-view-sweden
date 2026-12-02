@@ -4851,10 +4851,8 @@
   "NATIONAL PARK · {name}": "НАЦІОНАЛЬНИЙ ПАРК · {name}",
   "NATURE RESERVE · {name}": "ПРИРОДНИЙ ЗАПОВІДНИК · {name}",
   "CULTURE RESERVE · {name}": "КУЛЬТУРНИЙ ЗАПОВІДНИК · {name}",
-  "{area} km²": "{area} км²",
   "{area} ha": "{area} га",
   "protected since {year}": "під охороною з {year}",
-  "Skyddad natur ↗ · click card to open": "Skyddad natur ↗ · натисніть картку, щоб відкрити",
   "Source: Naturvårdsverket": "Джерело: Naturvårdsverket",
   "Open {name} in Skyddad natur": "Відкрити {name} у Skyddad natur",
   "National park": "Національний парк",
@@ -6351,5 +6349,7 @@
   "The weather report could not be read": "Не вдалося завантажити зведення погоди",
   "The news from Krisinformation.se could not be read": "Не вдалося завантажити новини Krisinformation.se",
   "Precision": "Точність",
+  "Open in Skyddad natur ↗": "Відкрити у Skyddad natur ↗",
+  "population|Municipality": "Комуна",
   "Map data {date}": "Картографічні дані від {date}"
 }

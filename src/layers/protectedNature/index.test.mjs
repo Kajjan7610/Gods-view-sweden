@@ -8,6 +8,8 @@ import { bindFakeDraw } from '../../testSupport/fakeDrawPort.mjs';
 import { fakeCameraPort } from '../../testSupport/fakeCameraPort.mjs';
 import { cssColor } from '../../render/color.js';
 import * as picking from '../../data/pickRegistry.js';
+import { recordFacts } from '../../data/entityContext.js';
+import { setLocale, t as translate } from '../../i18n/index.js';
 import {
   AREA_KINDS,
   PROTECTED_NATURE_LAYER_ID,
@@ -302,7 +304,7 @@ test('a ban card opens its protected area; a Natura 2000 card opens nothing', as
   [card] = shown.get('protected-nature');
   assert.equal(card.title, 'NATURA 2000 · Area SE0110001');
   assert.equal(card.activate, undefined);
-  assert.ok(!card.details.includes('Skyddad natur ↗ · click card to open'));
+  assert.ok(!card.details.includes('Open in Skyddad natur ↗'));
   state.hit = { sourceId: 'protected-nature', entryId: card.id };
   state.click();
   assert.equal(opened.length, 1);
@@ -456,6 +458,72 @@ test('the areas shown are records at their boxes’ middles', async (t) => {
   assert.equal(layer.getAnalystRecords(2).length, 2);
   layer.disable();
   assert.deepEqual(layer.getAnalystRecords(), []);
+});
+
+test('the map card and the Context card tell an area in the same unit', async (t) => {
+  const { layer, shown } = harness(t);
+  layer.enable();
+  await layer.update();
+  const [park] = layer.getAnalystRecords();
+  const area = recordFacts(park, { layerId: PROTECTED_NATURE_LAYER_ID }).facts.find(
+    ({ field }) => field === 'hectares',
+  );
+  assert.equal(area.value, '1,962 ha');
+  layer.setParams({ nvrid: '2000001' });
+  const [card] = shown.get('protected-nature');
+  assert.ok(
+    card.details.includes('1,962 ha · protected since 1993'),
+    card.details.join(' | '),
+  );
+});
+
+test('an area the snapshot keeps as 0 ha reads the same true words on both cards', async (t) => {
+  // A reserve's hectares are kept whole, a ban's to a tenth: 0 is under
+  // 0.5 ha for the one and under 0.05 ha for the other, never "0 ha".
+  const islet = Object.assign(area('2000009', 'nr', 18.22, 59.22), { h: 0 });
+  const { layer, shown } = harness(t, { extras: [islet, { ...BAN, h: 0 }] });
+  layer.enable();
+  await layer.update();
+  const both = (id) => {
+    const record = layer.getAnalystRecords().find((row) => row.id === id);
+    const fact = recordFacts(record, {
+      layerId: PROTECTED_NATURE_LAYER_ID,
+    }).facts.find(({ field }) => field === 'hectares');
+    layer.setParams({ nvrid: id });
+    const [card] = shown.get('protected-nature');
+    return [fact?.value, card.details.find((line) => / ha\b/.test(line))];
+  };
+  assert.deepEqual(both('2000009'), [
+    'under 0.5 ha',
+    'under 0.5 ha · protected since 1993',
+  ]);
+  assert.deepEqual(both('tf1935789'), ['under 0.05 ha', 'under 0.05 ha']);
+  await setLocale('sv');
+  try {
+    assert.deepEqual(both('2000009'), [
+      'under 0,5 ha',
+      'under 0,5 ha · skyddat sedan 1993',
+    ]);
+  } finally {
+    await setLocale('en');
+  }
+});
+
+test('a municipality fact is labelled "Kommun" in Swedish', async (t) => {
+  const { layer } = harness(t);
+  layer.enable();
+  await layer.update();
+  const [park] = layer.getAnalystRecords();
+  const { label } = recordFacts(park, {
+    layerId: PROTECTED_NATURE_LAYER_ID,
+  }).facts.find(({ field }) => field === 'municipality');
+  await setLocale('sv');
+  try {
+    // Not "Kommunen Håbo": the label of a fact, like "Län".
+    assert.equal(translate(label), 'Kommun');
+  } finally {
+    await setLocale('en');
+  }
 });
 
 test('a read the camera overtakes is no failure; one cut off by switching off is', async (t) => {

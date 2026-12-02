@@ -1138,7 +1138,9 @@ export function createCityDossier({
       });
     if (municipality?.population)
       rows.push({
-        label: t('Municipality'),
+        // Whose count it is, paired with the town's row ("Kommunen" beside
+        // "Tätorten"), not the cards' bare fact label.
+        label: t('Municipality', { context: 'population' }),
         value: whole(municipality.population.value),
         // SCB's monthly count names its month; Kolada's its year.
         detail: Number.isFinite(municipality.population.month)

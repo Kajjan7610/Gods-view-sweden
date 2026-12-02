@@ -7,6 +7,7 @@ import { bindFakeDraw } from '../../testSupport/fakeDrawPort.mjs';
 import { fakeCameraPort } from '../../testSupport/fakeCameraPort.mjs';
 import { cssColor } from '../../render/color.js';
 import * as picking from '../../data/pickRegistry.js';
+import { describeEntity } from '../../data/entityContext.js';
 import {
   DENSITY_CLASSES,
   POPULATION_GRID_LAYER_ID,
@@ -201,6 +202,31 @@ test('a wide view draws summed squares with a card of rounded people', async (t)
   assert.ok(records[1].lat > 59 && records[1].lon > 17);
   layer.disable();
   assert.equal(state.click, null, 'no clicks while off');
+});
+
+test("a summed square's Context card has one source line and the grid's year", async (t) => {
+  const { layer } = harness(t, { rect: WIDE });
+  layer.enable();
+  await layer.update();
+  const [, square] = layer.getAnalystRecords();
+  const card = describeEntity(null, {
+    layerId: POPULATION_GRID_LAYER_ID,
+    id: square.id,
+    record: square,
+  });
+  // Processed data, named as SCB asks, once: on the card's source line.
+  assert.equal(card.source, 'Processed from SCB data');
+  assert.deepEqual(
+    card.facts.filter(({ value }) => value === card.source),
+    [],
+  );
+  // The year the map card says the grid is from (end of 2025).
+  assert.deepEqual(
+    card.facts
+      .filter(({ field }) => field === 'statisticsYear')
+      .map(({ label, value }) => [label, value]),
+    [['Statistics year', '2025']],
+  );
 });
 
 test('zooming in reads again at the finer square size', async (t) => {

@@ -541,7 +541,10 @@ test('Swedish fork: the Swedish layers’ fields have labels and their own units
   assert.equal(formatFact('squareKm', 10).value, '10 km');
   // The current's size; its sign is the stroke's kind.
   assert.equal(formatFact('peakCurrentKa', -23.44).value, '23.4 kA');
-  assert.equal(formatFact('doseRate', 0.115).value, '0.12 µSv/h');
+  // A dose rate to SSM's two or three decimals, as on its map card.
+  assert.equal(formatFact('doseRate', 0.115).value, '0.115 µSv/h');
+  assert.equal(formatFact('doseRate', 0.1).value, '0.10 µSv/h');
+  assert.equal(formatFact('doseRate', 0.1).words.fixed, 2);
   assert.equal(formatFact('waveHeightM', 0.84).value, '0.8 m');
   assert.equal(formatFact('precipitationMmPerHour', 0.2).value, '0.2 mm/h');
   assert.equal(formatFact('hectares', 1234).value, '1,234 ha');

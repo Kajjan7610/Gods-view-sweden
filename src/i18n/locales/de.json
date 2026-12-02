@@ -4635,10 +4635,8 @@
   "NATIONAL PARK · {name}": "NATIONALPARK · {name}",
   "NATURE RESERVE · {name}": "NATURSCHUTZGEBIET · {name}",
   "CULTURE RESERVE · {name}": "KULTURRESERVAT · {name}",
-  "{area} km²": "{area} km²",
   "{area} ha": "{area} ha",
   "protected since {year}": "geschützt seit {year}",
-  "Skyddad natur ↗ · click card to open": "Skyddad natur ↗ · Karte anklicken zum Öffnen",
   "Source: Naturvårdsverket": "Quelle: Naturvårdsverket",
   "Open {name} in Skyddad natur": "{name} in Skyddad natur öffnen",
   "National park": "Nationalpark",
@@ -6099,5 +6097,7 @@
   "The weather report could not be read": "Der Wetterbericht konnte nicht geladen werden",
   "The news from Krisinformation.se could not be read": "Die Nachrichten von Krisinformation.se konnten nicht geladen werden",
   "Precision": "Genauigkeit",
+  "Open in Skyddad natur ↗": "In Skyddad natur öffnen ↗",
+  "population|Municipality": "Gemeinde",
   "Map data {date}": "Kartendaten vom {date}"
 }

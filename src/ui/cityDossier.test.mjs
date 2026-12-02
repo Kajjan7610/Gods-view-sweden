@@ -688,6 +688,25 @@ test('SCB figures: births and moves, houses, building, new cars and commuting', 
   ]);
 });
 
+test('in Swedish the population rows read "Tätorten" and "Kommunen", as a pair', async (t) => {
+  // The cards' fact label is "Kommun"; the dossier's rows say whose count
+  // each is, the town's or the municipality's.
+  const { setLocale } = await import('../i18n/index.js');
+  t.after(() => setLocale('en'));
+  setLocale('sv');
+  const { state, visit } = harness(t);
+  state.bodies['/api/city-dossier'] = {
+    city: TOWNS.arboga,
+    town: { population: 10807, populationYear: 2025 },
+    municipality: { population: { value: 14052, year: 2025 } },
+  };
+  await visit(TOWNS.arboga);
+  assert.deepEqual(
+    state.view.people.rows.slice(0, 2).map((row) => row.label),
+    ['Tätorten (Arboga)', 'Kommunen'],
+  );
+});
+
 test('the STATISTICS tab reads the town once, with year, Sweden and place', async (t) => {
   const { state, asked, visit } = harness(t);
   state.bodies['/api/city-dossier/stats'] = {

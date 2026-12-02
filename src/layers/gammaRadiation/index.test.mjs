@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { bindFakeDraw } from '../../testSupport/fakeDrawPort.mjs';
 import * as picking from '../../data/pickRegistry.js';
+import { recordFacts } from '../../data/entityContext.js';
 import {
   GAMMA_RADIATION_OVERLAY_SOURCE_ID,
   createGammaRadiationLayer,
@@ -266,5 +267,33 @@ test('the analyst reads the stations and their dose rates, and nothing while off
   assert.equal(records[0].measured, NOW - HOUR);
   h.layer.disable();
   assert.deepEqual(h.layer.getAnalystRecords(), []);
+  h.layer.destroy();
+});
+
+test('the map and the Context card show a dose rate to the same decimals', async (t) => {
+  const h = harness(t, [
+    station('7', { value: 0.054 }),
+    station('8', { value: 0.1, point: [18, 59] }),
+  ]);
+  h.layer.enable();
+  await h.layer.update();
+  const shown = (record) =>
+    recordFacts(record, { layerId: 'gamma-radiation' }).facts.find(
+      ({ field }) => field === 'doseRate',
+    );
+  const [three, two] = h.layer.getAnalystRecords().map(shown);
+  // SSM's own two or three decimals, as the label beside the dot has them.
+  assert.equal(
+    h.labels().find(({ id }) => id.endsWith(':7')).title,
+    '0.054 µSv/h',
+  );
+  assert.equal(three.value, '0.054 µSv/h');
+  assert.equal(three.words.fixed, 3);
+  assert.equal(
+    h.labels().find(({ id }) => id.endsWith(':8')).title,
+    '0.10 µSv/h',
+  );
+  assert.equal(two.value, '0.10 µSv/h');
+  assert.equal(two.words.fixed, 2);
   h.layer.destroy();
 });
