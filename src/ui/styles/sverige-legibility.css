@@ -380,6 +380,33 @@ body.mobile-shell:not([data-mobile-sheet]):not(.mobile-keyboard-open):not(
   z-index: 2;
 }
 
+/* Swedish fork: on a phone the Stories button and its first-visit note give
+   way to the welcome and to an open sheet. They sit at 1200 and 1201
+   (stories-entry.css): the button lay over the welcome (175) and its links,
+   and the note over the Layers sheet's header. While the welcome is on the
+   page (`.launcher-shown`, a page-root class, src/ui/rail/rootClass.js) or
+   a sheet is open, they are hidden, and come back as it closes; nothing of
+   their state changes. The "Back to story" toast (#hToast, 1201) gives way
+   to a sheet too. first-run.css already holds the note back during the
+   welcome at every width; on a wider screen the button is clear of it. */
+body.mobile-shell:is(.launcher-shown *, #first-run-launcher)
+  #gev-stories
+  .gs-entry,
+body.mobile-shell[data-mobile-sheet] #gev-stories .gs-entry,
+body.mobile-shell[data-mobile-sheet] #gev-stories .gs-pop,
+body.mobile-shell[data-mobile-sheet] #gev-stories .gs-opened-toast {
+  visibility: hidden;
+  pointer-events: none;
+}
+/* On a phone the note lay over a town's arrival card, its close button and
+   name included. It sits level with the card (city-dossier.css), and the
+   card, placed at the end of body, comes later in the page than the
+   Stories host (index.html), so the card draws over it while it is up. The
+   note stays over the map and its labels. */
+body.mobile-shell #gev-stories .gs-pop {
+  z-index: 99;
+}
+
 /* Swedish fork: on a phone the Layers sheet keeps every row tappable. The
    sheet (mobile-shell.css) shrinks the open Data Layers panel to the room
    left above Tools and Editing, but the panel is a block, so the list's
