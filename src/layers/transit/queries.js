@@ -71,6 +71,37 @@ function labelWords(translate) {
   };
 }
 
+/** Swedish fork: the most phrases a cache keeps before it starts over. */
+const PHRASES_MAX = 5_000;
+
+/**
+ * Swedish fork: a phrase about a vehicle as Context shows it ("Route 11",
+ * "Vehicle 4057", as the map card says them), looked up once per value and
+ * language: Context reads every vehicle's record, a few thousand at a time.
+ * Past `PHRASES_MAX` values it starts over, so it never grows with every
+ * vehicle a long session has seen.
+ * @param {(value: string) => string} say The phrase for a value.
+ * @returns {(value: string) => string}
+ */
+function phrases(say) {
+  let locale = null;
+  let said = new Map();
+  return (value) => {
+    const current = getLocale();
+    if (current !== locale) {
+      locale = current;
+      said = new Map();
+    }
+    let phrase = said.get(value);
+    if (phrase === undefined) {
+      phrase = say(value);
+      if (said.size >= PHRASES_MAX) said = new Map();
+      said.set(value, phrase);
+    }
+    return phrase;
+  };
+}
+
 /**
  * The layer row's answer to "what is on screen and is it honest?".
  * @param {object} context
@@ -82,6 +113,10 @@ export function createQueries({ state, parts, translate = t }) {
   const empty = [];
   const defaults = {};
   const labelT = labelWords(translate);
+  const routeTitle = phrases((route) => translate('Route {route}', { route }));
+  const vehicleLine = phrases((vehicle) =>
+    translate('Vehicle {vehicle}', { vehicle }),
+  );
   let requestedMax = Infinity,
     requestedSeed = 0;
   /**
@@ -269,6 +304,9 @@ export function createQueries({ state, parts, translate = t }) {
      *   plus `key` (the layer's own vehicle key, which a map click carries),
      *   `route`, `operator`, `region`, `observedMs` and `motion` (what the
      *   display shows: moving, stopped, waiting or no-fix) for the Context card.
+     *   Swedish fork: also `title` (the line, in the reader's language, or
+     *   null), under a line `description` (the vehicle, as the map card
+     *   names it) and, for a Trafiklab feed, `source`.
      */
     getAnalystRecords(maxCount = Infinity) {
       if (!state._enabled) return [];
@@ -286,8 +324,28 @@ export function createQueries({ state, parts, translate = t }) {
         // Context heads the card with the operator, never a raw number.
         const label =
           record.label && !isRawNumber(record.label) ? record.label : null;
+        const route =
+          record.routeId && feed
+            ? transitRouteLabel(feed, record.routeId)
+            : record.routeId || null;
+        // Swedish fork: the line a rider knows heads the card, as on the map
+        // card; without one, the fleet number or the operator does. Under a
+        // line, the card's paragraph names the vehicle as the map card does.
+        // Trafikverket names its trains itself ("Tåg 2861"), and their ids
+        // carry the date: its name stays the title, with no paragraph.
+        const title =
+          route && !isRawNumber(route) && feed?.id !== 'trafikverket-trains'
+            ? routeTitle(route)
+            : null;
+        const vehicle = (isRawNumber(record.id) ? null : record.id) || label;
         result.push({
           id: label || record.id || entry.key,
+          title,
+          ...(title && vehicle
+            ? {
+                description: `${vehicleLine(vehicle)}${label && label !== vehicle ? ` · ${label}` : ''}`,
+              }
+            : {}),
           label,
           routeId: record.routeId || null,
           mode: entry.mode || null,
@@ -298,11 +356,17 @@ export function createQueries({ state, parts, translate = t }) {
           status: record.status || null,
           occupancy: record.occupancy || null,
           key: entry.key,
-          route:
-            record.routeId && feed
-              ? transitRouteLabel(feed, record.routeId)
-              : record.routeId || null,
+          route,
           operator: feed?.name || null,
+          // Swedish fork: Context's source line credits Trafiklab and the
+          // operator, or Trafikverket for its trains, not the feed format
+          // ("GTFS-RT").
+          // i18n-ignore: source and operator names
+          ...(feed?.id?.startsWith('trafiklab-')
+            ? { source: `Trafiklab · ${feed.name}` }
+            : feed?.id === 'trafikverket-trains'
+              ? { source: 'Trafikverket' }
+              : {}),
           // Swedish fork: `region`, not `place`, which Context reads as the
           // card's heading ("Stockholm, Sweden"); an unnamed vehicle goes by
           // its operator instead (entityContext.js, recordTitle).

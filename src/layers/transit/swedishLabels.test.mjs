@@ -19,6 +19,7 @@ import {
   getTransitFeed,
 } from '../../data/transitFeeds.js';
 import { setLocale, t } from '../../i18n/index.js';
+import { describeEntity } from '../../data/entityContext.js';
 
 const SL = getRegisteredTransitFeed('trafiklab-sl');
 /** English mode and motion words, as the detection field wrote them. */
@@ -288,4 +289,141 @@ test('a raw number is no fleet number for Context either', () => {
   }).methods.getAnalystRecords();
   assert.equal(record.label, null);
   assert.equal(record.operator, 'SL');
+});
+
+test('Context heads a vehicle by its line, as the map card does, and credits Trafiklab and the operator', () => {
+  /** A vehicle of `feedId` with a database id only, at Uppsala. */
+  const onFeed = (feedId, id, mode, record) => ({
+    ...vehicle(id, mode, 'EN ROUTE', { lat: 59.86, lon: 17.64, ...record }),
+    key: `${feedId}:${id}`,
+    feedId,
+  });
+  const state = stateOf([
+    onFeed('trafiklab-ul', '9031003000000011', 'bus', { routeId: 'bus:11' }),
+    // No line a rider knows: the fleet number, then the operator, as before.
+    onFeed('trafiklab-ul', '9031003000000012', 'bus', {
+      label: '4057',
+      routeId: '9011001000400000',
+    }),
+    onFeed('trafiklab-ul', '9031003000000013', 'bus', {}),
+    // Trafikverket names its trains itself; their ids carry the date.
+    onFeed('trafikverket-trains', '2861-20261121', 'rail', {
+      label: 'Tåg 2861',
+      routeId: '2861',
+    }),
+    // A line and a fleet number: the line heads, the fleet number follows.
+    onFeed('trafiklab-ul', '9031003000000014', 'bus', {
+      label: '4058',
+      routeId: 'bus:11',
+    }),
+    onFeed('trafiklab-sl', '9031001000000080', 'ferry', {
+      routeId: 'ferry:80',
+    }),
+    onFeed('capmetro-austin', 'M634', 'bus', { routeId: '801' }),
+  ]);
+  const queries = createQueries({ state, parts: {} });
+  const [line, fleet, bare, train, numbered, ferry, austin] =
+    queries.methods.getAnalystRecords();
+  assert.equal(line.title, 'Route 11');
+  assert.equal(line.source, 'Trafiklab · UL');
+  assert.equal('description' in line, false, 'no fleet number to name');
+  assert.equal(numbered.title, 'Route 11');
+  assert.equal(numbered.description, 'Vehicle 4058');
+  assert.equal(fleet.title, null);
+  assert.equal('description' in fleet, false, 'its title is the fleet number');
+  assert.equal(bare.title, null);
+  assert.equal(bare.source, 'Trafiklab · UL');
+  // Trafikverket's trains are its own open API, not GTFS-RT, and keep the
+  // name it gives them, with no internal id shown.
+  assert.equal(train.source, 'Trafikverket');
+  assert.equal(train.title, null);
+  assert.equal('description' in train, false);
+  // A feed outside Sweden keeps the layer's own credit.
+  assert.equal('source' in austin, false);
+  // As Context reads them: the line, not "UL", heads the card and its
+  // "Ask GEV about" button; the credit is the source line.
+  const manager = {
+    layers: new Map([
+      [
+        'transit',
+        {
+          id: 'transit',
+          name: 'Transit',
+          enabled: true,
+          module: queries.methods,
+        },
+      ],
+    ]),
+    isEnabled: () => true,
+    getAll: () => [],
+  };
+  const card = (record) =>
+    describeEntity(manager, {
+      layerId: 'transit',
+      id: record.key,
+      lat: record.lat,
+      lon: record.lon,
+    });
+  assert.equal(card(line).title, 'Route 11');
+  assert.equal(card(line).source, 'Trafiklab · UL');
+  assert.equal(card(train).source, 'Trafikverket');
+  assert.equal(card(train).title, 'Tåg 2861');
+  assert.equal(card(train).description, null);
+  // Said once, as the source line, not again among the facts.
+  assert.ok(!card(line).facts.some((fact) => fact.field === 'source'));
+  assert.ok(!card(train).facts.some((fact) => fact.field === 'source'));
+  // A bus is drawn as a bus, a train as a train.
+  assert.equal(card(line).icon, 'directions_bus');
+  assert.equal(card(ferry).icon, 'directions_boat');
+  assert.equal(card(train).icon, 'train');
+  assert.equal(card(line).kind, 'vehicle');
+  assert.equal(card(line).moving, true);
+  assert.equal(card(fleet).title, '4057');
+  assert.equal(card(bare).title, 'UL');
+  assert.equal(card(numbered).description, 'Vehicle 4058');
+  setLocale('sv');
+  try {
+    const records = queries.methods.getAnalystRecords();
+    assert.equal(records[0].title, 'Linje 11');
+    assert.equal(records[4].description, 'Fordon 4058');
+  } finally {
+    setLocale('en');
+  }
+  assert.equal(queries.methods.getAnalystRecords()[0].title, 'Route 11');
+});
+
+test('Context’s vehicle phrases are looked up once, in a cache that stays bounded', () => {
+  /** `count` UL buses on line 11, each with its own fleet number. */
+  const readWith = (count) => {
+    const lookups = [];
+    const translate = (text, values) => {
+      lookups.push(text);
+      return t(text, values);
+    };
+    const buses = Array.from({ length: count }, (_, i) => ({
+      ...vehicle(String(9031003000000000 + i), 'bus', 'EN ROUTE', {
+        label: `L${i}`,
+        routeId: 'bus:11',
+        lat: 59.86,
+        lon: 17.64,
+      }),
+      key: `trafiklab-ul:${i}`,
+      feedId: 'trafiklab-ul',
+    }));
+    const queries = createQueries({
+      state: stateOf(buses),
+      parts: {},
+      translate,
+    });
+    queries.methods.getAnalystRecords();
+    const first = lookups.length;
+    lookups.length = 0;
+    queries.methods.getAnalystRecords();
+    return { first, again: lookups.length };
+  };
+  // A few hundred buses: each phrase once, and none on the next read.
+  assert.deepEqual(readWith(300), { first: 301, again: 0 });
+  // More fleet numbers than the cache keeps: it starts over rather than
+  // growing with every vehicle a long session has seen.
+  assert.ok(readWith(5_001).again > 0);
 });

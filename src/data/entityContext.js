@@ -505,8 +505,20 @@ const LAYER_FACT_LABELS = Object.freeze({
  */
 const LAYER_HIDDEN_FACTS = Object.freeze({
   'population-grid': new Set(['source']),
+  // A Trafiklab vehicle's credit is its card's source line.
+  transit: new Set(['source']),
   // A zone's price now is its card's paragraph, with its quarter-hour.
   'electricity-prices': new Set(['sekPerKwhNow']),
+});
+
+/**
+ * Swedish fork: a transit vehicle's glyph by its mode; the vendored symbol
+ * font has no tram or metro glyph, so those and rail keep the train.
+ */
+const TRANSIT_ICONS = Object.freeze({
+  bus: 'directions_bus',
+  trolleybus: 'directions_bus',
+  ferry: 'directions_boat',
 });
 
 /** Items a layer lists beside its main kind, told apart by a record field. */
@@ -514,6 +526,11 @@ const RECORD_KINDS = Object.freeze({
   'telegeography-submarine-cables': (record) =>
     record?.feature === 'landing point'
       ? { kind: msg('cable landing point'), icon: 'location_on' }
+      : null,
+  // Swedish fork: a bus or a ferry is not drawn as a train.
+  transit: (record) =>
+    TRANSIT_ICONS[record?.mode]
+      ? { ...KINDS.transit, icon: TRANSIT_ICONS[record.mode] }
       : null,
 });
 
