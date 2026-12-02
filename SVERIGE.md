@@ -259,11 +259,12 @@ licens ska helst ersättas med en dokumenterad källa eller godkännas:
   (WaitTime) visas sedan 2026-11-24 bara när lagret Köer och restider är
   på; då frågar appen inte heller Swedavia om dem, och lagrets källruta
   anger "Trafikverket · Swedavia".
-- **Open-Meteo (vädret i cockpit, originalets lager):** villkoren lästa
+- **Open-Meteo (vädret i cockpit, originalets lager, och stadspanelens "Väder nu" när SMHI saknar värde):** villkoren lästa
   2026-11-11 (open-meteo.com/en/terms). Den fria nivån gäller bara
   icke-kommersiellt bruk, under 10 000 anrop per dygn, och datan är CC BY
   4.0. Marknadsföring räknas som kommersiellt, så cockpitens väderpanel
-  visas inte i filmer.
+  visas inte i filmer, och inte heller stadspanelen när den visar
+  Open-Meteos värden (raden "Väderdata från Open-Meteo.com").
 - **Kolada (dossiern):** fritt, även kommersiellt, men källan ska anges som
   "Kolada", värden vi själva räknar fram får inte anges med Kolada som källa,
   och appen får inte framstå som ett officiellt samarbete. Koladas API har
@@ -499,6 +500,64 @@ git merge origin/main
 (`origin` = bilawalsidhu/gods-eye-view, `sweden` = det här repot.)
 
 ## Logg över justeringar
+
+### 2026-12-02 (texter och kort som säger rätt sak)
+Avsnitt 2 i granskningen från 2026-12-01: kort och rader som sa mer än
+källan vet, eller sa det på engelska. En commit per punkt:
+- **Polisens och blixtarnas tid i lokal tid.** Kontextkortet visade tiden
+  som "2026-11-30T20:48:19.000Z"; nu "30 nov. 2026 21:48". Polisens kort
+  hade "Plats" två gånger; upplysningen om att Polisen inte anger någon
+  exakt plats heter nu "Noggrannhet".
+- **Fasta datamängder visar sitt datum, inte en ålder.** Skyddad natur,
+  Befolkning, Valdistrikt, Vindkraftverk, Vandringsleder, Butiker,
+  Sjukhus och Kommuner läser filer som följer med appen, men raden räknade
+  åldern från filens datum ("299 h sedan"). Nu räknar raden från när appen
+  läste dem, och filens datum står på informationsraden:
+  "Ögonblicksbild 19 nov. 2026", för Kommuner och Sjukhus "Kartdata
+  9 nov. 2026" (OpenStreetMaps datum, inte SCB:s eller Socialstyrelsens),
+  för Befolkning "Folkmängd den 31 dec. 2025 (SCB)".
+- **SMHI-väder:** kontextkortet visar när stationen mätte; kartkortets
+  "Mätt" får datum när mätningen inte är från i dag.
+- **Små rättelser på korten:** Skyddad natur visar arealen i hektar på
+  båda korten, och ett område som sparats som 0 ha heter "under 0,5 ha"
+  (reservat och parker, hela hektar) eller "under 0,05 ha" (Natura 2000
+  och tillträdesförbud); etiketten är "Kommun", länken "Öppna i Skyddad
+  natur ↗". Befolkning anger källan en gång och statistikåret. Strålningen
+  visar samma antal decimaler på kartan och i Kontext. Stadspanelens
+  befolkningsflik säger fortfarande "Kommunen" bredvid "Tätorten".
+- **Krediter:** listan över alla källor visar inte längre en
+  serverinställning ("FLIGHTS_SOURCE=opensky"), och den har fått källorna
+  som stadspanelen och flygplatstavlan använder men som saknades:
+  Swedavias FlightInfo, NOAA:s flygväder, OurAirports, Kolada, Wikidata,
+  svenska Wikipedia, Wikimedia Commons, SLU:s avloppsdata och IRF:s
+  allsky-kamera, med samma villkor som i DATA_SOURCES.md. Licensraderna i
+  "Källor och omfattning" översätts nu alla (elpris, valdistrikt,
+  fornlämningar och köer var på engelska).
+- **Flygplatstavlans väderflik** säger "Hämtar väderrapporten…" medan den
+  laddar och "Väderrapporten kunde inte hämtas" vid fel, i stället för
+  "Laddar tavlan…" för alltid.
+- **Stadspanelens "Väder nu"** anger sin verkliga källa med länk: SMHI,
+  eller Open-Meteo när SMHI inte har något värde (Open-Meteos villkor kräver
+  länken).
+- **Krisinformation i stadspanelen:** "Inga meddelanden" visas bara när
+  nyheterna faktiskt lästs de senaste tio minuterna; annars står det att
+  de inte kunde hämtas. Servern anger därför när nyheterna senast lästes
+  (`newsUpdatedAt` i `/api/krisinformation`).
+- **Butikernas öppettider runt helger.** "Mo-Su 07:00-22:00; PH off" visade
+  "Öppet nu" på juldagen. Appen räknar nu fram de svenska helgdagarna och
+  aftnarna (påsken med den gregorianska beräkningen) och visar inget
+  öppet/stängt-läge de dagarna; vanliga dagar som förut. Skolloven (SH) går
+  inte att datera, så där visas inget läge.
+- **Luftkvalitet** nämner inte OpenAQ när det saknar nyckel och inget ritar.
+- **Elområdet i Kontext** sa "Plats Stockholm" och flög ner till Köping på
+  5,6 km (med stämpel i passet). Nu visas zonen från cirka 650 km höjd,
+  också när rösten ber om att flyga dit; kortet har priset med kvart och
+  "utan moms, nätavgift och energiskatt".
+- **Fordon i Kontext:** en buss får linjen som rubrik ("Linje 11"),
+  fordonsnumret under, en bussikon och källan "Trafiklab · UL"; Trafikverkets
+  tåg heter "Tåg 2861" och krediteras Trafikverket.
+- Ingen ny extern källa. Varje rättning har tester som först misslyckades;
+  hela sviten och alla kontroller är gröna.
 
 ### 2026-12-01 (rättelser efter granskningen av hela appen)
 En genomgång av forkens kod och layout (tre kodgranskare, två
