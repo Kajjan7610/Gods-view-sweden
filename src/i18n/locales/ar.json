@@ -6598,5 +6598,7 @@
   "Dual Bezel": "إطار مزدوج",
   "Classic": "كلاسيكي",
   "© OpenStreetMap contributors": "© مساهمو OpenStreetMap",
-  "Remove the pin at {place}": "إزالة الدبوس عند {place}"
+  "Remove the pin at {place}": "إزالة الدبوس عند {place}",
+  "Loading the weather report…": "جارٍ تحميل تقرير الطقس…",
+  "The weather report could not be read": "تعذّرت قراءة تقرير الطقس"
 }

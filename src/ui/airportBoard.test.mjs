@@ -555,6 +555,54 @@ test("the weather tab: the airport's METAR decoded, and a line under the title",
   controller.destroy();
 });
 
+test('the weather tab says the weather is loading, then that it could not be read', async () => {
+  let actions = null;
+  const published = [];
+  const answers = [];
+  const controller = createAirportBoard({
+    viewer: fakeViewer(59.33, 18.07, 3000),
+    publish: (view) => published.push(view),
+    connect: (next) => ((actions = next), () => {}),
+    fetchImpl: async (url) => {
+      if (!url.startsWith('/api/aviation-weather'))
+        return new Response(JSON.stringify(boardBody()));
+      // The METAR waits for the test to answer it.
+      return new Promise((resolve) => answers.push(resolve));
+    },
+    now: () => NOW,
+    documentRef: null,
+  });
+  const warn = console.warn;
+  console.warn = () => {};
+  try {
+    actions.open('ARN', 'weather');
+    await settled();
+    // The board is in; its weather is still on its way.
+    assert.equal(published.at(-1).board.kind, 'weather');
+    assert.equal(published.at(-1).board.empty, 'Loading the weather report…');
+    answers.shift()(
+      new Response(JSON.stringify({ error: 'upstream_failed' }), {
+        status: 502,
+      }),
+    );
+    await settled();
+    const failed = published.at(-1).board;
+    assert.equal(failed.empty, 'The weather report could not be read');
+    assert.deepEqual(failed.rows, []);
+    assert.equal(failed.weather, null, 'no line under the title');
+    // The next read is not held back ten minutes by the failed one.
+    actions.refresh();
+    await settled();
+    assert.equal(answers.length, 1, 'the weather is asked for again');
+    answers.shift()(new Response(JSON.stringify({ reports: [] })));
+    await settled();
+    assert.equal(published.at(-1).board.empty, 'No weather report right now');
+  } finally {
+    console.warn = warn;
+    controller.destroy();
+  }
+});
+
 test('a destination opens the board filtered on it; the routes leave the board', async () => {
   const shown = [];
   let actions = null;

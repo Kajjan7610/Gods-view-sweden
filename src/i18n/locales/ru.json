@@ -6346,5 +6346,7 @@
   "Dual Bezel": "Двойная рамка",
   "Classic": "Классический",
   "© OpenStreetMap contributors": "© участники OpenStreetMap",
-  "Remove the pin at {place}": "Убрать метку: {place}"
+  "Remove the pin at {place}": "Убрать метку: {place}",
+  "Loading the weather report…": "Загрузка сводки погоды…",
+  "The weather report could not be read": "Не удалось загрузить сводку погоды"
 }

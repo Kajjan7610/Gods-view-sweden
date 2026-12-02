@@ -110,14 +110,16 @@ export function createAirportBoard({
   let dismissed = null;
   let aircraft = { at: -Infinity, index: null };
   let layerTimers = [];
-  /** The open airport's latest METAR/TAF: `{ icao, report, at }`. */
+  /** The open airport's latest METAR/TAF: `{ icao, report, at, failed }`. */
   let weather = null;
 
   async function loadWeather() {
     const forAirport = airport;
     if (!forAirport?.icao) return;
+    // A failed read is asked for again with the board's next read.
     if (
       weather?.icao === forAirport.icao &&
+      !weather.failed &&
       now() - weather.at < WEATHER_TTL_MS
     )
       return;
@@ -136,6 +138,17 @@ export function createAirportBoard({
       render();
     } catch (error) {
       console.warn('[AirportBoard] weather failed:', error?.message || error);
+      if (destroyed || airport !== forAirport) return;
+      // A report read before stands, with its own observation time; without
+      // one the Weather tab says the read failed instead of loading on.
+      if (weather?.icao === forAirport.icao && weather.report) return;
+      weather = {
+        icao: forAirport.icao,
+        report: null,
+        at: now(),
+        failed: true,
+      };
+      render();
     }
   }
 
@@ -416,15 +429,16 @@ export function createAirportBoard({
   function boardView() {
     if (!airport) return null;
     const nowMs = now();
+    // The weather is read apart from the board: its tab never waits on it.
     const body =
-      status === 'loading' && !data
-        ? { rows: [], empty: t('Loading the board…') }
-        : status === 'error' && !data
-          ? { rows: [], empty: t('The board could not be read') }
-          : tab === 'security'
-            ? securityView()
-            : tab === 'weather'
-              ? weatherView()
+      tab === 'weather'
+        ? weatherView()
+        : status === 'loading' && !data
+          ? { rows: [], empty: t('Loading the board…') }
+          : status === 'error' && !data
+            ? { rows: [], empty: t('The board could not be read') }
+            : tab === 'security'
+              ? securityView()
               : flightsView(tab, nowMs);
     const report = weather?.icao === airport.icao ? weather.report : null;
     return {
@@ -469,13 +483,17 @@ export function createAirportBoard({
   }
 
   function weatherView() {
-    const report = weather?.icao === airport.icao ? weather.report : null;
+    // Another airport's weather is not this one's: this one's is loading.
+    const own = weather?.icao === airport.icao ? weather : null;
+    const report = own?.report ?? null;
     if (!report)
       return {
         rows: [],
-        empty: weather
-          ? t('No weather report right now')
-          : t('Loading the board…'),
+        empty: !own
+          ? t('Loading the weather report…')
+          : own.failed
+            ? t('The weather report could not be read')
+            : t('No weather report right now'),
       };
     return {
       rows: weatherRows(report),

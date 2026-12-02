@@ -6094,5 +6094,7 @@
   "Dual Bezel": "Dubbelram",
   "Classic": "Klassisk",
   "© OpenStreetMap contributors": "© OpenStreetMap-bidragsgivare",
-  "Remove the pin at {place}": "Ta bort nålen vid {place}"
+  "Remove the pin at {place}": "Ta bort nålen vid {place}",
+  "Loading the weather report…": "Hämtar väderrapporten…",
+  "The weather report could not be read": "Väderrapporten kunde inte hämtas"
 }

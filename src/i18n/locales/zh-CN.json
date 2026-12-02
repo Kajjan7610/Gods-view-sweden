@@ -5968,5 +5968,7 @@
   "Dual Bezel": "双框视野",
   "Classic": "经典",
   "© OpenStreetMap contributors": "© OpenStreetMap 贡献者",
-  "Remove the pin at {place}": "移除{place}的图钉"
+  "Remove the pin at {place}": "移除{place}的图钉",
+  "Loading the weather report…": "正在加载天气报告…",
+  "The weather report could not be read": "无法读取天气报告"
 }

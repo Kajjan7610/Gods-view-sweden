@@ -6220,5 +6220,7 @@
   "Dual Bezel": "Moldura dupla",
   "Classic": "Clássico",
   "© OpenStreetMap contributors": "© colaboradores do OpenStreetMap",
-  "Remove the pin at {place}": "Remover o marcador de {place}"
+  "Remove the pin at {place}": "Remover o marcador de {place}",
+  "Loading the weather report…": "A carregar o boletim meteorológico…",
+  "The weather report could not be read": "Não foi possível ler o boletim meteorológico"
 }

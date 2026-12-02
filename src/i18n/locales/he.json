@@ -6220,5 +6220,7 @@
   "Dual Bezel": "מסגרת כפולה",
   "Classic": "קלאסי",
   "© OpenStreetMap contributors": "© תורמי OpenStreetMap",
-  "Remove the pin at {place}": "הסרת הנעץ ב-{place}"
+  "Remove the pin at {place}": "הסרת הנעץ ב-{place}",
+  "Loading the weather report…": "טוען את דיווח מזג האוויר…",
+  "The weather report could not be read": "לא ניתן לקרוא את דיווח מזג האוויר"
 }
