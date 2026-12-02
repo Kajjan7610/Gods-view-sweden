@@ -3,6 +3,7 @@
 // chosen, what may go to the place service, and the rows themselves.
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { getLocale, setLocale } from '../i18n/index.js';
 import { createOmnibar, readLine } from './omnibarRows.js';
 import { normalizeLine } from './omnibarIntent.js';
 
@@ -1192,4 +1193,46 @@ test('a suggested place row keeps its kind and extent for framing', () => {
   assert.deepEqual(row.coords, { latitude: 53.4794892, longitude: -2.2451148 });
   assert.deepEqual(row.types, ['locality']);
   assert.deepEqual(row.extent, extent);
+});
+
+test('Swedish fork: a loaded item and the selection name their layer in the reader’s language', (t) => {
+  // The search found "WEATHER NOW (SWEDEN)" in a Swedish UI: the layer's
+  // English module name, shown as it was kept.
+  const was = getLocale();
+  t.after(() => setLocale(was));
+  setLocale('sv');
+  const omnibar = createOmnibar({ layers: layers() });
+  const { rows } = omnibar.rows('Exempelby', {
+    entities: () => [
+      {
+        key: 'smhi-weather:1',
+        icon: 'location_on',
+        identity: { layerId: 'smhi-weather', id: '1' },
+        layerId: 'smhi-weather',
+        title: 'Exempelby A',
+        layerName: 'Weather Now (Sweden)',
+      },
+      {
+        key: 'company-stores:n1',
+        icon: 'location_on',
+        identity: { layerId: 'company-stores', id: 'n1' },
+        layerId: 'company-stores',
+        title: 'ICA Exempelby',
+        layerName: 'Retail Chains (Sweden)',
+      },
+    ],
+  });
+  assert.deepEqual(
+    rows.filter((row) => row.kind === 'entity').map((row) => row.hint),
+    ['Väder nu (Sverige)', 'Butikskedjor (Sverige)'],
+  );
+  const selected = omnibar.rows('', {
+    selection: {
+      title: 'Exempelby A',
+      layerName: 'Weather Now (Sweden)',
+      canFollow: false,
+      canCockpit: false,
+    },
+  });
+  assert.equal(selected.rows[0].hint, 'Väder nu (Sverige)');
 });

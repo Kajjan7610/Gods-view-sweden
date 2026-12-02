@@ -1160,7 +1160,12 @@ export function createOmnibar({ layers = [], isEntity = () => false } = {}) {
           found.title.toLowerCase() === line.toLowerCase() ||
           (callsign && found.exact === true),
         label: found.title,
-        hint: found.layerName,
+        // Swedish fork: the layer's English module name, as the page shows
+        // it in the reader's language.
+        hint: shownLayerName(
+          found.layerName,
+          found.layerId ?? found.identity?.layerId,
+        ),
       }))
       .map((row) => (callsign && !row.exact ? { ...row, loose: true } : row));
     if (!rows.length) return list;
@@ -1485,7 +1490,8 @@ export function createOmnibar({ layers = [], isEntity = () => false } = {}) {
         kind: 'sel-fly',
         icon: 'my_location',
         label: t('Fly to {name}', { name }),
-        hint: selection.layerName,
+        // Swedish fork: in the reader's language, as the loaded rows name it.
+        hint: shownLayerName(selection.layerName),
       },
       ...(selection.canFollow
         ? [
