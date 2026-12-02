@@ -1211,7 +1211,11 @@ body.mobile-shell #city-panel-body {
 }
 body.mobile-shell .city-arrival {
   inset-inline-start: 12px;
-  bottom: calc(var(--mobile-tab-space, 64px) + 90px);
+  /* Above the dock, which stands on the credit line's band
+     (--mobile-credit-band, sverige-legibility.css) and rises with it. */
+  bottom: calc(
+    var(--mobile-tab-space, 64px) + var(--mobile-credit-band, 32px) + 58px
+  );
 }
 /* Visits: the town's count under its name, counts in the passport. */
 .city-dossier-visits {

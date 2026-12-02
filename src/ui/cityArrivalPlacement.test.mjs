@@ -214,6 +214,20 @@ test("the town's name fits a narrowed card", () => {
   );
 });
 
+test('on a phone the card rises with a credit line wrapped taller than its band', () => {
+  const band = declared('body.mobile-shell', '--mobile-credit-band');
+  assert.ok(band, 'the phone credit band is declared');
+  const bottom = declared('body.mobile-shell .city-arrival', 'bottom');
+  const at = (lineHeight) =>
+    pixels(bottom, 375, {
+      '--mobile-tab-space': '58px',
+      '--credit-line-height': `${lineHeight}px`,
+      '--mobile-credit-band': band,
+    });
+  assert.equal(at(14), 58 + 90, 'one line: where it always was');
+  assert.equal(at(42), 58 + 90 + 20, 'three lines: 20px higher');
+});
+
 test("on a narrow screen the airport chips wait while a town's arrival card is up", () => {
   // Centred at the bottom, they lay over the card's foot (its photo credit).
   for (const vw of [375, 820, 1000]) {

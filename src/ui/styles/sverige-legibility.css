@@ -309,6 +309,66 @@
   color: #ffc94d;
 }
 
+/* Swedish fork: the attribution line wraps instead of running on. The
+   original keeps it on one line (foundation.css); with Esri's whole source
+   text, which must be on the map itself (src/maps/credits.js), the line ran
+   past its width below about 1100px and on a phone: "Sources" was drawn
+   over the Esri text, the line ran on under the corner row, and right to
+   left "Powered by Esri" ended off the screen. Now the line flows as one
+   run of text within its width, wrapping between words; each " · " cannot
+   be parted from the word before it, so no row holds only a separator, and
+   "Sources" follows the last credit. What sits above the line rises with
+   its height (--credit-line-height, src/ui/creditLineHeight.js; on a phone
+   below). */
+#gev-credits {
+  display: block;
+}
+#gev-credits .gev-credits-line {
+  display: inline;
+  white-space: normal;
+}
+#gev-credits .gev-credits-sep {
+  white-space: nowrap;
+}
+/* A credit is in its source's language, nearly always English: right to
+   left, each takes its direction from its own first letter, as feed text
+   does (rtl.css), so "© OpenStreetMap contributors" keeps its © in front.
+   The same in the Sources panel. */
+html[dir='rtl'] .gev-credit,
+html[dir='rtl'] #gev-credits .gev-credits-suppliers,
+html[dir='rtl'] .gev-credits-popover-text,
+html[dir='rtl'] .gev-credits-active-suppliers,
+html[dir='rtl'] .gev-credits-list > li {
+  unicode-bidi: plaintext;
+}
+/* On a phone the line has a 32px band above the tab bar, and the dock
+   (search and World Timeline), the view switcher above it and the scrim
+   behind the line are placed from that band (mobile-shell.css), as is the
+   town card (city-dossier.css). A line wrapped taller widens the band, so
+   all of them rise with it and nothing lies over the line. */
+body.mobile-shell {
+  --mobile-credit-band: max(32px, calc(var(--credit-line-height, 0px) + 10px));
+}
+body.mobile-shell:not(.cockpit-mode):not(.scene-playback-mode):not(
+    .ui-clean-view
+  ):not(.recording-mode):where(.has-omnibar.dock-has-voice *) {
+  --omnibar-dock-bottom: calc(
+    var(--mobile-tab-space) + var(--mobile-credit-band)
+  );
+}
+body.mobile-shell:not(.cockpit-mode) #view-switcher {
+  bottom: calc(
+    var(--mobile-tab-space) + var(--mobile-credit-band) + 64px +
+      var(--world-timeline-lift, 0px)
+  );
+}
+body.mobile-shell:not([data-mobile-sheet]):not(.mobile-keyboard-open):not(
+    .recording-mode
+  ):not(.cockpit-mode):not(.ui-clean-view)
+  #gev-credits::before {
+  height: calc(var(--mobile-credit-band) + 4px);
+}
+
 /* Swedish fork: a rail item's tip draws above the rail's other items. The
    original gives the tip z-index 1 (kit.css), and so, in the same stacking
    context, every rail item while the open panel's highlight shows
