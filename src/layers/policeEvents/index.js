@@ -459,7 +459,8 @@ export function createPolisenEventsLayer({
           // The dot stands near the centre of the place (or the county):
           // the coordinates a card shows are not where it happened.
           location: t('Polisen gives no exact place'),
-          time: new Date(row.time).toISOString(),
+          // A moment the Context card reads in Swedish time.
+          when: new Date(row.time).toISOString(),
           summary: row.summary || null,
         }),
       });

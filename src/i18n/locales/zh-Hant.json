@@ -5971,5 +5971,6 @@
   "Remove the pin at {place}": "移除{place}的圖釘",
   "Loading the weather report…": "正在加載天氣報告…",
   "The weather report could not be read": "無法讀取天氣報告",
-  "The news from Krisinformation.se could not be read": "無法讀取 Krisinformation.se 的新聞"
+  "The news from Krisinformation.se could not be read": "無法讀取 Krisinformation.se 的新聞",
+  "Precision": "精度"
 }

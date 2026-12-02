@@ -6349,5 +6349,6 @@
   "Remove the pin at {place}": "Прибрати мітку: {place}",
   "Loading the weather report…": "Завантаження зведення погоди…",
   "The weather report could not be read": "Не вдалося завантажити зведення погоди",
-  "The news from Krisinformation.se could not be read": "Не вдалося завантажити новини Krisinformation.se"
+  "The news from Krisinformation.se could not be read": "Не вдалося завантажити новини Krisinformation.se",
+  "Precision": "Точність"
 }

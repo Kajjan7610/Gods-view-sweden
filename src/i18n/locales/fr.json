@@ -6223,5 +6223,6 @@
   "Remove the pin at {place}": "Retirer l’épingle de {place}",
   "Loading the weather report…": "Chargement du bulletin météo…",
   "The weather report could not be read": "Impossible de lire le bulletin météo",
-  "The news from Krisinformation.se could not be read": "Impossible de lire les actualités de Krisinformation.se"
+  "The news from Krisinformation.se could not be read": "Impossible de lire les actualités de Krisinformation.se",
+  "Precision": "Précision"
 }

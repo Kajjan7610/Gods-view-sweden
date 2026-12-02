@@ -585,6 +585,16 @@ test('Swedish fork: the Swedish layers’ fields have labels and their own units
     formatFact('measured', Date.UTC(2026, 6, 1, 10, 5)).value,
     '1 Jul 2026 12:05',
   );
+  // A police notice's or a lightning stroke's time; upstream's `time` is
+  // left as its layer gives it.
+  assert.equal(
+    formatFact('when', '2026-11-30T20:48:19.000Z').value,
+    '30 Nov 2026 21:48',
+  );
+  assert.equal(
+    formatFact('time', '2026-11-30T20:48:19.000Z').value,
+    '2026-11-30T20:48:19.000Z',
+  );
   // Codes in words; the dose rate's unit and the desk's codes stay off the card.
   assert.equal(formatFact('priority', 2).value, 'Major incident');
   assert.equal(formatFact('desk', 'no-desk').value, 'No desk services listed');

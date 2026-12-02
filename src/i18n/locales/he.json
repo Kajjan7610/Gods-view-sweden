@@ -6223,5 +6223,6 @@
   "Remove the pin at {place}": "הסרת הנעץ ב-{place}",
   "Loading the weather report…": "טוען את דיווח מזג האוויר…",
   "The weather report could not be read": "לא ניתן לקרוא את דיווח מזג האוויר",
-  "The news from Krisinformation.se could not be read": "לא ניתן לקרוא את החדשות מ-Krisinformation.se"
+  "The news from Krisinformation.se could not be read": "לא ניתן לקרוא את החדשות מ-Krisinformation.se",
+  "Precision": "דיוק"
 }

@@ -442,6 +442,7 @@ const FACT_LABELS = Object.freeze({
   waterLevelCmMeanWater: msg('Water level against mean water'),
   waterTempC: msg('Water temperature'),
   waveHeightM: msg('Wave height'),
+  when: msg('Time'),
   windMs: msg('Wind'),
   worldHeritage: msg('World Heritage'),
   flow: msg('Traffic'),
@@ -487,10 +488,12 @@ const RECORD_KIND_FIELDS = Object.freeze({
 /**
  * Swedish fork: a field one layer names otherwise than FACT_LABELS does.
  * SMHI's river gauges carry `flow` as water flow; upstream's traffic layer
- * has it as traffic.
+ * has it as traffic. A police notice's `location` says how exact its place
+ * is, beside the place itself.
  */
 const LAYER_FACT_LABELS = Object.freeze({
   'river-flow': Object.freeze({ flow: msg('Water flow') }),
+  'polisen-events': Object.freeze({ location: msg('Precision') }),
 });
 
 /** Items a layer lists beside its main kind, told apart by a record field. */
@@ -731,8 +734,18 @@ const SWEDISH_YEARS = new Set([
   'decided',
   'builtYear',
 ]);
-/** Swedish fork: fields that hold a moment (ISO text or epoch ms). */
-const SWEDISH_MOMENTS = new Set(['starts', 'ends', 'created', 'measured']);
+/**
+ * Swedish fork: fields that hold a moment (ISO text or epoch ms). `when` is
+ * a police notice's or a lightning stroke's time; upstream's `time` stays
+ * as its layers give it.
+ */
+const SWEDISH_MOMENTS = new Set([
+  'starts',
+  'ends',
+  'created',
+  'measured',
+  'when',
+]);
 /** Swedish fork: Sveriges Radio's traffic priorities, 1 most serious. */
 const SR_PRIORITY_WORDS = Object.freeze({
   1: msg('Very serious'),

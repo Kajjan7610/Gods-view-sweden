@@ -199,8 +199,8 @@ const CASES = [
     at: [11.9675, 57.7075],
     heading: 'Trafikolycka · Göteborg',
     // The dot stands near the town's centre: the card's coordinates come
-    // with Polisen's own caveat.
-    fact: ['Location', 'Polisen gives no exact place'],
+    // with Polisen's own caveat, under a label of its own beside the place.
+    fact: ['Precision', 'Polisen gives no exact place'],
   },
   {
     id: 'speed-cameras',

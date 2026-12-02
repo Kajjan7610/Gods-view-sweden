@@ -4,6 +4,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { bindFakeDraw } from '../../testSupport/fakeDrawPort.mjs';
 import * as picking from '../../data/pickRegistry.js';
+import { recordFacts } from '../../data/entityContext.js';
+import { setLocale, t as translate } from '../../i18n/index.js';
 import {
   POLICE_OVERLAY_SOURCE_ID,
   categoryColor,
@@ -288,8 +290,33 @@ test('the notices shown are records at the place each names', async (t) => {
     records.map(({ id, name, lat, lon }) => [id, name, lat, lon]),
     [['a', 'Trafikolycka · Göteborg', 57.7075, 11.9675]],
   );
-  assert.equal(records[0].time, new Date(NOW - HOUR).toISOString());
+  assert.equal(records[0].when, new Date(NOW - HOUR).toISOString());
   assert.equal(records[0].location, 'Polisen gives no exact place');
   h.layer.disable();
   assert.deepEqual(h.layer.getAnalystRecords(), []);
+});
+
+test("the Context card reads a notice's time in Swedish time, and no label twice", async (t) => {
+  const h = harness(t, [notice('a', 1, { summary: 'En bil i diket.' })]);
+  h.layer.enable();
+  await h.layer.update();
+  const [record] = h.layer.getAnalystRecords();
+  const { facts } = recordFacts(record, {
+    nowMs: NOW,
+    layerId: 'polisen-events',
+  });
+  const time = facts.find(({ label }) => label === 'Time');
+  // 16:00 UTC on 4 November is 17:00 in Stockholm, not the raw ISO text.
+  assert.equal(time?.value, '4 Nov 2026 17:00');
+  assert.deepEqual(time.words.values.time, '17:00');
+  // The place and the note that Polisen gives no exact one are told apart,
+  // in Swedish as in English.
+  await setLocale('sv');
+  try {
+    const labels = facts.map(({ label }) => translate(label));
+    assert.deepEqual(labels, [...new Set(labels)], labels.join(', '));
+  } finally {
+    await setLocale('en');
+  }
+  h.layer.destroy();
 });

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { bindFakeDraw } from '../../testSupport/fakeDrawPort.mjs';
 import * as picking from '../../data/pickRegistry.js';
+import { recordFacts } from '../../data/entityContext.js';
 import { cssColor } from '../../render/color.js';
 import {
   AGE_CLASSES,
@@ -421,5 +422,26 @@ test('the analyst reads the strokes of the hour, and nothing while off', async (
   );
   h.layer.disable();
   assert.deepEqual(h.layer.getAnalystRecords(), []);
+  h.layer.destroy();
+});
+
+test("the Context card reads a stroke's time in Swedish time", async (t) => {
+  const h = harness(t, [stroke('a', 1)]);
+  h.layer.enable();
+  await h.layer.update();
+  const [record] = h.layer.getAnalystRecords();
+  const { facts } = recordFacts(record, {
+    nowMs: NOW,
+    layerId: 'lightning-strikes',
+  });
+  // 14:59 UTC on 10 July is 16:59 in Stockholm, not the raw ISO text.
+  assert.equal(
+    facts.find(({ label }) => label === 'Time')?.value,
+    '10 Jul 2026 16:59',
+  );
+  assert.equal(
+    facts.find(({ label }) => label === 'Struck')?.value,
+    '1 min ago',
+  );
   h.layer.destroy();
 });

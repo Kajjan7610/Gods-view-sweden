@@ -446,7 +446,8 @@ export function createLightningStrikesLayer({
         name: strikeName,
         extra: (row) => ({
           kind: strikeKindLabel(row.kind),
-          time: new Date(row.at).toISOString(),
+          // A moment the Context card reads in Swedish time.
+          when: new Date(row.at).toISOString(),
           minutesAgo: Math.max(0, Math.round((nowMs - row.at) / 60_000)),
           peakCurrentKa: row.amp,
           sensors: row.sensors ?? null,
