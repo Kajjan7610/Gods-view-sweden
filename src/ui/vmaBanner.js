@@ -2,13 +2,15 @@
  * The public alert banner (Swedish fork): while Krisinformation.se carries an
  * active VMA (Viktigt meddelande till allmänheten) anywhere in Sweden, a red
  * banner across the top of the app names it, its area and a link. Read every
- * two minutes, and at once when the page is looked at again; a closed alert
- * stays closed for this page's life. An alert that can no longer be
- * confirmed stays, and says when it last was.
+ * two minutes, and at once when the page is looked at again after its last
+ * read is that old; a closed alert stays closed for this page's life. An
+ * alert that can no longer be confirmed stays, and says when it last was.
  */
 import { getLocale, t } from '../i18n/index.js';
 
 const POLL_MS = 2 * 60_000;
+/** A turn this soon after a read (a look back at the page) asks nothing. */
+const RECENT_READ_MS = 30_000;
 /** A banner not confirmed for this long says when it last was. */
 const UNCONFIRMED_MS = 5 * 60_000;
 
@@ -81,6 +83,8 @@ export function createVmaBanner({
    * last read that a stale answer names.
    */
   let confirmedAt = null;
+  /** When this page last asked, so a quick look back asks nothing again. */
+  let askedAt = -Infinity;
   let timer = null;
   const closed = new Set();
 
@@ -97,6 +101,7 @@ export function createVmaBanner({
 
   async function read() {
     if (documentRef?.visibilityState === 'hidden') return;
+    askedAt = now();
     try {
       const response = await fetchImpl('/api/krisinformation');
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
@@ -117,14 +122,18 @@ export function createVmaBanner({
     render();
   }
 
-  // Looked at again after being hidden: read now, not at the next turn.
+  // Looked at again after being hidden: read now, not at the next turn,
+  // unless the last read is younger than a turn.
   const onVisible = () => {
-    if (documentRef?.visibilityState !== 'hidden') void read();
+    if (documentRef?.visibilityState !== 'hidden' && now() - askedAt >= POLL_MS)
+      void read();
   };
   documentRef?.addEventListener?.('visibilitychange', onVisible);
 
   void read();
-  timer = setInterval(() => void read(), POLL_MS);
+  timer = setInterval(() => {
+    if (now() - askedAt >= RECENT_READ_MS) void read();
+  }, POLL_MS);
   const disconnect = connect({
     close(id) {
       closed.add(id);

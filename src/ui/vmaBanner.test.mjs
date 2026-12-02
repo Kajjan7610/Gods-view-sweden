@@ -101,6 +101,57 @@ test('a page looked at again reads the alerts at once', async (t) => {
   assert.equal(state.rows[0].headline, 'Brand i industribyggnad');
 });
 
+test('a quick look back reads nothing; one after a turn without a read does', async (t) => {
+  const { state } = harness(t);
+  await settle();
+  assert.equal(state.calls, 1, 'read at the start');
+  const lookBack = async (afterMs) => {
+    state.hidden = true;
+    state.listeners.get('visibilitychange')();
+    state.now += afterMs;
+    state.hidden = false;
+    state.listeners.get('visibilitychange')();
+    await settle();
+  };
+  // Away for half a minute, then a minute more: the read is still fresh.
+  await lookBack(30_000);
+  await lookBack(60_000);
+  assert.equal(state.calls, 1);
+  // Two minutes since the last read: read now.
+  await lookBack(30_000);
+  assert.equal(state.calls, 2);
+  // A read that failed is a read too: no second ask straight after it.
+  state.down = true;
+  await lookBack(POLL_MS);
+  assert.equal(state.calls, 3);
+  await lookBack(10_000);
+  assert.equal(state.calls, 3);
+});
+
+test('the two-minute turn skips a read made just before it', async (t) => {
+  const { state } = harness(t);
+  await settle();
+  assert.equal(state.calls, 1);
+  // Back after two minutes away: read on the return…
+  state.hidden = true;
+  state.listeners.get('visibilitychange')();
+  state.now += POLL_MS;
+  state.hidden = false;
+  state.listeners.get('visibilitychange')();
+  await settle();
+  assert.equal(state.calls, 2);
+  // …and the turn ten seconds later asks nothing again.
+  state.now += 10_000;
+  t.mock.timers.tick(POLL_MS);
+  await settle();
+  assert.equal(state.calls, 2);
+  // The next turn reads as before.
+  state.now += POLL_MS;
+  t.mock.timers.tick(POLL_MS);
+  await settle();
+  assert.equal(state.calls, 3);
+});
+
 test('an alert that can no longer be confirmed stays, and says when it last was', async (t) => {
   // In Swedish, as the banner is read: a 24-hour clock.
   setLocale('sv');
