@@ -1,7 +1,12 @@
 import { inflateRawSync } from 'node:zlib';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
+import {
+  readResponseBytesCapped,
+  readResponseTextCapped,
+} from './common/http.js';
 import { defaultSourceRoot } from './common/source-root.js';
+import { providerUserAgent } from './common/userAgent.js';
 
 // The latest municipal election for the city dossier, from Valmyndigheten's
 // final results (open data, no key). Valmyndigheten publishes them as one
@@ -9,7 +14,8 @@ import { defaultSourceRoot } from './common/source-root.js';
 // votes per municipality and "Valdeltagande_kommun" the turnout. The link
 // is read from the raw-data page, the workbook (about 11 MB) is fetched
 // once, and only those two sheets are unpacked. Final results do not
-// change, so the parsed table is kept on disk.
+// change, so the parsed table is kept on disk. A failed read is not tried
+// again for half an hour.
 
 export const VAL_RAW_DATA_PAGE =
   'https://www.val.se/valresultat-och-statistik/statistik-och-data/radata-val-2026';
@@ -19,6 +25,11 @@ const WORKBOOK_LINK =
 /** val.se is waited for this long; the workbook is about 11 MB. */
 const FETCH_TIMEOUT_MS = 60_000;
 const MAX_WORKBOOK_BYTES = 64 * 1024 * 1024;
+/** The raw-data page is read this far for the workbook's link. */
+const MAX_PAGE_BYTES = 2 * 1024 * 1024;
+/** After a failed read val.se is left alone this long. */
+const RETRY_AFTER_FAILURE_MS = 30 * 60_000;
+const USER_AGENT = providerUserAgent('election');
 /** Sweden has 290 municipalities: far fewer is not the country's result. */
 const MIN_MUNICIPALITIES = 250;
 const wholeCountry = (table) =>
@@ -250,15 +261,20 @@ export function parseElectionWorkbook(bytes) {
 
 /**
  * The 2026 municipal election per municipality code, read once: from the
- * disk cache when present, else from Valmyndigheten.
- * @param {{fetchImpl: Function, cacheFile?: string|null}} options
+ * disk cache when present, else from Valmyndigheten, which after a failure
+ * is left alone for RETRY_AFTER_FAILURE_MS.
+ * @param {{fetchImpl: Function, cacheFile?: string|null, timeoutMs?: number,
+ *   now?: () => number}} options
  */
 export function createElectionResults({
   fetchImpl,
   cacheFile = CACHE_FILE,
   timeoutMs = FETCH_TIMEOUT_MS,
+  now = () => Date.now(),
 }) {
   let results = null;
+  /** When val.se was last read in vain. */
+  let failedAt = -Infinity;
 
   async function load() {
     if (cacheFile) {
@@ -270,36 +286,54 @@ export function createElectionResults({
         /* not cached yet */
       }
     }
+    if (now() - failedAt < RETRY_AFTER_FAILURE_MS)
+      throw new Error('val.se did not answer a moment ago');
     // val.se may stall: the dossier waits this long for it, not for ever.
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
+    const get = async (url) => {
+      const response = await fetchImpl(url, {
+        signal: controller.signal,
+        headers: { 'User-Agent': USER_AGENT },
+      });
+      if (!response.ok) {
+        void response.body?.cancel().catch(() => {});
+        throw new Error(`val.se HTTP ${response.status}`);
+      }
+      return response;
+    };
     let parsed;
     try {
-      const page = await fetchImpl(VAL_RAW_DATA_PAGE, {
-        signal: controller.signal,
-      });
-      if (!page.ok) throw new Error(`val.se HTTP ${page.status}`);
-      const link = WORKBOOK_LINK.exec(await page.text())?.[1];
+      const page = await get(VAL_RAW_DATA_PAGE);
+      const link = WORKBOOK_LINK.exec(
+        await readResponseTextCapped(page, MAX_PAGE_BYTES, controller.signal),
+      )?.[1];
       if (!link) throw new Error('no final municipal results on val.se');
-      const workbook = await fetchImpl(new URL(link, VAL_RAW_DATA_PAGE).href, {
-        signal: controller.signal,
-      });
-      if (!workbook.ok) throw new Error(`val.se HTTP ${workbook.status}`);
-      if (
-        Number(workbook.headers?.get?.('content-length')) > MAX_WORKBOOK_BYTES
-      )
-        throw new Error('the val.se workbook is too large');
-      const bytes = new Uint8Array(await workbook.arrayBuffer());
-      if (bytes.byteLength > MAX_WORKBOOK_BYTES)
-        throw new Error('the val.se workbook is too large');
-      parsed = parseElectionWorkbook(bytes);
+      const workbook = await get(new URL(link, VAL_RAW_DATA_PAGE).href);
+      parsed = parseElectionWorkbook(
+        await readResponseBytesCapped(
+          workbook,
+          MAX_WORKBOOK_BYTES,
+          controller.signal,
+        ),
+      );
+    } catch (error) {
+      failedAt = now();
+      throw error;
     } finally {
       clearTimeout(timer);
     }
-    // Only the whole country's result is worth keeping on disk.
+    // Only the whole country's result is worth keeping on disk; one that
+    // cannot be kept there is still the answer.
     if (cacheFile && wholeCountry(parsed)) {
-      await mkdir(path.dirname(cacheFile), { recursive: true });
-      await writeFile(cacheFile, JSON.stringify(parsed));
+      try {
+        await mkdir(path.dirname(cacheFile), { recursive: true });
+        await writeFile(cacheFile, JSON.stringify(parsed));
+      } catch (error) {
+        console.warn(
+          `[city-dossier] the election results could not be kept on disk (${error?.code || 'error'})`,
+        );
+      }
     }
     return parsed;
   }

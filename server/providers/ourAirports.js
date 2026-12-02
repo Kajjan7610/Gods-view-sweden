@@ -6,7 +6,8 @@ import { defaultSourceRoot } from './common/source-root.js';
 // Airport positions by IATA code (Swedish fork), for drawing the airport
 // board's routes: OurAirports' open airport list (public domain), read at
 // most once a week and kept in .gev-cache as only the airports with an IATA
-// code — about a tenth of the 12 MB list.
+// code — about a tenth of the 12 MB list. A failed download is not tried
+// again for half an hour; the list kept stands in meanwhile.
 
 export const OURAIRPORTS_URL =
   'https://davidmegginson.github.io/ourairports-data/airports.csv';
@@ -17,6 +18,8 @@ const DEFAULT_CACHE_FILE = path.join(
   'airports-iata.json',
 );
 const INDEX_TTL_MS = 7 * 24 * 60 * 60_000;
+/** After a failed download OurAirports is left alone this long. */
+const RETRY_AFTER_FAILURE_MS = 30 * 60_000;
 const FETCH_TIMEOUT_MS = 60_000;
 const MAX_CSV_BYTES = 40 * 1024 * 1024;
 const KEPT_TYPES = new Set([
@@ -96,7 +99,8 @@ export function parseAirports(csv) {
 
 /**
  * The airport index, read from memory, the week-old cache file, or
- * OurAirports; a failed download falls back on an older cache file.
+ * OurAirports; a failed download falls back on an older cache file, and
+ * OurAirports is not asked again for RETRY_AFTER_FAILURE_MS.
  */
 export function createAirportIndex({
   fetchImpl = (...args) => globalThis.fetch(...args),
@@ -105,6 +109,8 @@ export function createAirportIndex({
 } = {}) {
   let index = null;
   let loading = null;
+  /** When OurAirports was last read in vain. */
+  let failedAt = -Infinity;
 
   async function readCache() {
     if (!cacheFile) return null;
@@ -125,7 +131,10 @@ export function createAirportIndex({
         redirect: 'follow',
         headers: { 'User-Agent': 'gods-eye-view (airport routes)' },
       });
-      if (!response.ok) throw new Error(`upstream HTTP ${response.status}`);
+      if (!response.ok) {
+        void response.body?.cancel().catch(() => {});
+        throw new Error(`upstream HTTP ${response.status}`);
+      }
       const airports = parseAirports(
         await readResponseTextCapped(response, MAX_CSV_BYTES),
       );
@@ -141,16 +150,29 @@ export function createAirportIndex({
     if (index && now() - index.at < INDEX_TTL_MS) return index;
     const kept = index ?? (await readCache());
     if (kept && now() - kept.at < INDEX_TTL_MS) return (index = kept);
+    // Soon after a failed download the list kept stands in, if any.
+    if (now() - failedAt < RETRY_AFTER_FAILURE_MS) {
+      if (kept) return (index = kept);
+      throw new Error('OurAirports did not answer a moment ago');
+    }
     try {
       index = await download();
-      if (cacheFile) {
-        await mkdir(path.dirname(cacheFile), { recursive: true });
-        await writeFile(cacheFile, JSON.stringify(index));
-      }
     } catch (error) {
+      failedAt = now();
       console.warn(`[ourairports] ${error?.message}`);
       if (!kept) throw error;
-      index = kept;
+      return (index = kept);
+    }
+    // A good list that cannot be kept on disk is still the answer.
+    if (cacheFile) {
+      try {
+        await mkdir(path.dirname(cacheFile), { recursive: true });
+        await writeFile(cacheFile, JSON.stringify(index));
+      } catch (error) {
+        console.warn(
+          `[ourairports] the list could not be kept on disk (${error?.code || 'error'})`,
+        );
+      }
     }
     return index;
   }

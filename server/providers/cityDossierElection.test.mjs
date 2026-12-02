@@ -219,3 +219,100 @@ test('a kept table that is not the whole country is read again', async (t) => {
     'a handful of municipalities is not kept as the country',
   );
 });
+
+/** A raw-data page linking the workbook. */
+const RAW_PAGE =
+  '<a href="/download/18.1/2/roster-per-distrikt-slutligt-antal-roster-inklusive-totalt-valdeltagande-kommunvalen-2026.xlsx">x</a>';
+
+test('a failed read leaves val.se alone for half an hour, then asks again', async () => {
+  let clock = Date.parse('2026-12-02T10:00:00Z');
+  const urls = [];
+  let down = true;
+  const election = resultsFrom({
+    cacheFile: null,
+    now: () => clock,
+    fetchImpl: async (url) => {
+      urls.push(url);
+      if (down) return new Response('busy', { status: 503 });
+      if (url.endsWith('radata-val-2026')) return new Response(RAW_PAGE);
+      return new Response(workbook);
+    },
+  });
+  await assert.rejects(election.forMunicipality('2180'), /val\.se HTTP 503/);
+  down = false;
+  clock += 29 * 60_000;
+  for (let i = 0; i < 3; i++)
+    await assert.rejects(election.forMunicipality('2180'), /a moment ago/);
+  assert.equal(urls.length, 1, 'no retry storm');
+  clock += 2 * 60_000;
+  assert.equal((await election.forMunicipality('2180')).parties[0].share, 60);
+  assert.equal(urls.length, 3);
+});
+
+test('the raw-data page is read with a User-Agent and only so far', async () => {
+  const asked = [];
+  const election = resultsFrom({
+    cacheFile: null,
+    fetchImpl: async (url, init) => {
+      asked.push(init?.headers?.['User-Agent']);
+      // A page far larger than the link needs, sent without a length.
+      const chunk = new TextEncoder().encode('x'.repeat(1024 * 1024));
+      let sent = 0;
+      return new Response(
+        new ReadableStream({
+          pull(controller) {
+            if (sent++ < 64) controller.enqueue(chunk);
+            else controller.close();
+          },
+        }),
+      );
+    },
+  });
+  await assert.rejects(election.forMunicipality('2180'), (error) => {
+    assert.equal(error.code, 'RESPONSE_TOO_LARGE');
+    return true;
+  });
+  assert.match(asked[0], /^gods-eye-view-election-proxy\/1\.0 \(\+https:/);
+});
+
+test('results that cannot be kept on disk are still the answer', async (t) => {
+  const dir = await fsMore.mkdtemp(pathMore.join(osMore.tmpdir(), 'val-'));
+  t.after(() => fsMore.rm(dir, { recursive: true, force: true }));
+  // The whole country: 290 municipalities, so the table is worth keeping.
+  const codes = Array.from({ length: 290 }, (_, i) =>
+    String(i + 100).padStart(4, '0'),
+  );
+  const names = ['Kommunkod', 'Moderaterna', 'Valdeltagande (%)', ...codes];
+  const text = (value) =>
+    `<c r="A1" t="s"><v>${names.indexOf(value)}</v></c>`;
+  const number = (value) => `<c r="B1"><v>${value}</v></c>`;
+  const country = zip({
+    'xl/workbook.xml':
+      '<workbook><sheets><sheet name="Antal_kommun" r:id="rId1"/><sheet name="Valdeltagande_kommun" r:id="rId2"/></sheets></workbook>',
+    'xl/_rels/workbook.xml.rels':
+      '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="worksheets/sheet2.xml"/></Relationships>',
+    'xl/sharedStrings.xml': `<sst>${names.map((n) => `<si><t>${n}</t></si>`).join('')}</sst>`,
+    'xl/worksheets/sheet1.xml': `<worksheet><sheetData>${[
+      row([text('Kommunkod'), text('Moderaterna').replace('A1', 'B1')]),
+      ...codes.map((code) => row([text(code), number(100)])),
+    ].join('')}</sheetData></worksheet>`,
+    'xl/worksheets/sheet2.xml': `<worksheet><sheetData>${[
+      row([text('Kommunkod'), text('Valdeltagande (%)').replace('A1', 'B1')]),
+      ...codes.map((code) => row([text(code), number(0.8)])),
+    ].join('')}</sheetData></worksheet>`,
+  });
+  // A file where the cache's folder should be: it cannot be written.
+  const blocked = pathMore.join(dir, 'blocked');
+  await fsMore.writeFile(blocked, '');
+  const warnings = [];
+  t.mock.method(console, 'warn', (line) => warnings.push(line));
+  const election = resultsFrom({
+    cacheFile: pathMore.join(blocked, 'election.json'),
+    fetchImpl: async (url) =>
+      new Response(url.endsWith('radata-val-2026') ? RAW_PAGE : country),
+  });
+  const kept = await election.forMunicipality('0100');
+  assert.equal(kept.parties[0].party, 'M');
+  assert.equal(kept.turnout, 80);
+  assert.match(warnings.join('\n'), /could not be kept on disk/);
+});
