@@ -2,14 +2,17 @@
 // cached, budgeted proxy whose Geotorget login never leaves the server. Every
 // upstream answer here is a fetch double; nothing is asked of Lantmäteriet.
 import assert from 'node:assert/strict';
+import { promises as fsPromises } from 'node:fs';
 import { mkdtemp, readFile, rm, stat } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import test from 'node:test';
 
+import { fileURLToPath } from 'node:url';
 import {
   AUTH_RETRY_MS,
   FAILED_TILE_RETRY_MS,
+  HISTORICAL_ORTHO_CACHE_DIR,
   HISTORICAL_ORTHO_LAYERS,
   RETRY_AFTER_DEFAULT_MS,
   RETRY_AFTER_MAX_MS,
@@ -889,4 +892,67 @@ test('HISTORICAL_ORTHO_CACHE_MAX_MB stops new tiles reaching the disk', async (t
   h.restart();
   await h.request(tileUrl('1960', UPPSALA));
   assert.equal(h.calls.length, 3, 'not on disk after a restart');
+});
+
+test('the tiles and the day’s count are kept in the checkout, wherever the server was started from', async (t) => {
+  // Not process.cwd(): a server started from another folder would keep a
+  // cache and a budget of its own there. The disk is stood in for, so the
+  // checkout's own cache is not touched.
+  const checkout = path.resolve(
+    path.dirname(fileURLToPath(import.meta.url)),
+    '../..',
+  );
+  const expected = path.join(checkout, '.gev-cache', 'historiska-ortofoton');
+  assert.equal(HISTORICAL_ORTHO_CACHE_DIR, expected);
+  const elsewhere = await mkdtemp(path.join(os.tmpdir(), 'gev-ortho-cwd-'));
+  const started = process.cwd();
+  process.chdir(elsewhere);
+  t.after(async () => {
+    process.chdir(started);
+    await rm(elsewhere, { recursive: true, force: true });
+  });
+  const touched = [];
+  const missing = () =>
+    Promise.reject(Object.assign(new Error('missing'), { code: 'ENOENT' }));
+  for (const name of ['readFile', 'stat', 'readdir'])
+    t.mock.method(fsPromises, name, async (file) => {
+      touched.push(String(file));
+      return missing();
+    });
+  for (const name of ['mkdir', 'writeFile', 'rename', 'rm'])
+    t.mock.method(fsPromises, name, async (file) => {
+      touched.push(String(file));
+    });
+  t.mock.method(console, 'warn', () => {});
+  let handler;
+  historicalOrthoProxy({
+    fetchImpl: async () => pngResponse(),
+    env: LOGIN,
+  }).configureServer({ middlewares: { use: (mount, fn) => (handler = fn) } });
+  const res = {
+    headers: {},
+    setHeader(name, value) {
+      this.headers[name] = value;
+    },
+    writeHead(status) {
+      this.statusCode = status;
+    },
+    end() {},
+    once() {},
+  };
+  await handler(
+    {
+      method: 'GET',
+      url: tileUrl('1960', STOCKHOLM),
+      headers: { host: 'localhost:4173' },
+      socket: {},
+    },
+    res,
+  );
+  await until(() => touched.some((file) => file.endsWith('.png.tmp') || file.endsWith('.png')));
+  await until(() => touched.some((file) => file.includes('budget.json')));
+  assert.equal(res.statusCode, 200);
+  assert.ok(touched.length > 0);
+  for (const file of touched)
+    assert.ok(file.startsWith(expected), `${file} is under ${expected}`);
 });

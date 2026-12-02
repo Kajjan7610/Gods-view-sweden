@@ -180,3 +180,33 @@ test('after a failure NOAA is left alone for a minute; the last forecast stands 
   assert.equal((await get()).status, 200);
   assert.equal(kpCalls, 3);
 });
+
+test('an answer that is not OK is not read: its body is let go at once', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const cancelled = [];
+  const refused = (url) =>
+    new Response(
+      new ReadableStream({
+        cancel: () => cancelled.push(url),
+      }),
+      { status: 503 },
+    );
+  let handler;
+  outlookProxy({
+    now: () => Date.parse('2026-11-05T18:00:00Z'),
+    fetchImpl: async (url) => refused(String(url)),
+  }).configureServer({ middlewares: { use: (path, fn) => (handler = fn) } });
+  const res = {
+    destroyed: false,
+    writeHead(status) {
+      this.status = status;
+    },
+    end() {},
+  };
+  await handler(
+    { method: 'GET', url: '/?lat=65.58&lon=22.15', headers: {}, socket: {} },
+    res,
+  );
+  assert.ok(cancelled.includes(KP_URL_MORE));
+  assert.equal(cancelled.length, 2, 'the Kp forecast and the cloud cover');
+});

@@ -195,3 +195,16 @@ test('after a failed read the API is left alone a minute; a report kept past its
   assert.equal(back.body.stale, false);
   assert.equal(urls.length, 3);
 });
+
+test('an answer that is not OK is not read: its body is let go at once', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  let cancelled = 0;
+  const { get } = route(
+    () =>
+      new Response(new ReadableStream({ cancel: () => (cancelled += 1) }), {
+        status: 503,
+      }),
+  );
+  assert.equal((await get('/?ids=ESGG')).status, 502);
+  assert.equal(cancelled, 1);
+});

@@ -87,7 +87,10 @@ export function auroraOutlookProxy({
         redirect: 'manual',
         headers: { Accept: 'application/json' },
       });
-      if (!response.ok) throw new Error(`upstream HTTP ${response.status}`);
+      if (!response.ok) {
+        void response.body?.cancel().catch(() => {});
+        throw new Error(`upstream HTTP ${response.status}`);
+      }
       return await readResponseJsonCapped(response, MAX_BODY_BYTES);
     } finally {
       clearTimeout(timer);

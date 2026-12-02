@@ -7,6 +7,7 @@ import {
   readResponseTextCapped,
 } from './common/http.js';
 import { admitSameSite } from './common/same-site.js';
+import { defaultSourceRoot } from './common/source-root.js';
 import { boxTouchesSweden } from './swedenTiles.js';
 import {
   isValidTileCoord,
@@ -64,7 +65,9 @@ import {
  * @param {object} [options] Injected for tests.
  * @param {typeof fetch} [options.fetchImpl]
  * @param {() => number} [options.now]
- * @param {string} [options.cacheDir] Absolute cache directory.
+ * @param {string} [options.cacheDir] Absolute cache directory; the
+ *   checkout's own (HISTORICAL_ORTHO_CACHE_DIR) by default, wherever the
+ *   server was started from.
  * @param {Record<string, string|undefined>} [options.env] Read per request,
  *   so credentials saved in KOPPLA PÅ apply without a restart.
  * @returns {import('vite').Plugin}
@@ -72,7 +75,7 @@ import {
 export function historicalOrthoProxy({
   fetchImpl = (...args) => globalThis.fetch(...args),
   now = () => Date.now(),
-  cacheDir = path.join(process.cwd(), '.gev-cache', 'historiska-ortofoton'),
+  cacheDir = HISTORICAL_ORTHO_CACHE_DIR,
   env = process.env,
 } = {}) {
   const BUDGET_PATH = path.join(cacheDir, 'budget.json');
@@ -772,6 +775,12 @@ const TILE_SIZE = 512;
 const MIN_ZOOM = 9;
 const MAX_ZOOM = 17;
 const DEFAULT_DAILY_BUDGET = 20000;
+/** The tiles and the day's count, in the checkout like the other caches. */
+export const HISTORICAL_ORTHO_CACHE_DIR = path.join(
+  defaultSourceRoot,
+  '.gev-cache',
+  'historiska-ortofoton',
+);
 const UPSTREAM_CONCURRENCY = 4;
 const UPSTREAM_TIMEOUT_MS = 20_000;
 /** A 512×512 RGBA PNG is at most ~1 MB; this bounds a runaway body. */

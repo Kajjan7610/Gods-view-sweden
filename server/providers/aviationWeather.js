@@ -128,7 +128,10 @@ export function aviationWeatherProxy({
       );
       // 204: none of the stations has a current report.
       if (response.status === 204) return [];
-      if (!response.ok) throw new Error(`upstream HTTP ${response.status}`);
+      if (!response.ok) {
+        void response.body?.cancel().catch(() => {});
+        throw new Error(`upstream HTTP ${response.status}`);
+      }
       const body = await readResponseJsonCapped(response, MAX_BODY_BYTES);
       return (Array.isArray(body) ? body : [])
         .map(normalizeMetar)

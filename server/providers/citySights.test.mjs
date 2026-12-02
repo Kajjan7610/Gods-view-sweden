@@ -204,3 +204,48 @@ test('a town’s list is kept though its image credits failed: only Commons is a
   await get();
   assert.equal(asked.length, 3, 'kept with its credits');
 });
+
+test('an answer that is not OK is not read: its body is let go at once', async (t) => {
+  t.mock.method(console, 'warn', () => {});
+  const cancelled = [];
+  const refused = (url) =>
+    new Response(
+      new ReadableStream({
+        cancel: () => cancelled.push(new URL(url).hostname),
+      }),
+      { status: 503 },
+    );
+  let commons = false;
+  let handler;
+  sightsProxy({
+    now: () => Date.parse('2026-11-05T18:00:00Z'),
+    fetchImpl: async (url) => {
+      if (new URL(url).hostname === 'query.wikidata.org' && commons)
+        return Response.json({
+          results: {
+            bindings: [
+              row('Q1', 'Uppsala slott', 'castle', 17.635, 59.854, IMG),
+            ],
+          },
+        });
+      return refused(url);
+    },
+  }).configureServer({ middlewares: { use: (path, fn) => (handler = fn) } });
+  const get = async (url) => {
+    const res = {
+      destroyed: false,
+      writeHead(status) {
+        this.status = status;
+      },
+      end() {},
+    };
+    await handler({ method: 'GET', url, headers: {}, socket: {} }, res);
+    return res.status;
+  };
+  assert.equal(await get('/?lat=59.33&lon=18.07'), 502);
+  assert.deepEqual(cancelled, ['query.wikidata.org']);
+  // The image credits' read likewise.
+  commons = true;
+  assert.equal(await get('/?lat=59.86&lon=17.64'), 200);
+  assert.deepEqual(cancelled, ['query.wikidata.org', 'commons.wikimedia.org']);
+});

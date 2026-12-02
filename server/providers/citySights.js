@@ -162,7 +162,10 @@ export function citySightsProxy({
           redirect: 'manual',
           headers: { Accept: 'application/json', 'User-Agent': USER_AGENT },
         });
-        if (!response.ok) throw new Error(`upstream HTTP ${response.status}`);
+        if (!response.ok) {
+          void response.body?.cancel().catch(() => {});
+          throw new Error(`upstream HTTP ${response.status}`);
+        }
         return await readResponseJsonCapped(response, MAX_BODY_BYTES);
       } finally {
         clearTimeout(timer);
@@ -207,7 +210,10 @@ export function citySightsProxy({
           },
         },
       );
-      if (!response.ok) throw new Error(`upstream HTTP ${response.status}`);
+      if (!response.ok) {
+        void response.body?.cancel().catch(() => {});
+        throw new Error(`upstream HTTP ${response.status}`);
+      }
       return normalizeSights(
         await readResponseJsonCapped(response, MAX_BODY_BYTES),
         lat,
