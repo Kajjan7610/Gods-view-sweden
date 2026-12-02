@@ -40,6 +40,38 @@ test('the date hours were checked is told only with the hours', () => {
   assert.deepEqual(checked(store({ hours: 'Mo-Su 08:00-21:00' })), []);
 });
 
+test('on a holiday, hours with a holiday rule are shown, but no open or closed line', () => {
+  const hours = 'Mo-Su 07:00-22:00; PH off';
+  // Christmas Day 2026, when "PH off" closes the store.
+  const now = new Date('2026-12-25T11:00:00Z');
+  const { details } = buildStoreCard(store({ hours }), {}, { now });
+  assert.ok(details.includes('Hours: Mo-Su 07:00-22:00; PH off'));
+  assert.ok(!details.some((line) => /^(Open|Closed)/.test(line)));
+  // An ordinary Wednesday keeps its line.
+  assert.ok(
+    buildStoreCard(
+      store({ hours }),
+      {},
+      { now: new Date('2026-11-11T10:00:00Z') },
+    ).details.includes('Open now · closes 22:00'),
+  );
+  // Open around the clock up to julafton: open, with no closing time.
+  const allDay = buildStoreCard(
+    store({ hours: 'Mo-Su 00:00-24:00; PH off' }),
+    {},
+    { now: new Date('2026-12-20T11:00:00Z') },
+  ).details;
+  assert.ok(allDay.includes('Open now'));
+  assert.ok(!allDay.includes('Open around the clock'));
+  assert.ok(
+    buildStoreCard(
+      store({ hours: 'Mo-Su 07:00-22:00' }),
+      {},
+      { now },
+    ).details.includes('Open now · closes 22:00'),
+  );
+});
+
 test('the card always takes its own clicks, and names a link only when it has one', () => {
   const website = 'https://www.ica.se/butiker/1/';
   const linked = buildStoreCard(store({ website }), {}, { linkable: true });

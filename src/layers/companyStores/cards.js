@@ -79,7 +79,10 @@ export function openingLine(hours, now = new Date()) {
   if (state.open)
     return state.closes
       ? t('Open now · closes {time}', { time: state.closes })
-      : t('Open around the clock');
+      : // Open on into a holiday whose hours are not read: no closing time.
+        state.holidayAhead
+        ? t('Open now')
+        : t('Open around the clock');
   if (state.inDays === 0)
     return t('Closed now · opens {time}', { time: state.opens });
   if (state.inDays === 1)
