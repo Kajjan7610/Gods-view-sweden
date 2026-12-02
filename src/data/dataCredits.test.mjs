@@ -180,6 +180,65 @@ test('every Street Level imagery source is in the attribution lightbox', () => {
     );
 });
 
+test('every source of the city panel and the airport board is in the attribution list', () => {
+  // The key setup says every source and its licence are listed there; the
+  // wording follows DATA_SOURCES.md.
+  const html = (key) => DATA_CREDITS.find((entry) => entry.key === key)?.html;
+  const text = (key) => (html(key) ?? '').replace(/<[^>]*>/g, '');
+  assert.match(
+    text('swedavia-flightinfo'),
+    /\(city panel, airport board and the cockpit’s Swedavia card\): Swedavia/,
+  );
+  assert.match(
+    html('swedavia-flightinfo') ?? '',
+    /href="https:\/\/www\.swedavia\.se\/"/,
+  );
+  assert.match(
+    text('noaa-aviation-weather'),
+    /NOAA Aviation Weather Center \(aviationweather\.gov\) \(US Government work, open\)/,
+  );
+  assert.match(text('ourairports'), /OurAirports \(public domain\)/);
+  assert.match(text('kolada'), /Kolada \(RKA\)/);
+  assert.match(text('kolada'), /“Källa: Kolada”/);
+  // The list shows one row per link: each of these is one whole line.
+  for (const key of [
+    'city-panel-wikidata',
+    'city-panel-wikipedia',
+    'city-panel-commons',
+  ])
+    assert.equal(html(key)?.match(/<a\b/g)?.length, 1, key);
+  assert.match(text('city-panel-wikidata'), /: Wikidata \(CC0\)$/);
+  assert.match(
+    text('city-panel-wikipedia'),
+    /: text from Swedish Wikipedia \(CC BY-SA 4\.0\), credited and linked to its article$/,
+  );
+  assert.match(
+    text('city-panel-commons'),
+    /: Wikimedia Commons, each under its own licence, credited with a link to its Commons page$/,
+  );
+  assert.equal(html('wikipedia-commons'), undefined);
+  assert.match(
+    text('slu-wastewater'),
+    /SLU · SEEC \(Székely et al\. 2026\) · SciLifeLab Pathogens Portal · CC BY 4\.0 · trends computed by the app/,
+  );
+  // The IRF's credit in the words its licence page asks for, with its links.
+  assert.match(
+    text('irf-allsky'),
+    /Data from Kiruna allsky camera provided by Kiruna Atmospheric and Geophysical Observatory at Swedish Institute of Space Physics under this license\./,
+  );
+  assert.match(text('irf-allsky'), /CC BY 4\.0/);
+  assert.deepEqual(
+    [...(html('irf-allsky') ?? '').matchAll(/href="([^"]+)"/g)].map(
+      (m) => m[1],
+    ),
+    [
+      'https://firmament.irf.se',
+      'https://www.irf.se',
+      'https://www.irf.se/en/forskning/kago/license/',
+    ],
+  );
+});
+
 test('a credit with several links becomes one credit per link, in order', async () => {
   const {
     creditsFromMarkup,

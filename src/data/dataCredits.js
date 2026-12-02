@@ -636,6 +636,76 @@ export const DATA_CREDITS = [
       '<a href="https://www.trafiklab.se" target="_blank" rel="noopener">Trafiklab.se</a> (Trafiklab Realtime APIs, ' +
       '<a href="https://creativecommons.org/licenses/by/4.0/" target="_blank" rel="noopener">CC BY 4.0</a>)',
   },
+  // Swedish fork: the rest of the city panel's and the airport board's
+  // sources, worded as DATA_SOURCES.md words them.
+  {
+    // Swedavia's terms: shown in the app with Swedavia credited, preferably
+    // linked to swedavia.se.
+    key: 'swedavia-flightinfo',
+    html:
+      'Flight times at Swedavia airports (city panel, airport board and the cockpit’s Swedavia card): ' +
+      '<a href="https://www.swedavia.se/" target="_blank" rel="noopener">Swedavia</a> ' +
+      '(FlightInfo API; shown in the app with Swedavia credited)',
+  },
+  {
+    key: 'noaa-aviation-weather',
+    html:
+      'Airport weather, METAR and TAF (airport board and the cockpit’s Swedavia card): ' +
+      '<a href="https://aviationweather.gov/" target="_blank" rel="noopener">NOAA Aviation Weather Center (aviationweather.gov)</a> ' +
+      '(US Government work, open)',
+  },
+  {
+    key: 'ourairports',
+    html:
+      'Destinations of the airport board’s routes on the map: ' +
+      '<a href="https://ourairports.com/data/" target="_blank" rel="noopener">OurAirports</a> (public domain)',
+  },
+  {
+    key: 'kolada',
+    html:
+      'City panel municipality figures: ' +
+      '<a href="https://www.kolada.se/" target="_blank" rel="noopener">Kolada (RKA)</a> ' +
+      '(open API, free to use, commercial use included; “Källa: Kolada”, never for values the app derives)',
+  },
+  // One link each: the list splits a credit at each link.
+  {
+    key: 'city-panel-wikidata',
+    html:
+      'City panel facts and sights: ' +
+      '<a href="https://www.wikidata.org/" target="_blank" rel="noopener">Wikidata</a> (CC0)',
+  },
+  {
+    key: 'city-panel-wikipedia',
+    html:
+      'City panel introductions: text from ' +
+      '<a href="https://sv.wikipedia.org/" target="_blank" rel="noopener">Swedish Wikipedia</a> ' +
+      '(CC BY-SA 4.0), credited and linked to its article',
+  },
+  {
+    key: 'city-panel-commons',
+    html:
+      'City panel pictures: ' +
+      '<a href="https://commons.wikimedia.org/" target="_blank" rel="noopener">Wikimedia Commons</a>, ' +
+      'each under its own licence, credited with a link to its Commons page',
+  },
+  {
+    // CC BY 4.0 asks that changes are said: the trends are the app's own.
+    key: 'slu-wastewater',
+    html:
+      'Viruses in wastewater (city panel): ' +
+      '<a href="https://www.pathogens.se/dashboards/slu-wastewater/" target="_blank" rel="noopener">SLU · SEEC (Székely et al. 2026) · SciLifeLab Pathogens Portal</a> ' +
+      '· CC BY 4.0 · trends computed by the app',
+  },
+  {
+    // The IRF's credit in the words its licence page asks for.
+    key: 'irf-allsky',
+    html:
+      'The sky over Kiruna (city panel, CC BY 4.0): ' +
+      '<a href="https://firmament.irf.se" target="_blank" rel="noopener">Data from Kiruna allsky camera</a> ' +
+      'provided by Kiruna Atmospheric and Geophysical Observatory at ' +
+      '<a href="https://www.irf.se" target="_blank" rel="noopener">Swedish Institute of Space Physics</a> ' +
+      'under this <a href="https://www.irf.se/en/forskning/kago/license/" target="_blank" rel="noopener">license</a>.',
+  },
   {
     key: 'transit-alerts',
     html:
