@@ -285,7 +285,9 @@ export function createRailDisruptions({ state, services, source }) {
       if (controller.signal.aborted || generation !== state._generation) return;
       lastError = null;
       accept(snapshot);
-      state._controlsListener?.();
+      // The chip and the legend count, on the layer's Data Layers row: the
+      // answer may land after the update's own repaint.
+      state._panel?.invalidate();
     } catch (error) {
       if (controller.signal.aborted || generation !== state._generation) return;
       lastError = String(error?.message || error);
@@ -335,7 +337,7 @@ export function createRailDisruptions({ state, services, source }) {
     } else void refresh();
     applyShow();
     requestRender();
-    state._controlsListener?.();
+    state._panel?.invalidate();
   }
 
   return {

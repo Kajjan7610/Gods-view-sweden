@@ -166,10 +166,14 @@ test('a click on a dot opens its card; a click on the map closes it', async (t) 
 test('the chip hides the dots and stops asking; showing them asks again when due', async (t) => {
   const app = await sweden(t);
   const dots = dotsOf(app);
+  // The layer's handle on its Data Layers row.
+  let invalidated = 0;
+  app.state()._panel = { invalidate: () => (invalidated += 1) };
   app.click({ set: dots.spec.id, id: 'se-rail-disruption:U', surface: false });
   chipOf(app).onClick();
   assert.equal(dots.show, false);
   assert.equal(chipOf(app).active, false);
+  assert.equal(invalidated, 1, 'the row shows the chip off');
   assert.equal(legendOf(app), undefined);
   assert.deepEqual(
     app.overlayEntries.get(RAIL_DISRUPTIONS_OVERLAY_SOURCE_ID),
@@ -223,6 +227,55 @@ test('a failed ask is not repeated for two minutes', async (t) => {
   await app.poll();
   assert.equal(app.disruptionRequests.length, 2);
   assert.equal(dotsOf(app).items.size, 2);
+});
+
+test('a slow disruptions answer never holds the trains still', async (t) => {
+  // The first ask answers; the next one hangs until released, and then
+  // names one disruption fewer.
+  const fewer = {
+    ...SNAPSHOT,
+    disruptions: [ELFEL],
+    places: SNAPSHOT.places.map((place) => ({
+      ...place,
+      disruptions: [ELFEL.id],
+    })),
+  };
+  let hang = false;
+  let release = null;
+  const app = await sweden(t, {
+    disruptions: () =>
+      hang
+        ? new Promise((resolve) => {
+            release = () => resolve(fewer);
+          })
+        : SNAPSHOT,
+  });
+  // The layer's handle on its Data Layers row.
+  let invalidated = 0;
+  app.state()._panel = { invalidate: () => (invalidated += 1) };
+  hang = true;
+  t.mock.timers.tick(RAIL_DISRUPTIONS_REFRESH_MS);
+  const polled = app.requested.length;
+  let done = false;
+  void app.layer.update().then(() => {
+    done = true;
+  });
+  await app.settle();
+  assert.equal(app.disruptionRequests.length, 2, 'asked, still on its way');
+  assert.equal(done, true, 'the update did not wait for it');
+  assert.ok(app.requested.length > polled, 'the train feed was polled');
+  // The next turn polls the trains again while it is still out.
+  await app.poll();
+  assert.ok(app.requested.length > polled + 1);
+  assert.equal(app.disruptionRequests.length, 2, 'not asked twice');
+  // Its answer lands after the updates' own repaints: the row is told,
+  // and its legend counts what Trafikverket says now.
+  invalidated = 0;
+  release();
+  await app.settle();
+  assert.equal(dotsOf(app).items.size, 2);
+  assert.equal(legendOf(app).count, 1);
+  assert.equal(invalidated, 1, 'the row is told once the answer is in');
 });
 
 test('a long Trafikverket text is cut at a word, so the card fits the screen', () => {

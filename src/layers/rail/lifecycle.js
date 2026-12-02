@@ -125,13 +125,15 @@ export function createLifecycle({ state, services, parts, timetable }) {
       parts.ingestion.sweepAgedTrains(Date.now());
       parts.routes.releaseIdleFeeds(Date.now());
       const generation = state._generation;
-      await Promise.all([
-        ...[...state._activeFeeds.values()].map((feed) =>
-          parts.ingestion.pollFeed(feed, generation),
-        ),
-        // Swedish fork: at most once every two minutes (disruptions.js).
-        parts.disruptions.refresh(),
-      ]);
+      const polls = [...state._activeFeeds.values()].map((feed) =>
+        parts.ingestion.pollFeed(feed, generation),
+      );
+      // Swedish fork: at most once every two minutes (disruptions.js), and
+      // not waited for: the manager starts no update while one runs, so a
+      // slow answer from Trafikverket would hold the trains still. It
+      // catches its own failures, and tells the row of its answer itself.
+      void parts.disruptions.refresh();
+      await Promise.all(polls);
     },
 
     /** Tear down the icon set and release every shared registration. */
