@@ -2,6 +2,8 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { twoline2satrec } from 'satellite.js';
 import { EARTH_RADIUS_KM } from '../geoDistance.js';
+import { getLocale, setLocale } from '../i18n/index.js';
+import { factLabel, factValue } from '../ui/stores/entityCard.js';
 import { fromDegrees } from '../geo/ellipsoid.js';
 import {
   CONTEXT_FEATURE,
@@ -1446,4 +1448,20 @@ test("a feature's description is the card's paragraph, not one of its facts", ()
     }).description,
     null,
   );
+});
+
+test('Swedish fork: a vehicle’s occupancy and a Nordic feed’s region read in the reader’s language', (t) => {
+  const was = getLocale();
+  t.after(() => setLocale(was));
+  const { facts } = recordFacts(
+    { region: 'Norway', occupancy: 'FEW_SEATS_AVAILABLE' },
+    { layerId: 'transit' },
+  );
+  const field = (name) => facts.find((fact) => fact.field === name);
+  setLocale('sv');
+  assert.equal(factLabel(field('occupancy')), 'Beläggning');
+  assert.equal(factValue(field('region')), 'Norge');
+  // A region the catalog does not name stays as the feed gives it.
+  const far = recordFacts({ region: 'Tours, France' }, { layerId: 'transit' });
+  assert.equal(factValue(far.facts[0]), 'Tours, France');
 });

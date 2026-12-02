@@ -10,6 +10,8 @@ import {
 } from '../../data/transitFeeds.js';
 import { displayMotion, playbackPosition } from './movement.js';
 import { roundHeadingDegrees } from '../../data/headingDegrees.js';
+// Swedish fork: a Nordic feed's region in the reader's language.
+import { isTranslatedFeedRegion } from '../../data/transitFeedRegions.js';
 
 export const TRANSIT_SELECTED_OVERLAY_SOURCE_ID = 'transit-selected';
 export const TRANSIT_SELECTED_OVERLAY_SOURCE_OPTIONS = Object.freeze({
@@ -469,9 +471,11 @@ export function buildTransitSelectionCopy(
     t(TRANSIT_MODE_WORD[mode] || TRANSIT_MODE_WORD.unknown);
   // Swedish fork: a feed without a region (Trafikverket's national one)
   // leaves it out, with no " · " left hanging.
-  const details = [
-    [kindWord, feed.name, feed.region].filter(Boolean).join(' · '),
-  ];
+  // Swedish fork: a Nordic feed's region in the reader's language ("Norge").
+  const region = isTranslatedFeedRegion(feed.region)
+    ? t(feed.region)
+    : feed.region;
+  const details = [[kindWord, feed.name, region].filter(Boolean).join(' · ')];
   if (Number.isFinite(record.delayMinutes)) details.push(delayLine(record, t));
   if (record.destination && record.destination !== record.lastStation)
     details.push(

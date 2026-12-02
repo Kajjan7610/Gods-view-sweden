@@ -149,3 +149,30 @@ test('a vehicle id that is only a long number is not a card line', () => {
   const kept = buildTransitSelectionCopy(sl, rawLabel, 'bus', now).details;
   assert.ok(kept.includes('Vehicle T7'), kept.join(' | '));
 });
+
+test('Swedish fork: a Nordic feed’s region is said in the reader’s language', (context) => {
+  context.after(() => setLocale('en'));
+  setLocale('sv');
+  const line = (region) =>
+    buildTransitSelectionCopy(
+      { name: 'Exempeltrafik', region },
+      record,
+      'bus',
+      now,
+      null,
+      null,
+      t,
+    ).details[0];
+  assert.equal(line('Norway'), 'Buss · Exempeltrafik · Norge');
+  assert.equal(
+    line('Helsinki, Finland'),
+    'Buss · Exempeltrafik · Helsingfors, Finland',
+  );
+  // A Swedish county is the same in every language; feeds further away
+  // keep the region as the catalog gives it.
+  assert.equal(line('Uppsala län'), 'Buss · Exempeltrafik · Uppsala län');
+  assert.equal(
+    line('Minneapolis–St Paul, MN'),
+    'Buss · Exempeltrafik · Minneapolis–St Paul, MN',
+  );
+});

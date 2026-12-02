@@ -15,6 +15,8 @@ import { msg } from '../i18n/marker.js';
 import { AIRCRAFT_CLASS_LABELS } from './aircraftClass.js';
 import { aircraftEmergency } from './aircraftEmergency.js';
 import { fireDetectionKey } from './firmsLabels.js';
+// Swedish fork: a Nordic transit feed's region in the reader's language.
+import { isTranslatedFeedRegion } from './transitFeedRegions.js';
 import { fromDegrees, fromRadians } from '../geo/ellipsoid.js';
 import { horizonFrom } from '../geo/horizon.js';
 
@@ -412,6 +414,8 @@ const FACT_LABELS = Object.freeze({
   normalSpeedKmh: msg('Normal speed'),
   normalTravelTime: msg('Normal travel time'),
   number: msg('Register number'),
+  // A transit vehicle's (GTFS-RT); its words are CODE_WORDS.occupancy.
+  occupancy: msg('Occupancy'),
   peakCurrentKa: msg('Peak current'),
   people: msg('People'),
   peoplePerKm2: msg('People per km²'),
@@ -844,6 +848,9 @@ const SWEDISH_CLOCK = new Intl.DateTimeFormat('en-GB', {
  */
 function swedishFact(field, value) {
   if (field === 'fewerThan5') return value === true ? { value: '1–4' } : null;
+  // A Nordic transit feed's region, through the catalog ("Norge").
+  if (field === 'region' && isTranslatedFeedRegion(value))
+    return said(value, value);
   const number =
     typeof value === 'number' && Number.isFinite(value) ? value : null;
   const unit = SWEDISH_UNITS[field];
