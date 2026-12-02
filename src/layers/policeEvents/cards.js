@@ -42,7 +42,7 @@ export function buildPoliceCard(row, { linkable = false } = {}) {
         }),
   );
   const link = linkable && row.link;
-  if (link) details.push(t('polisen.se ↗ · click card to open'));
+  if (link) details.push(t('Open at polisen.se ↗'));
   const title = [row.type, row.place].filter(Boolean).join(' · ').toUpperCase();
   return {
     ...CARD_BASE,

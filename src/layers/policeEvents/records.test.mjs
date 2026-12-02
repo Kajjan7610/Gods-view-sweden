@@ -153,7 +153,7 @@ test('the card reads the notice, its time and how exact its place is', () => {
     'Elspark och personbil i trafikolycka.',
     '2026-11-04 17:12',
     'Drawn near the centre of Göteborg; Polisen gives no exact place',
-    'polisen.se ↗ · click card to open',
+    'Open at polisen.se ↗',
   ]);
   // Without a link the card is hit-testable all the same, and offers no page.
   assert.equal(buildPoliceCard(row).interactive, true);

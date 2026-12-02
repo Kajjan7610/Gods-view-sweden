@@ -219,7 +219,7 @@ test('the card reads the level, headline, place, window and advice', () => {
     'No hiking is recommended in mountainous areas.',
     'The risk of frostbite is high.',
     'Published 2026-11-03 11:43 · SMHI',
-    'SMHI ↗ · click card to open',
+    'Open at SMHI ↗',
   ]);
   const swedish = buildWarningCard(row, { language: 'sv' });
   assert.equal(swedish.details[0], 'Norra Lapplandsfjällen · Norrbottens län');

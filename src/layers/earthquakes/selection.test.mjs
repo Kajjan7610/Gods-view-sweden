@@ -186,7 +186,7 @@ test('clicking a quake disc shows its detail card; empty map clears it', async (
     '42 km W of Fixture, Alaska',
     '2026-11-13 15:37 UTC',
     'Source: USGS',
-    'Click the card to open the source ↗',
+    'Open the source ↗',
   ]);
   assert.equal(card.interactive, true);
   assert.equal(
@@ -222,7 +222,7 @@ test('a quake with no USGS id gets a card with no link', async () => {
   h.clickDisc('event-1');
   const [card] = h.lastCard();
   assert.equal(card.interactive, true, 'hit-testable, so a click keeps it');
-  assert.ok(!card.details.some((line) => line.includes('Click the card')));
+  assert.ok(!card.details.some((line) => line.includes('the source ↗')));
   // No source to open: a click on the card flies to the quake instead.
   h.clickCard(card.id);
   assert.deepEqual(h.opened, []);
@@ -368,7 +368,7 @@ test('describeEarthquake translates through the given formatters', () => {
     'far away',
     'TIME',
     '<Source: {value}>{"value":"USGS"}',
-    '<Click the card to open the source ↗>{}',
+    '<Open the source ↗>{}',
   ]);
   const bare = describeEarthquake({ mag: 3, place: null, time: null });
   assert.equal(bare.title, 'M3.0 · Minor');
@@ -390,7 +390,7 @@ test('describeEarthquake translates through the given formatters', () => {
   assert.ok(wide.accessibilityLabel.includes(long));
   // With no opener to follow a link, the card does not offer one.
   const closed = describeEarthquake(quake('ak9'), { canOpen: false });
-  assert.ok(!closed.details.some((line) => line.includes('Click the card')));
+  assert.ok(!closed.details.some((line) => line.includes('the source ↗')));
   assert.match(closed.accessibilityLabel, /^Focus earthquake /);
 });
 

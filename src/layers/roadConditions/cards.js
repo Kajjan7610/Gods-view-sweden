@@ -84,7 +84,7 @@ export function buildIncidentCard(row, { linkable = false } = {}) {
   const valid = validity(row);
   if (valid) details.push(valid);
   const link = linkable && row.link;
-  if (link) details.push(t('Trafikverket ↗ · click card to open'));
+  if (link) details.push(t('Open at Trafikverket ↗'));
   const title = `${headline.toUpperCase()}${
     row.road ? ` · ${row.road.toUpperCase()}` : ''
   }`;

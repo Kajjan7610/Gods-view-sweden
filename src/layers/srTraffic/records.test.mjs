@@ -99,7 +99,7 @@ test('the whole report is shown as SR published it, and a linked card says so', 
   assert.equal(shown, description);
   assert.ok(!shown.includes('…'));
   assert.equal(card.details.at(-2), 'Sveriges Radio traffic report');
-  assert.equal(card.details.at(-1), 'sverigesradio.se ↗ · click card to open');
+  assert.equal(card.details.at(-1), 'Open at sverigesradio.se ↗');
   assert.equal(
     card.accessibilityLabel,
     'Open VÄGARBETE · RV 62 DEJE-FORSHAGA at Sveriges Radio',

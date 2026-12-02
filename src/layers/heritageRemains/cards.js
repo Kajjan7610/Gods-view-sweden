@@ -45,7 +45,7 @@ export function buildRemainCard(row, { linkable = false } = {}) {
           }),
         ]
       : []),
-    ...(linkable ? [t('RAÄ ↗ · click card to open')] : []),
+    ...(linkable ? [t('Open at RAÄ ↗')] : []),
     t('Source: Riksantikvarieämbetet'),
   ].filter(Boolean);
   return {
@@ -98,7 +98,7 @@ export function buildWorldSiteCard(site, { linkable = false } = {}) {
     ...(site.schematic
       ? [t('The outline is schematic: the arc is a chain of survey points')]
       : []),
-    ...(linkable ? [t('UNESCO ↗ · click card to open')] : []),
+    ...(linkable ? [t('Open at UNESCO ↗')] : []),
     t('Source: Riksantikvarieämbetet'),
   ];
   return {
@@ -155,7 +155,7 @@ export function buildBuildingCard(
           }),
         ]
       : []),
-    ...(linkable ? [t('RAÄ ↗ · click card to open')] : []),
+    ...(linkable ? [t('Open at RAÄ ↗')] : []),
     t('Source: Riksantikvarieämbetet'),
   ].filter(Boolean);
   return {

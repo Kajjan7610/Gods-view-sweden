@@ -85,7 +85,7 @@ export function buildWarningCard(
       details.push(...foldText(line, 6));
   if (Number.isFinite(row.published))
     details.push(t('Published {time} · SMHI', { time: when(row.published) }));
-  if (linkable) details.push(t('SMHI ↗ · click card to open'));
+  if (linkable) details.push(t('Open at SMHI ↗'));
   const title = `${t(LEVEL_TITLES[row.level] || LEVEL_TITLES.MESSAGE)}${
     headline ? ` · ${headline}` : ''
   }`.toUpperCase();
@@ -127,7 +127,7 @@ export function buildCrisisCard(row, { linkable = false } = {}) {
   ].filter(Boolean);
   if (stamp.length) details.push(stamp.join(' · '));
   const link = linkable && row.link;
-  if (link) details.push(t('krisinformation.se ↗ · click card to open'));
+  if (link) details.push(t('Open at krisinformation.se ↗'));
   const title =
     `${row.kind === 'vma' ? 'VMA' : t('CRISIS INFORMATION')} · ${row.headline}`.toUpperCase();
   return {

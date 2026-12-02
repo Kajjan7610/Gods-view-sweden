@@ -180,7 +180,7 @@ export function buildStoreCard(
         ]
       : []),
     companyLine(company, facts[row.company]),
-    ...(link ? [t('Store web page ↗ · click card to open')] : []),
+    ...(link ? [t('Open the store’s web page ↗')] : []),
     // i18n-ignore: source and licence names
     row.population != null
       ? '© OpenStreetMap · ODbL · SCB'

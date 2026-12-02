@@ -115,7 +115,7 @@ test('a card names the remain, its assessment and number, and its source', () =>
     'L2003:9362 · Västerås 380:1',
     'Västerås',
     '100 m from the map centre',
-    'RAÄ ↗ · click card to open',
+    'Open at RAÄ ↗',
     'Source: Riksantikvarieämbetet',
   ]);
   assert.equal(card.accessibilityLabel, 'Open Husgrund, historisk tid at Riksantikvarieämbetet');

@@ -107,7 +107,7 @@ test('the card names the scope, the preamble and the time', () => {
     'Applies to all of Sweden',
     'Under måndagen drabbades frys- och kylsystem av ett cyberangrepp.',
     '2026-11-03 12:33',
-    'krisinformation.se ↗ · click card to open',
+    'Open at krisinformation.se ↗',
   ]);
   assert.equal(card.interactive, true);
 });

@@ -88,7 +88,7 @@ export function buildPoliceStationCard(
           }),
         ]
       : []),
-    ...(link ? [t('Opening hours on polisen.se ↗ · click card to open')] : []),
+    ...(link ? [t('Opening hours on polisen.se ↗')] : []),
     // i18n-ignore: agency name
     'Polismyndigheten',
   ];

@@ -228,7 +228,8 @@ export function describeEarthquake(
   spoken.push(source);
   const link = earthquakeEventLink(event?.usgsId);
   const opens = Boolean(link) && canOpen;
-  if (opens) details.push(t('Click the card to open the source ↗'));
+  // Swedish fork: said so a tap reads it too; there is no click on a phone.
+  if (opens) details.push(t('Open the source ↗'));
   const title = `${earthquakeMagnitudeTitle(event?.mag)} · ${earthquakeSeverityName(
     event?.mag,
     t,

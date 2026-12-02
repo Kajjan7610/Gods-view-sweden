@@ -515,7 +515,7 @@ test('a building card shows the protection only, and opens Bebyggelseregistret',
     'Kyrka',
     'Västerås',
     '120 m from the map centre',
-    'RAÄ ↗ · click card to open',
+    'Open at RAÄ ↗',
     'Source: Riksantikvarieämbetet',
   ]);
   assert.equal(card.activate(), true);
@@ -539,7 +539,7 @@ test('a World Heritage card names the site and opens UNESCO', async () => {
   assert.deepEqual(card.details, [
     'Engelsbergs bruk',
     'Inscribed 1993',
-    'UNESCO ↗ · click card to open',
+    'Open at UNESCO ↗',
     'Source: Riksantikvarieämbetet',
   ]);
   card.activate();

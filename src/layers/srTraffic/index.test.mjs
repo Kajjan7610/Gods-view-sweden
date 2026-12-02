@@ -277,7 +277,7 @@ test("a click on the selected card opens SR's traffic page; another card does no
   select('1');
   const [card] = state.cards;
   assert.ok(card.position, 'the card sits on the report');
-  assert.equal(card.details.at(-1), 'sverigesradio.se ↗ · click card to open');
+  assert.equal(card.details.at(-1), 'Open at sverigesradio.se ↗');
   // Another layer's card under the pointer: not this one, nothing opens.
   state.cardHit = { sourceId: 'polisen-events', entryId: card.id };
   click(null);

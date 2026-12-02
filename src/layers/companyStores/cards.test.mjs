@@ -80,7 +80,7 @@ test('the card always takes its own clicks, and names a link only when it has on
     linked.accessibilityLabel,
     'Open the web page of ICA NÄRA LUNDMANS',
   );
-  assert.ok(linked.details.includes('Store web page ↗ · click card to open'));
+  assert.ok(linked.details.includes('Open the store’s web page ↗'));
   for (const card of [
     buildStoreCard(store(), {}, { linkable: true }),
     buildStoreCard(store({ website }), {}, { linkable: false }),
@@ -88,6 +88,6 @@ test('the card always takes its own clicks, and names a link only when it has on
   ]) {
     assert.equal(card.interactive, true);
     assert.equal('accessibilityLabel' in card, false);
-    assert.ok(!card.details.some((line) => line.includes('click card')));
+    assert.ok(!card.details.some((line) => line.includes('web page ↗')));
   }
 });

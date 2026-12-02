@@ -50,7 +50,7 @@ export function buildSrCard(row, { linkable = false } = {}) {
   ].filter(Boolean);
   details.push(stamp.join(' · '));
   details.push(t('Sveriges Radio traffic report'));
-  if (linkable) details.push(t('sverigesradio.se ↗ · click card to open'));
+  if (linkable) details.push(t('Open at sverigesradio.se ↗'));
   const title = [row.kind, row.title].filter(Boolean).join(' · ').toUpperCase();
   return {
     ...CARD_BASE,
