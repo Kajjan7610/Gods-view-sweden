@@ -1019,6 +1019,69 @@ export const TRANSIT_FEED_REGISTRY = Object.freeze([
     // Helsinki (≈820 km) out — a national feed must not poll from next door.
     center: Object.freeze({ lat: 64.0, lon: 11.5 }),
     loadRadiusKm: 720,
+    // Swedish fork: that one circle also held Stockholm, Göteborg and most
+    // of Sweden, so Swedish views polled all of Norway. Circles along the
+    // country instead, each clear of every Swedish, Finnish and Russian
+    // town (the nearest, Strömstad, Töcksfors and the border posts by
+    // Kautokeino and Kirkenes, lie 3–8 km outside); an active feed's 40 km
+    // of slack still reaches such border places. `center`/`loadRadiusKm`
+    // stay the outer bound for the catalog.
+    coverage: Object.freeze([
+      // Oslo, Drammen, Kongsberg, Lillestrøm, Jessheim.
+      Object.freeze({ lat: 59.85, lon: 10.45, radiusKm: 80 }),
+      // Vestfold and Grenland: Tønsberg, Sandefjord, Larvik, Skien.
+      Object.freeze({ lat: 59.2, lon: 10.1, radiusKm: 40 }),
+      // Kongsvinger.
+      Object.freeze({ lat: 60.19, lon: 12.0, radiusKm: 12 }),
+      // Moss, Fredrikstad, Sarpsborg, Halden.
+      Object.freeze({ lat: 59.42, lon: 10.9, radiusKm: 48 }),
+      // Hamar, Lillehammer, Gjøvik, Elverum.
+      Object.freeze({ lat: 60.9, lon: 10.6, radiusKm: 90 }),
+      // Trysil.
+      Object.freeze({ lat: 61.31, lon: 12.26, radiusKm: 15 }),
+      // Engerdal.
+      Object.freeze({ lat: 61.76, lon: 11.96, radiusKm: 15 }),
+      // Rjukan, Gol, Ål.
+      Object.freeze({ lat: 60.25, lon: 8.8, radiusKm: 60 }),
+      // Kristiansand, Arendal.
+      Object.freeze({ lat: 58.4, lon: 8.0, radiusKm: 100 }),
+      // Stavanger, Haugesund.
+      Object.freeze({ lat: 59.2, lon: 5.8, radiusKm: 100 }),
+      // Bergen, Førde, Sogndal, Geilo.
+      Object.freeze({ lat: 60.9, lon: 6.0, radiusKm: 130 }),
+      // Ålesund, Molde, Kristiansund.
+      Object.freeze({ lat: 62.7, lon: 7.0, radiusKm: 80 }),
+      // Otta, Oppdal, Tynset, Røros.
+      Object.freeze({ lat: 62.2, lon: 9.9, radiusKm: 90 }),
+      // Trondheim.
+      Object.freeze({ lat: 63.45, lon: 10.1, radiusKm: 75 }),
+      // Steinkjer, Namsos.
+      Object.freeze({ lat: 64.3, lon: 11.2, radiusKm: 70 }),
+      // Mosjøen, Mo i Rana, Brønnøysund.
+      Object.freeze({ lat: 65.9, lon: 12.8, radiusKm: 80 }),
+      // Bodø, Lofoten.
+      Object.freeze({ lat: 67.6, lon: 14.3, radiusKm: 90 }),
+      // Narvik, Harstad, Sortland.
+      Object.freeze({ lat: 68.5, lon: 16.4, radiusKm: 50 }),
+      // Andenes.
+      Object.freeze({ lat: 69.15, lon: 16.0, radiusKm: 30 }),
+      // Setermoen, Bardufoss.
+      Object.freeze({ lat: 68.95, lon: 18.45, radiusKm: 15 }),
+      // Tromsø, Finnsnes.
+      Object.freeze({ lat: 69.6, lon: 18.6, radiusKm: 60 }),
+      // Skibotn, Storslett.
+      Object.freeze({ lat: 69.58, lon: 20.65, radiusKm: 28 }),
+      // Kautokeino.
+      Object.freeze({ lat: 69.03, lon: 23.0, radiusKm: 8 }),
+      // Alta, Hammerfest, Honningsvåg, Karasjok.
+      Object.freeze({ lat: 70.3, lon: 24.0, radiusKm: 110 }),
+      // Tana.
+      Object.freeze({ lat: 70.25, lon: 28.25, radiusKm: 10 }),
+      // Vadsø, Kirkenes.
+      Object.freeze({ lat: 70.0, lon: 29.8, radiusKm: 36 }),
+      // Vardø.
+      Object.freeze({ lat: 70.37, lon: 31.05, radiusKm: 12 }),
+    ]),
     url: 'https://api.entur.io/realtime/v1/gtfs-rt/vehicle-positions',
     headers: Object.freeze({ 'ET-Client-Name': 'gods-eye-view-transit' }),
     license: 'Norwegian Licence for Open Government Data (NLOD)',

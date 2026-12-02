@@ -120,6 +120,87 @@ test('feeds in range are nearest-first and honor slack as hysteresis', () => {
   );
 });
 
+// Swedish fork: one 720 km circle round mid-Norway also held Stockholm,
+// Västerås and Göteborg, so Swedish views polled Norway's whole feed.
+test('Entur is polled from Norwegian views, never from Swedish towns', () => {
+  const entur = (lat, lon, slackKm = 0) =>
+    transitFeedsInRange(lat, lon, slackKm).some(
+      (feed) => feed.id === 'entur-norway',
+    );
+  for (const [city, lat, lon] of [
+    ['Stockholm', 59.33, 18.07],
+    ['Västerås', 59.61, 16.55],
+    ['Göteborg', 57.71, 11.97],
+    ['Uppsala', 59.86, 17.64],
+    ['Karlstad', 59.38, 13.5],
+    ['Östersund', 63.18, 14.64],
+    ['Åre', 63.4, 13.08],
+    ['Luleå', 65.58, 22.15],
+    ['Kiruna', 67.86, 20.23],
+    ['Helsinki', 60.17, 24.94],
+    ['Skagen', 57.72, 10.59],
+  ]) {
+    assert.equal(entur(lat, lon), false, `${city} does not poll Entur`);
+    // Nor keeps it when it was polled already (the transit layer's 40 km
+    // of slack, RANGE_SLACK_KM).
+    assert.equal(entur(lat, lon, 40), false, `${city} lets Entur go`);
+  }
+  // Places by the border: not one of them starts polling Norway (a feed
+  // already polled may keep its 40 km of slack there).
+  for (const [place, lat, lon] of [
+    ['Strömstad', 58.94, 11.17],
+    ['Töcksfors', 59.51, 11.84],
+    ['Årjäng', 59.39, 12.13],
+    ['Charlottenberg', 59.88, 12.29],
+    ['Sälen', 61.16, 13.27],
+    ['Idre', 61.86, 12.72],
+    ['Grövelsjön', 62.1, 12.31],
+    ['Storlien', 63.32, 12.1],
+    ['Hemavan', 65.82, 15.09],
+    ['Abisko', 68.35, 18.83],
+    ['Riksgränsen', 68.43, 18.13],
+    ['Kilpisjärvi', 69.05, 20.79],
+    ['Kivilompolo', 68.94, 23.18],
+    ['Karigasniemi', 69.4, 25.85],
+    ['Utsjoki', 69.91, 27.03],
+    ['Nuorgam', 70.08, 27.87],
+    ['Nikel', 69.41, 30.22],
+  ])
+    assert.equal(entur(lat, lon), false, `${place} does not poll Entur`);
+  for (const [city, lat, lon] of [
+    ['Oslo', 59.91, 10.75],
+    ['Bergen', 60.39, 5.32],
+    ['Trondheim', 63.43, 10.4],
+    ['Tromsø', 69.65, 18.96],
+    ['Stavanger', 58.97, 5.73],
+    ['Kristiansand', 58.15, 8.0],
+    ['Bodø', 67.28, 14.4],
+    ['Narvik', 68.44, 17.43],
+    ['Alta', 69.97, 23.27],
+    ['Kirkenes', 69.73, 30.05],
+    // Smaller places close to the borders or deep inland.
+    ['Halden', 59.12, 11.39],
+    ['Kongsvinger', 60.19, 12.0],
+    ['Larvik', 59.05, 10.03],
+    ['Trysil', 61.31, 12.26],
+    ['Engerdal', 61.76, 11.96],
+    ['Rjukan', 59.88, 8.59],
+    ['Gol', 60.7, 8.94],
+    ['Ål', 60.63, 8.56],
+    ['Røros', 62.57, 11.39],
+    ['Andenes', 69.31, 16.12],
+    ['Setermoen', 68.86, 18.35],
+    ['Bardufoss', 69.06, 18.52],
+    ['Skibotn', 69.39, 20.27],
+    ['Storslett', 69.77, 21.03],
+    ['Kautokeino', 69.01, 23.04],
+    ['Karasjok', 69.47, 25.51],
+    ['Tana', 70.2, 28.19],
+    ['Vardø', 70.37, 31.11],
+  ])
+    assert.ok(entur(lat, lon), `${city} is covered by Entur`);
+});
+
 test('route hints refine a feed default and never escape the known modes', () => {
   const mbta = getTransitFeed('mbta');
   assert.equal(transitModeFor(mbta, 'Red'), 'subway');
