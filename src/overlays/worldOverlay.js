@@ -24,6 +24,8 @@ import {
   truncateOverlayTitle,
 } from './worldOverlayDraw.js';
 import { WORLD_OVERLAY_STYLE } from './worldOverlayTokens.js';
+// Swedish fork: a selected card no wider than the screen.
+import { fitOverlayCard } from './cardFit.js';
 import { overlayPixelRatio, watchTouchOnly } from './canvasPixelRatio.js';
 import { t } from '../i18n/index.js';
 import {
@@ -2106,6 +2108,13 @@ function snapshotAndProject(entry, source, viewProjection, keyhole) {
     return null;
 
   measureOverlayEntry(_ctx, entry, record.layout);
+  // Swedish fork: a selected card wider than the screen has its lines
+  // wrapped to fit it (cardFit.js), and is measured again.
+  if (
+    entry.selected &&
+    fitOverlayCard(_ctx, entry, record.layout, _canvasWidth / record.paintScale)
+  )
+    measureOverlayEntry(_ctx, entry, record.layout);
   record.placementInput.anchorX = record.screen.x;
   record.placementInput.anchorY = record.screen.y;
   record.placementInput.width = record.layout.w * record.paintScale;
