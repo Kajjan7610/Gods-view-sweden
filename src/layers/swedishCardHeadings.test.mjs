@@ -1074,7 +1074,7 @@ test('transit: a Swedish bus is headed by its fleet number, not its key', async 
   assert.doesNotMatch(title, RAW_ID);
 });
 
-test('transit: an unnamed Swedish bus is headed by its operator, never its region or key', async (t) => {
+test('transit: an unnamed Swedish bus is headed by its mode in Context and its operator on the map, never its region or key', async (t) => {
   const lifetime = new AbortController();
   t.after(() => lifetime.abort());
   const layer = createApplicationTransit({
@@ -1116,9 +1116,10 @@ test('transit: an unnamed Swedish bus is headed by its operator, never its regio
   state._vehicles.set(key, entry);
   picking.registerPickOwner('transit', (id) => state._vehicles.has(id));
   t.after(() => picking.unregisterPickOwner('transit'));
-  // The Context card: the operator, not "Stockholm, Sweden" nor the key.
+  // The Context card: the mode, not the operator its source line names, nor
+  // "Stockholm, Sweden" nor the key.
   const title = headingOf(managerOf(layer), key);
-  assert.equal(title, 'SL');
+  assert.equal(title, 'Bus');
   assert.doesNotMatch(title, RAW_ID);
   // The map label: the operator too, not a long digit string.
   state._markersShown = true;

@@ -446,17 +446,19 @@ export function buildTransitSelectionCopy(
   // Swedish fork: a bare long number (an unjoined route key, a vehicle's
   // database id) names nothing a rider knows. The title takes the next name,
   // and the operator's when none is left, as Context does (entityContext.js).
-  const route = record.routeId ? transitRouteLabel(feed, record.routeId) : '';
+  // Swedish fork: the line a rider knows, never a raw id (riderRoute).
+  const route = record.routeId
+    ? riderRoute(transitRouteLabel(feed, record.routeId))
+    : null;
   const vehicle = [record.label, record.id].find(
-    (text) => text && !isRawNumber(text),
+    (text) => text && !isRawId(text),
   );
-  const routeLabel =
-    route && !isRawNumber(route)
-      ? t('Route {route}', { route })
-      : vehicle
-        ? t('Vehicle {vehicle}', { vehicle })
-        : feed?.name ||
-          t('Vehicle {vehicle}', { vehicle: record.label || record.id });
+  const routeLabel = route
+    ? t('Route {route}', { route })
+    : vehicle
+      ? t('Vehicle {vehicle}', { vehicle })
+      : feed?.name ||
+        t('Vehicle {vehicle}', { vehicle: record.label || record.id });
   const title = `${icon} ${routeLabel}`;
   // The mode is said in words on its own line. A glyph and a route id do not
   // tell a reader that the dot on Tremont Street is a subway train, and a
@@ -499,16 +501,15 @@ export function buildTransitSelectionCopy(
   // It describes the moment of the report, which the display may not have
   // reached yet; presenting it as "now" is what put STOPPED on a moving metro.
   const state = [];
-  if (record.status === 'STOPPED_AT' && record.stopId)
-    state.push(
-      t('Last report: stopped at stop {stop}', { stop: record.stopId }),
-    );
-  else if (record.status === 'INCOMING_AT' && record.stopId)
-    state.push(
-      t('Last report: arriving at stop {stop}', { stop: record.stopId }),
-    );
-  else if (record.status === 'IN_TRANSIT_TO' && record.stopId)
-    state.push(t('Last report: next stop {stop}', { stop: record.stopId }));
+  // Swedish fork: a stop known only by its raw id ("NSR:Quay:10834") is not
+  // named; the line goes.
+  const stop = isRawId(record.stopId) ? null : record.stopId;
+  if (record.status === 'STOPPED_AT' && stop)
+    state.push(t('Last report: stopped at stop {stop}', { stop }));
+  else if (record.status === 'INCOMING_AT' && stop)
+    state.push(t('Last report: arriving at stop {stop}', { stop }));
+  else if (record.status === 'IN_TRANSIT_TO' && stop)
+    state.push(t('Last report: next stop {stop}', { stop }));
   if (record.occupancy && record.occupancy !== 'NO_DATA_AVAILABLE') {
     state.push(occupancyText(record.occupancy, t));
   }
@@ -521,11 +522,10 @@ export function buildTransitSelectionCopy(
     details.push(t('Shown at street level · depth not in the feed'));
   }
   // Swedish fork: an id or label that is only a long number (an SL vehicle
-  // id, isRawNumber) tells a reader nothing; the line names the vehicle by
-  // its label instead, or is left out.
-  const idText = isRawNumber(record.id) ? null : record.id;
-  const labelText =
-    record.label && !isRawNumber(record.label) ? record.label : null;
+  // id) or another raw id (isRawId) tells a reader nothing; the line names
+  // the vehicle by its label instead, or is left out.
+  const idText = isRawId(record.id) ? null : record.id;
+  const labelText = isRawId(record.label) ? null : record.label;
   const vehicleText = idText ?? labelText;
   if (vehicleText) {
     details.push(
@@ -691,6 +691,47 @@ export function isRawNumber(text) {
   return RAW_NUMBER.test(String(text ?? '').trim());
 }
 
+/** Swedish fork: a UUID, with or without its dashes. */
+const UUID =
+  /^[0-9a-f]{8}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{4}-?[0-9a-f]{12}$/i;
+
+/**
+ * Swedish fork: the short line name a keyed id may end in ("R12", "FLY2",
+ * "C37", "31"): up to three letters, up to four digits, a letter after.
+ */
+const KEYED_LINE = /^[A-Za-z]{0,3}\d{1,4}[A-Za-z]?$/;
+
+/**
+ * Swedish fork: whether a route or stop text is a raw id, not a name a rider
+ * knows: a feed's key syntax (Entur's "NSR:Quay:10834"), a UUID or a bare
+ * long number (isRawNumber).
+ * @param {*} text
+ * @returns {boolean}
+ */
+export function isRawId(text) {
+  const value = String(text ?? '').trim();
+  return (
+    !value || value.includes(':') || UUID.test(value) || isRawNumber(value)
+  );
+}
+
+/**
+ * Swedish fork: the line a rider knows in a route text, or null. A keyed id
+ * gives its last part when that is clearly the line's short name (Entur's
+ * "VYG:Line:R12" is the R12), and nothing when it is a key of its own
+ * ("NBU:Line:cb7b555c-…"); any other raw id gives nothing either.
+ * @param {*} route
+ * @returns {string|null}
+ */
+export function riderRoute(route) {
+  const text = String(route ?? '').trim();
+  if (text.includes(':')) {
+    const tail = text.slice(text.lastIndexOf(':') + 1);
+    return KEYED_LINE.test(tail) ? tail : null;
+  }
+  return isRawId(text) ? null : text;
+}
+
 /**
  * The bright first line of a vehicle's detection label: its route when the feed
  * names one, else the fleet number, else the raw id. What a person standing at
@@ -708,12 +749,13 @@ export function isRawNumber(text) {
 export function transitDetectionId(record, feed = null) {
   const route =
     typeof record?.routeId === 'string' ? record.routeId.trim() : '';
-  const routeText = route ? transitRouteLabel(feed, route) : '';
-  if (routeText && !isRawNumber(routeText)) return elideRouteText(routeText);
+  // Swedish fork: the line a rider knows (riderRoute), never a raw id.
+  const routeText = route ? riderRoute(transitRouteLabel(feed, route)) : null;
+  if (routeText) return elideRouteText(routeText);
   const label = typeof record?.label === 'string' ? record.label.trim() : '';
-  if (label && !isRawNumber(label)) return elideRouteText(label);
+  if (label && !isRawId(label)) return elideRouteText(label);
   const id = String(record?.id || '');
-  if (id && !isRawNumber(id)) return elideRouteText(id);
+  if (id && !isRawId(id)) return elideRouteText(id);
   return elideRouteText(feed?.name || id || 'TRANSIT');
 }
 

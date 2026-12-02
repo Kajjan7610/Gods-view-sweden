@@ -300,7 +300,7 @@ test('Context heads a vehicle by its line, as the map card does, and credits Tra
   });
   const state = stateOf([
     onFeed('trafiklab-ul', '9031003000000011', 'bus', { routeId: 'bus:11' }),
-    // No line a rider knows: the fleet number, then the operator, as before.
+    // No line a rider knows: the fleet number, else the mode.
     onFeed('trafiklab-ul', '9031003000000012', 'bus', {
       label: '4057',
       routeId: '9011001000400000',
@@ -331,7 +331,7 @@ test('Context heads a vehicle by its line, as the map card does, and credits Tra
   assert.equal(numbered.description, 'Vehicle 4058');
   assert.equal(fleet.title, null);
   assert.equal('description' in fleet, false, 'its title is the fleet number');
-  assert.equal(bare.title, null);
+  assert.equal(bare.title, 'Bus', 'the mode, not the operator');
   assert.equal(bare.source, 'Trafiklab · UL');
   // Trafikverket's trains are its own open API, not GTFS-RT, and keep the
   // name it gives them, with no internal id shown.
@@ -379,7 +379,7 @@ test('Context heads a vehicle by its line, as the map card does, and credits Tra
   assert.equal(card(line).kind, 'vehicle');
   assert.equal(card(line).moving, true);
   assert.equal(card(fleet).title, '4057');
-  assert.equal(card(bare).title, 'UL');
+  assert.equal(card(bare).title, 'Bus');
   assert.equal(card(numbered).description, 'Vehicle 4058');
   setLocale('sv');
   try {
@@ -390,6 +390,160 @@ test('Context heads a vehicle by its line, as the map card does, and credits Tra
     setLocale('en');
   }
   assert.equal(queries.methods.getAnalystRecords()[0].title, 'Route 11');
+});
+
+test('a raw route id never heads a Context card or stands as its route, and Entur is credited as Entur', () => {
+  /** A vehicle of `feedId` in Oslo. */
+  const onFeed = (feedId, id, record, mode = 'bus') => ({
+    ...vehicle(id, mode, 'EN ROUTE', { lat: 59.91, lon: 10.75, ...record }),
+    key: `${feedId}:${id}`,
+    feedId,
+  });
+  const state = stateOf([
+    // Entur's routes are its own keys, not the line on the bus.
+    onFeed('entur-norway', '4711', {
+      routeId: 'NBU:Line:a7c15243-5b5c-4f3d-9a8e-0c1d2e3f4a5b',
+    }),
+    // A key that ends in the line's short name: the line.
+    onFeed('entur-norway', '4712', { routeId: 'RUT:Line:31' }),
+    // A bare UUID is a key too.
+    onFeed('capmetro-austin', 'M635', {
+      routeId: 'a7c15243-5b5c-4f3d-9a8e-0c1d2e3f4a5b',
+    }),
+    // Line names that read as one still head the card, long ones too.
+    onFeed('capmetro-austin', 'M634', { routeId: '801' }),
+    onFeed('mbta', '1712', { routeId: 'CR-Fitchburg' }),
+    // Trafiklab's long name, where the line has no short one: the card's
+    // route, too long for its title, which the mode takes.
+    onFeed(
+      'trafiklab-sl',
+      '9031001000000123',
+      { routeId: 'subway:Tunnelbanans gröna linje' },
+      'subway',
+    ),
+    // Vy's R12 train, and one known only by its run and day.
+    onFeed('entur-norway', '511', { routeId: 'VYG:Line:R12' }, 'rail'),
+    onFeed('entur-norway', '511-2026-12-02', { label: '78-08' }, 'rail'),
+  ]);
+  const queries = createQueries({ state, parts: {} });
+  const [raw, ruter, uuid, austin, fitchburg, green, r12, run] =
+    queries.methods.getAnalystRecords();
+  // With no line and no name of its own, the mode heads the card: not the
+  // operator, which the source line names.
+  assert.equal(raw.title, 'Bus');
+  assert.equal(raw.description, 'Vehicle 4711');
+  assert.equal(raw.source, 'Entur');
+  assert.equal(ruter.title, 'Route 31');
+  assert.equal(ruter.source, 'Entur');
+  assert.equal(uuid.title, null, 'its id names it, as before');
+  assert.equal(austin.title, 'Route 801');
+  assert.equal(fitchburg.title, 'Route CR-Fitchburg');
+  assert.equal(r12.title, 'Route R12');
+  // A run or trip id is no name: the mode, and no vehicle line.
+  assert.equal(run.title, 'Train');
+  assert.equal(run.label, null);
+  assert.equal('description' in run, false);
+  // Nor is a raw id the card's route ("Sträcka"): it stays in `routeId`.
+  assert.equal(raw.route, null);
+  assert.equal(raw.routeId, 'NBU:Line:a7c15243-5b5c-4f3d-9a8e-0c1d2e3f4a5b');
+  assert.equal(ruter.route, '31');
+  assert.equal(uuid.route, null);
+  assert.equal(austin.route, '801');
+  assert.equal(fitchburg.route, 'CR-Fitchburg');
+  assert.equal(green.route, 'Tunnelbanans gröna linje');
+  assert.equal(green.title, 'Subway');
+  assert.equal(r12.route, 'R12');
+  // As Context reads it: the mode heads the card and its "Ask GEV about"
+  // button; Entur is the source.
+  const manager = {
+    layers: new Map([
+      [
+        'transit',
+        {
+          id: 'transit',
+          name: 'Transit',
+          enabled: true,
+          module: queries.methods,
+        },
+      ],
+    ]),
+    isEnabled: () => true,
+    getAll: () => [],
+  };
+  const cardOf = (record) =>
+    describeEntity(manager, {
+      layerId: 'transit',
+      id: record.key,
+      lat: record.lat,
+      lon: record.lon,
+    });
+  const card = cardOf(raw);
+  assert.equal(card.title, 'Bus');
+  assert.equal(card.source, 'Entur');
+  assert.ok(
+    !card.facts.some((fact) => /Line:/.test(fact.value)),
+    'no fact names the raw id',
+  );
+  assert.equal(cardOf(run).title, 'Train');
+  assert.ok(
+    !cardOf(run).facts.some((fact) => /2026-12-02|78-08/.test(fact.value)),
+  );
+  const line = cardOf(austin);
+  assert.ok(
+    line.facts.some((fact) => fact.field === 'route' && fact.value === '801'),
+  );
+  // In Swedish the mode is said in Swedish.
+  setLocale('sv');
+  try {
+    assert.equal(queries.methods.getAnalystRecords()[0].title, 'Buss');
+  } finally {
+    setLocale('en');
+  }
+});
+
+test('the map card and label show the line a rider knows, never a raw route or stop id', () => {
+  const entur = getTransitFeed('entur-norway');
+  const copy = (record, mode = 'bus') =>
+    buildTransitSelectionCopy(entur, { id: '4711', ...record }, mode, 0);
+  // A key with the line's short name at its end: the line.
+  assert.match(copy({ routeId: 'VYG:Line:R12' }, 'rail').title, /Route R12$/);
+  assert.equal(
+    transitDetectionId({ id: '4711', routeId: 'FLT:Line:FLY2' }, entur),
+    'FLY2',
+  );
+  assert.equal(
+    transitDetectionId({ id: '4711', routeId: 'NOU:Line:C37' }, entur),
+    'C37',
+  );
+  // A key of its own: no line at all.
+  const keyed = copy({
+    routeId: 'NBU:Line:cb7b555c-7a6e-4f5d-8e9a-1b2c3d4e5f60',
+    status: 'INCOMING_AT',
+    stopId: 'NSR:Quay:10834',
+  });
+  assert.doesNotMatch(keyed.title, /Line:|Route/);
+  assert.ok(
+    keyed.details.every((text) => !/NSR:|Quay|Line:/.test(text)),
+    keyed.details.join(' | '),
+  );
+  assert.doesNotMatch(
+    transitDetectionId(
+      { id: '4711', routeId: 'NBU:Line:cb7b555c-7a6e-4f5d-8e9a-1b2c3d4e5f60' },
+      entur,
+    ),
+    /LINE:|NBU/,
+  );
+  // A stop a rider can read is still named.
+  const named = copy({
+    routeId: 'RUT:Line:31',
+    status: 'STOPPED_AT',
+    stopId: 'Jernbanetorget',
+  });
+  assert.match(named.title, /Route 31$/);
+  assert.ok(
+    named.details.includes('Last report: stopped at stop Jernbanetorget'),
+    named.details.join(' | '),
+  );
 });
 
 test('Context’s vehicle phrases are looked up once, in a cache that stays bounded', () => {

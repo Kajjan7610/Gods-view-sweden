@@ -2,10 +2,12 @@ import {
   ACTIVATION_ENTER_ALTITUDE_M,
   FEED_STALE_AFTER_MS,
   aggregateTransitFeedHealth,
-  isRawNumber,
+  isRawId,
+  riderRoute,
   transitDetectionClass,
   transitDetectionId,
   transitDetectionMetric,
+  transitModeWord,
   vehicleReportTimeMs,
 } from './policy.js';
 import {
@@ -75,6 +77,29 @@ function labelWords(translate) {
 const PHRASES_MAX = 5_000;
 
 /**
+ * Swedish fork: the longest line name that heads a card ("Route
+ * CR-Fitchburg"); a longer one ("Tunnelbanans gröna linje") is the card's
+ * route only.
+ */
+const LINE_TITLE_MAX_CHARS = 16;
+
+/**
+ * Swedish fork: a run or trip id ("511-2026-12-02", "78-08"), digits joined
+ * by dashes, which names no vehicle a rider sees.
+ */
+const TRIP_LIKE = /^\d+(?:-\d+)+$/;
+
+/**
+ * Swedish fork: whether a label or id can name the vehicle in Context: not a
+ * raw id (isRawId) and not a run or trip id.
+ * @param {*} text
+ * @returns {boolean}
+ */
+function namesVehicle(text) {
+  return !isRawId(text) && !TRIP_LIKE.test(String(text).trim());
+}
+
+/**
  * Swedish fork: a phrase about a vehicle as Context shows it ("Route 11",
  * "Vehicle 4057", as the map card says them), looked up once per value and
  * language: Context reads every vehicle's record, a few thousand at a time.
@@ -117,6 +142,9 @@ export function createQueries({ state, parts, translate = t }) {
   const vehicleLine = phrases((vehicle) =>
     translate('Vehicle {vehicle}', { vehicle }),
   );
+  // Swedish fork: the mode in words ("Bus"), the title of a vehicle with no
+  // line and no name of its own.
+  const modeTitle = phrases((mode) => translate(transitModeWord(mode)));
   let requestedMax = Infinity,
     requestedSeed = 0;
   /**
@@ -306,7 +334,8 @@ export function createQueries({ state, parts, translate = t }) {
      *   display shows: moving, stopped, waiting or no-fix) for the Context card.
      *   Swedish fork: also `title` (the line, in the reader's language, or
      *   null), under a line `description` (the vehicle, as the map card
-     *   names it) and, for a Trafiklab feed, `source`.
+     *   names it) and, for a Trafiklab, Trafikverket or Entur feed, `source`;
+     *   `route` is null where it would be a raw id.
      */
     getAnalystRecords(maxCount = Infinity) {
       if (!state._enabled) return [];
@@ -320,24 +349,46 @@ export function createQueries({ state, parts, translate = t }) {
           continue;
         const feed = feedForEntry(state, entry);
         const reportedMs = vehicleReportTimeMs(record, entry.fetchedAt);
-        // Swedish fork: a bare long number is no fleet number; without it
-        // Context heads the card with the operator, never a raw number.
-        const label =
-          record.label && !isRawNumber(record.label) ? record.label : null;
-        const route =
+        // Swedish fork: a bare long number, a keyed id or a run or trip id
+        // ("511-2026-12-02") is no fleet number; it never heads the card.
+        const label = namesVehicle(record.label) ? record.label : null;
+        const routeText =
           record.routeId && feed
             ? transitRouteLabel(feed, record.routeId)
             : record.routeId || null;
+        // Swedish fork: a route that is a raw id names no line, neither as
+        // the card's title nor as its route, save the short line a keyed id
+        // ends in (riderRoute: "VYG:Line:R12" is the R12); the id stays in
+        // `routeId`.
+        const route = riderRoute(routeText);
         // Swedish fork: the line a rider knows heads the card, as on the map
-        // card; without one, the fleet number or the operator does. Under a
-        // line, the card's paragraph names the vehicle as the map card does.
-        // Trafikverket names its trains itself ("Tåg 2861"), and their ids
-        // carry the date: its name stays the title, with no paragraph.
-        const title =
-          route && !isRawNumber(route) && feed?.id !== 'trafikverket-trains'
-            ? routeTitle(route)
+        // card; without one, the fleet number does, else the mode ("Bus"),
+        // never the operator, which the source line names already. Under the
+        // line or the mode, the card's paragraph names the vehicle as the map
+        // card does. Trafikverket names its trains itself ("Tåg 2861"), and
+        // their ids carry the date: its name stays the title, with no
+        // paragraph. A long line name is the card's route, not its title.
+        const line =
+          route &&
+          route.length <= LINE_TITLE_MAX_CHARS &&
+          feed?.id !== 'trafikverket-trains'
+            ? route
             : null;
-        const vehicle = (isRawNumber(record.id) ? null : record.id) || label;
+        // A name Context would head the card with: the fleet number, or an
+        // id that is more than a short number (Context gives the operator
+        // for those).
+        const ownName =
+          label ||
+          (namesVehicle(record.id) && !/^\d+$/.test(String(record.id).trim())
+            ? record.id
+            : null);
+        const title = line
+          ? routeTitle(line)
+          : ownName
+            ? null
+            : feed?.modeWords?.[entry.mode]?.word ||
+              modeTitle(entry.mode || 'unknown');
+        const vehicle = (namesVehicle(record.id) ? record.id : null) || label;
         result.push({
           id: label || record.id || entry.key,
           title,
@@ -359,14 +410,16 @@ export function createQueries({ state, parts, translate = t }) {
           route,
           operator: feed?.name || null,
           // Swedish fork: Context's source line credits Trafiklab and the
-          // operator, or Trafikverket for its trains, not the feed format
-          // ("GTFS-RT").
+          // operator, Trafikverket for its trains or Entur for Norway's
+          // feed, not the feed format ("GTFS-RT").
           // i18n-ignore: source and operator names
           ...(feed?.id?.startsWith('trafiklab-')
             ? { source: `Trafiklab · ${feed.name}` }
             : feed?.id === 'trafikverket-trains'
               ? { source: 'Trafikverket' }
-              : {}),
+              : feed?.id?.startsWith('entur-')
+                ? { source: 'Entur' }
+                : {}),
           // Swedish fork: `region`, not `place`, which Context reads as the
           // card's heading ("Stockholm, Sweden"); an unnamed vehicle goes by
           // its operator instead (entityContext.js, recordTitle).
