@@ -53,7 +53,7 @@ const settle = async () => {
 /** Whether two ECEF points are the same to a millimetre. */
 const samePoint = (a, b) => distance(a, b) < 1e-3;
 
-function harness(t, { stamps = {}, showMap = false } = {}) {
+function harness(t, { stamps = {}, showMap = false, page = null } = {}) {
   // The settle timer, the orbit's watch and the title card never fire alone.
   t.mock.timers.enable({ apis: ['setTimeout', 'setInterval'] });
   t.mock.method(console, 'warn', () => {});
@@ -139,7 +139,7 @@ function harness(t, { stamps = {}, showMap = false } = {}) {
       return { ok: true, status: 200, json: async () => body };
     },
     now: () => state.now,
-    documentRef: {
+    documentRef: page ?? {
       body: { classList: { contains: () => false } },
       getElementById: () => null,
       addEventListener: (type, listener) => state.listeners.set(type, listener),
@@ -149,11 +149,16 @@ function harness(t, { stamps = {}, showMap = false } = {}) {
       getItem: (key) => store.get(key) ?? null,
       setItem: (key, value) => store.set(key, value),
     },
-    isPanelOpen: () => state.panelOpen,
-    watchPanel: (onChange) => {
-      state.panelChanged = onChange;
-      return () => {};
-    },
+    // With a page of its own, the dossier reads its panel itself.
+    ...(page
+      ? {}
+      : {
+          isPanelOpen: () => state.panelOpen,
+          watchPanel: (onChange) => {
+            state.panelChanged = onChange;
+            return () => {};
+          },
+        }),
     createSights: (options) => {
       state.sightsOptions = options;
       return {
@@ -233,14 +238,15 @@ test('a part that does not answer is named, and asked for again after a minute',
     'No answer from: Polisen, Crisis information',
   );
   assert.equal(state.view.now.police, null);
-  // Half a minute on nothing is asked; after the minute everything is.
+  // Half a minute on nothing is asked (the same view is the same town);
+  // after the minute the live picture is.
   state.now += 30_000;
   await visit(TOWNS.arboga);
-  assert.deepEqual(asked(), ['/api/city-dossier']);
+  assert.deepEqual(asked(), []);
   state.now += 31_000;
   state.down.clear();
   await visit(TOWNS.arboga);
-  assert.deepEqual(asked(), ['/api/city-dossier', ...LIVE_ROUTES]);
+  assert.deepEqual(asked(), LIVE_ROUTES);
   assert.equal(state.view.now.failed, '');
   assert.equal(
     state.view.now.police.summary,
@@ -249,7 +255,204 @@ test('a part that does not answer is named, and asked for again after a minute',
   // With every part answered the picture stands for ten minutes.
   state.now += 9 * 60_000;
   await visit(TOWNS.arboga);
+  assert.deepEqual(asked(), []);
+});
+
+test('a view that barely moved is still its town: no second lookup', async (t) => {
+  const { state, asked, visit } = harness(t);
+  await visit(TOWNS.arboga);
   assert.deepEqual(asked(), ['/api/city-dossier']);
+  // Settled again, a few hundred metres on: the same town, nothing asked.
+  const [lon, lat] = TOWNS.arboga.point;
+  await visit({ ...TOWNS.arboga, point: [lon + 0.005, lat] });
+  assert.deepEqual(asked(), []);
+  await visit(TOWNS.arboga);
+  assert.deepEqual(asked(), []);
+  // A couple of kilometres on: looked up, still Arboga, nothing else read.
+  await visit({ ...TOWNS.arboga, point: [lon + 0.035, lat] });
+  assert.deepEqual(asked(), ['/api/city-dossier']);
+  assert.equal(state.view.name, 'Arboga');
+  // Measured from that lookup: back where it began is two kilometres again.
+  await visit(TOWNS.arboga);
+  assert.deepEqual(asked(), ['/api/city-dossier']);
+  // A lookup that failed is no town found: the same view asks again.
+  state.down.add('/api/city-dossier');
+  await visit(TOWNS.koping);
+  assert.deepEqual(asked(), ['/api/city-dossier']);
+  state.down.clear();
+  await visit(TOWNS.koping);
+  assert.deepEqual(asked(), ['/api/city-dossier']);
+  assert.equal(state.view.name, 'Köping');
+});
+
+test('a folded panel reads no statistics, figures or sights, and draws no sights', async (t) => {
+  const { state, asked, visit } = harness(t);
+  state.bodies['/api/city-sights'] = {
+    sights: [
+      { id: 'q1', name: 'Heliga Trefaldighets kyrka', kind: 'church', km: 0.2 },
+    ],
+  };
+  state.panelOpen = true;
+  await visit(TOWNS.arboga);
+  state.actions.setTab('sights');
+  await settle();
+  assert.deepEqual(asked(), ['/api/city-dossier', '/api/city-sights']);
+  assert.equal(state.sightsShown.at(-1).items[0].id, 'q1');
+  // Folded: the sights leave the map.
+  state.panelOpen = false;
+  state.panelChanged();
+  assert.equal(state.sightsShown.at(-1), null);
+  // A new town while folded costs its lookup (for the stamp and the offer)
+  // and nothing more, on any tab.
+  await visit(TOWNS.koping);
+  assert.deepEqual(asked(), ['/api/city-dossier']);
+  assert.equal(state.view.name, 'Köping');
+  assert.equal(state.sightsShown.at(-1), null);
+  state.actions.setTab('stats');
+  state.actions.setTab('people');
+  state.actions.setTab('sights');
+  await settle();
+  assert.deepEqual(asked(), []);
+  assert.equal(state.sightsShown.at(-1), null);
+  // Unfolded: the tab reads its town's sights and draws them.
+  state.panelOpen = true;
+  state.panelChanged();
+  await settle();
+  assert.deepEqual(asked(), ['/api/city-sights']);
+  assert.equal(state.sightsShown.at(-1).items[0].id, 'q1');
+  // A change that is no unfolding asks nothing again.
+  state.panelChanged();
+  await settle();
+  assert.deepEqual(asked(), []);
+  // Folded on STATISTICS: read once unfolded, not before.
+  state.panelOpen = false;
+  state.panelChanged();
+  state.actions.setTab('stats');
+  await visit(TOWNS.orebro);
+  assert.deepEqual(asked(), ['/api/city-dossier']);
+  state.panelOpen = true;
+  state.panelChanged();
+  await settle();
+  assert.deepEqual(asked(), ['/api/city-dossier/stats']);
+});
+
+test('a step into the next municipality, under a kilometre away, is looked up', async (t) => {
+  const { state, asked, visit } = harness(t);
+  // Odenplan and Karlberg: 0.95 km apart, and two municipalities' towns.
+  const stockholm = {
+    code: '0180',
+    name: 'Stockholm',
+    municipality: 'Stockholm',
+    county: 'Stockholms län',
+    point: [18.0496, 59.343],
+  };
+  const solna = {
+    code: '0184',
+    name: 'Solna',
+    municipality: 'Solna',
+    county: 'Stockholms län',
+    point: [18.034, 59.34],
+  };
+  await visit(stockholm);
+  assert.deepEqual(asked(), ['/api/city-dossier']);
+  await visit(solna);
+  assert.deepEqual(asked(), ['/api/city-dossier']);
+  assert.equal(state.view.name, 'Solna');
+});
+
+test('a sight chosen before the panel folded does not hold the town', async (t) => {
+  const { state, asked, visit } = harness(t);
+  state.bodies['/api/city-sights'] = {
+    sights: [
+      { id: 'q1', name: 'Heliga Trefaldighets kyrka', kind: 'church', km: 0.2 },
+    ],
+  };
+  state.panelOpen = true;
+  await visit(TOWNS.arboga);
+  state.actions.setTab('sights');
+  await settle();
+  state.actions.chooseSight('q1');
+  asked();
+  // Open on the chosen sight: the town stays while it shows.
+  await visit(TOWNS.koping);
+  assert.deepEqual(asked(), []);
+  assert.equal(state.view.name, 'Arboga');
+  // Folded, the sight no longer shows: the view is a visit again.
+  state.panelOpen = false;
+  state.panelChanged();
+  await visit(TOWNS.koping);
+  assert.deepEqual(asked(), ['/api/city-dossier']);
+  assert.equal(state.view.name, 'Köping');
+});
+
+test('on a phone the panel counts as open only in the Context sheet', async (t) => {
+  // The page as the mobile shell leaves it: the panel unfolded, no sheet
+  // open, and a watcher that reports changes as the browser would.
+  const observers = [];
+  class FakeObserver {
+    constructor(callback) {
+      this.callback = callback;
+      this.targets = new Set();
+      observers.push(this);
+    }
+    observe(target) {
+      this.targets.add(target);
+    }
+    disconnect() {
+      this.targets.clear();
+    }
+  }
+  const classList = (...names) => {
+    const set = new Set(names);
+    return {
+      contains: (name) => set.has(name),
+      add: (name) => set.add(name),
+      remove: (name) => set.delete(name),
+    };
+  };
+  const attributes = new Map();
+  const body = {
+    classList: classList('mobile-shell'),
+    getAttribute: (name) => attributes.get(name) ?? null,
+  };
+  const panel = {
+    classList: classList(),
+    dataset: {},
+    querySelector: () => null,
+  };
+  const changed = (target) => {
+    for (const observer of observers)
+      if (observer.targets.has(target)) observer.callback([]);
+  };
+  const page = {
+    body,
+    defaultView: { MutationObserver: FakeObserver },
+    getElementById: (id) => (id === 'city-panel' ? panel : null),
+    addEventListener() {},
+    removeEventListener() {},
+  };
+  const { state, asked, visit } = harness(t, { page });
+  await visit(TOWNS.arboga);
+  state.actions.setTab('stats');
+  state.actions.setTab('now');
+  await settle();
+  assert.deepEqual(asked(), ['/api/city-dossier'], 'no sheet shows the panel');
+  // The Context sheet opens: the NOW tab reads the live picture.
+  attributes.set('data-mobile-sheet', 'context');
+  changed(body);
+  await settle();
+  assert.deepEqual(asked(), LIVE_ROUTES);
+  // Another sheet: nothing more is read for the town.
+  attributes.set('data-mobile-sheet', 'layers');
+  changed(body);
+  state.actions.setTab('stats');
+  await settle();
+  assert.deepEqual(asked(), []);
+  // A desktop-wide window: the unfolded panel shows.
+  body.classList.remove('mobile-shell');
+  changed(body);
+  await settle();
+  assert.deepEqual(asked(), ['/api/city-dossier/stats']);
 });
 
 test('a first visit offers the flight in; nothing moves until it is taken', async (t) => {
@@ -577,6 +780,8 @@ test("a sight's picture names its Wikimedia Commons page too", async () => {
 
 test('the rescue service is shown against Sweden, never ranked among the towns', async (t) => {
   const { state, visit } = harness(t);
+  // The tabs read their figures while the panel shows them.
+  state.panelOpen = true;
   state.bodies['/api/city-dossier/stats'] = {
     code: '1984',
     stats: [
@@ -617,6 +822,7 @@ test('the rescue service is shown against Sweden, never ranked among the towns',
 
 test('SCB figures: births and moves, houses, building, new cars and commuting', async (t) => {
   const { state, asked, visit } = harness(t);
+  state.panelOpen = true;
   state.bodies['/api/city-dossier/figures'] = {
     code: '1984',
     failed: 0,
@@ -709,6 +915,7 @@ test('in Swedish the population rows read "Tätorten" and "Kommunen", as a pair'
 
 test('the STATISTICS tab reads the town once, with year, Sweden and place', async (t) => {
   const { state, asked, visit } = harness(t);
+  state.panelOpen = true;
   state.bodies['/api/city-dossier/stats'] = {
     code: '1984',
     stats: [
@@ -802,6 +1009,7 @@ test("the passport's towns are drawn on the ground, joined in order, while the m
 
 test('a settled camera is a visit; a sight chosen is flown to from the south', async (t) => {
   const { state, asked, camera } = harness(t);
+  state.panelOpen = true;
   // A view already over a town is a visit, half a second after the start.
   t.mock.timers.tick(500);
   await settle();
@@ -908,6 +1116,7 @@ test("wastewater: each virus's trend at the town's plants, one column per plant"
 
 test('back in a town, its figures are read again for the new card', async (t) => {
   const { state, asked, visit } = harness(t);
+  state.panelOpen = true;
   state.bodies['/api/city-dossier/figures'] = {
     figures: { changes: { year: 2026, month: 9, births: 1, deaths: 2 } },
   };

@@ -42,6 +42,7 @@ import { messagesFor } from './krisinformationModel.js';
 import { SIGHT_COLORS, createSightsLayer } from './citySights.js';
 import { facingText } from '../layers/speedCameras/cards.js';
 import { localP4Channel } from './cityDossierRadio.js';
+import { MOBILE_SHEET_ATTR, MOBILE_SHELL_CLASS } from './mobileSheets.js';
 import { fromDegrees, toLonLatH } from '../geo/ellipsoid.js';
 import { distance, toRadians } from '../geo/vector.js';
 import { hexColor } from '../render/color.js';
@@ -57,6 +58,11 @@ const PANEL_ID = 'city-panel';
 /** Higher than this the view is looking at a region, not visiting a town. */
 const MAX_VISIT_HEIGHT_M = 80_000;
 const SETTLE_DELAY_MS = 500;
+/**
+ * A view moved less than this since its town's lookup is still in it; the
+ * next town's seat can be under a kilometre away (Odenplan, Karlberg).
+ */
+const SAME_PLACE_KM = 0.3;
 const LIVE_TTL_MS = 10 * 60_000;
 /** After a part gave no answer the live picture may be asked for again. */
 const LIVE_RETRY_MS = 60_000;
@@ -377,9 +383,10 @@ export function createCityDossier({
   isCameraBusy = () => false,
   // The world-overlay host, for the sights' names on the map (optional).
   overlayHost = null,
-  // Whether the CITY panel shows its contents: the live picture is fetched
-  // only while it does. `watchPanel` tells when that changes, and gives a
-  // function that stops telling (null while there is no panel to watch).
+  // Whether the CITY panel shows its contents: the live picture, the tabs'
+  // own reads and the sights on the map only while it does. `watchPanel`
+  // tells when that changes, and gives a function that stops telling (null
+  // while there is no panel to watch).
   isPanelOpen = () => panelIsOpen(documentRef),
   watchPanel = (onChange) => watchPanelClass(documentRef, onChange),
   // Seams for tests: the sight markers and the fly-in's circle.
@@ -396,6 +403,8 @@ export function createCityDossier({
   let journey = null;
   let timer = null;
   let request = null;
+  /** Where the lookup that named the town was made: `{ lat, lon }`. */
+  let lookedUpAt = null;
   let liveRequest = null;
   let city = null;
   let facts = null;
@@ -455,11 +464,36 @@ export function createCityDossier({
   const wantsLive = () => tab === 'now' && isPanelOpen();
   const liveIsDue = () => wantsLive() && now() - liveAt > LIVE_TTL_MS;
 
+  /**
+   * The open tab's own reads (statistics, figures, sights), only while the
+   * panel shows it: a folded panel costs the town's lookup alone.
+   */
+  function loadTab() {
+    if (!city || !isPanelOpen()) return;
+    if (tab === 'sights') void loadSights();
+    if (tab === 'stats') void loadStats();
+    if (FIGURE_TABS.has(tab)) void loadFigures();
+  }
+
   /** The panel opening on the NOW tab is someone starting to look. */
   let stopWatchingPanel = null;
+  /**
+   * Whether the panel showed at its last change (null before the first):
+   * folding and unfolding are acted on once, not on every change of class.
+   */
+  let panelShown = null;
   function watchPanelOnce() {
     stopWatchingPanel ??= watchPanel(() => {
-      if (!destroyed && city && liveIsDue()) void loadLive();
+      const open = isPanelOpen();
+      const turned = open !== panelShown;
+      panelShown = open;
+      if (destroyed || !city) return;
+      // Folded, the sights leave the map; opened, the tab reads what it shows.
+      if (turned) {
+        drawSights();
+        loadTab();
+      }
+      if (liveIsDue()) void loadLive();
     });
   }
 
@@ -469,7 +503,7 @@ export function createCityDossier({
     if (destroyed || documentRef?.body?.classList?.contains('cockpit-mode'))
       return;
     // A chosen sight may lie over the border: the town stays while it shows.
-    if (tab === 'sights' && chosenSight) return;
+    if (tab === 'sights' && chosenSight && isPanelOpen()) return;
     const center = viewCenter();
     if (!center) {
       // Zoomed far out or over the border: no town's card is left behind.
@@ -480,6 +514,17 @@ export function createCityDossier({
       return;
     }
     request?.abort();
+    // Barely moved since the town was looked up: still that town, and no
+    // second lookup (a lookup on its way elsewhere is dropped above).
+    if (
+      city &&
+      lookedUpAt &&
+      kmBetween(center.lat, center.lon, lookedUpAt.lat, lookedUpAt.lon) <
+        SAME_PLACE_KM
+    ) {
+      if (liveIsDue()) void loadLive();
+      return;
+    }
     const controller = new AbortController();
     request = controller;
     try {
@@ -488,6 +533,7 @@ export function createCityDossier({
         controller.signal,
       );
       if (destroyed || request !== controller || !body?.city) return;
+      lookedUpAt = center;
       if (body.city.code !== city?.code) {
         city = body.city;
         facts = body.error ? null : body;
@@ -497,6 +543,8 @@ export function createCityDossier({
         figuresRequest?.abort();
         figuresCode = null;
         liveAt = 0;
+        // A sight chosen in the last town (the panel folded) is not this one's.
+        chosenSight = null;
         // The card belongs to the town it was shown for.
         closeArrival();
         // The start view (or a shared link) is shown, not travelled to: no
@@ -511,9 +559,7 @@ export function createCityDossier({
         openOnFirstVisit();
         // A new town on the SIGHTS tab: its own sights, the last town's gone.
         drawSights();
-        if (tab === 'sights') void loadSights();
-        if (tab === 'stats') void loadStats();
-        if (FIGURE_TABS.has(tab)) void loadFigures();
+        loadTab();
       }
       if (liveIsDue()) void loadLive();
     } catch (error) {
@@ -979,8 +1025,9 @@ export function createCityDossier({
     render();
   }
 
+  /** The sights on the map while the open panel shows them, else none. */
   function drawSights() {
-    if (tab === 'sights' && sights?.code === city?.code)
+    if (tab === 'sights' && sights?.code === city?.code && isPanelOpen())
       sightsLayer.show(sights.items, chosenSight);
     else sightsLayer.hide();
   }
@@ -2034,9 +2081,7 @@ export function createCityDossier({
       tab = id;
       if (liveIsDue()) void loadLive();
       if (id !== 'sights') chosenSight = null;
-      if (id === 'sights') void loadSights();
-      if (id === 'stats') void loadStats();
-      if (FIGURE_TABS.has(id)) void loadFigures();
+      loadTab();
       drawSights();
       render();
     },
@@ -2106,15 +2151,25 @@ export function createCityDossier({
   };
 }
 
-/** Whether the CITY panel shows its contents: there, and not folded. */
+/**
+ * Whether the CITY panel shows its contents: there, and not folded. On a
+ * phone it shows only in the Context sheet (mobileSheets.js); with the sheet
+ * closed the shell hides it.
+ */
 function panelIsOpen(documentRef) {
   const panel = documentRef?.getElementById?.(PANEL_ID);
-  return Boolean(panel) && !panel.classList?.contains('collapsed');
+  if (!panel || panel.classList?.contains('collapsed')) return false;
+  const body = documentRef?.body;
+  return (
+    !body?.classList?.contains(MOBILE_SHELL_CLASS) ||
+    body.getAttribute?.(MOBILE_SHEET_ATTR) === 'context'
+  );
 }
 
 /**
- * Tell when the CITY panel folds or unfolds. Gives a function that stops
- * telling, or null while there is no panel (or nothing to watch it with).
+ * Tell when the CITY panel folds or unfolds, or (on a phone) the Context
+ * sheet opens or closes. Gives a function that stops telling, or null while
+ * there is no panel (or nothing to watch it with).
  */
 function watchPanelClass(documentRef, onChange) {
   const panel = documentRef?.getElementById?.(PANEL_ID);
@@ -2123,6 +2178,11 @@ function watchPanelClass(documentRef, onChange) {
   if (!panel || !Observer) return null;
   const observer = new Observer(() => onChange());
   observer.observe(panel, { attributes: true, attributeFilter: ['class'] });
+  if (documentRef.body)
+    observer.observe(documentRef.body, {
+      attributes: true,
+      attributeFilter: ['class', MOBILE_SHEET_ATTR],
+    });
   return () => observer.disconnect();
 }
 
