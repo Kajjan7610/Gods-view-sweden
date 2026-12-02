@@ -282,7 +282,7 @@ docker compose up
 Open **`http://localhost:4173`** as above. Everything the app saves stays in the folder you cloned, so `docker compose down` never loses anything:
 
 - `.env` - your API keys, whether saved from Provider Settings or typed in by hand
-- `.gev-cache/` - downloaded map and satellite data, so later starts are faster
+- `.gev-cache/` - downloaded map and satellite data, so later starts are faster; in the Swedish version also `.gev-cache/state`, the daily budgets and pauses of sources that count per IP or key (adsb.lol, CelesTrak, Swedavia, Trafiklab), which a start without Docker keeps in the machine's state folder instead (`GEV_STATE_DIR`, by default `%LOCALAPPDATA%\gev-state` on Windows, `$XDG_STATE_HOME/gev` or `~/.local/state/gev` elsewhere)
 - `.gev-logs/` - logs
 
 Back up that folder and you've backed up everything; delete `.env` to forget your keys. Source edits still hot-reload. The port is published to `127.0.0.1` only, so the default matches the native one.

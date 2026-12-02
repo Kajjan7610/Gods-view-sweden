@@ -466,6 +466,7 @@ licens ska helst ersättas med en dokumenterad källa eller godkännas:
 | `FLIGHTS_SOURCE` | tom (standard): flyg från adsb.lol (ODbL) runt kartans mitt och utzoomat i upp till fem skivor till i vyn, OpenSky frågas aldrig; `opensky`: originalets OpenSky, som kräver deras skriftliga tillstånd | ingen nyckel |
 | `ADSBLOL_API_KEY` | valfri: fler flyguppdateringar per dygn. Utan nyckel tillåter adsb.lol 500 anrop per dygn och IP-adress, med en gratis nyckel 1 000. Nyckeln stannar på servern och skickas bara till adsb.lol | www.adsb.lol/request (under KOPPLA PÅ) |
 | `ADSBLOL_DAILY_BUDGET` | högst så många anrop till adsb.lol under ett dygn; standard 450 utan nyckel, 950 med. GNSS-integriteten har 20 % för sig själv och flyget resten; militärflyget tar av flygets del och slutar vid 50 %; utzoomat delar hela vyns yttre skivor flygets paus med mittskivan | ingen nyckel |
+| `GEV_STATE_DIR` | mappen där dygnsbudgetarna och pauserna för adsb.lol, CelesTrak, Swedavia och Trafiklab sparas, gemensam för alla servrar och utcheckningar på datorn och kvar efter en omstart; inga nycklar sparas där. Tom (standard): `%LOCALAPPDATA%\gev-state` i Windows, annars `$XDG_STATE_HOME/gev` eller `~/.local/state/gev`; Docker-avbilden anger `/app/.gev-cache/state` | ingen nyckel |
 | `OPENSKY_CLIENT_ID`, `OPENSKY_CLIENT_SECRET` | flyg med större kvot än utan konto (originalets lager; OpenSkys villkor kräver skriftligt tillstånd för användning i en app som denna, se "Källor med oklara eller särskilda villkor") | opensky-network.org → konto → API client (under KOPPLA PÅ) |
 | `ENTSOE_PRODUCTION` | `on`: produktion, förbrukning och dygnskurva från ENTSO-E också; tom (standard): bara flödena, eftersom produktion och förbrukning inte ingår i ENTSO-E:s fria data | ingen nyckel |
 | `ENTSOE_SECURITY_TOKEN` | kraftsystemets flöden från ENTSO-E (CC BY 4.0); behövs för lagret | transparency.entsoe.eu → registrera, mejla transparency@entsoe.eu "RESTful API access", sedan My Account → Generate token |
@@ -500,6 +501,139 @@ git merge origin/main
 (`origin` = bilawalsidhu/gods-eye-view, `sweden` = det här repot.)
 
 ## Logg över justeringar
+
+### 2026-12-02 (layout och mindre belastning på källorna)
+Färre anrop till källorna, mindre arbete i bakgrunden, och kort och paneler
+som får plats på mobilen:
+- **Källornas budgetar gäller hela datorn.** adsb.lol, CelesTrak, Swedavia
+  och Trafiklab räknar anrop per IP-adress eller per nyckel, men appen
+  räknade per utcheckning (adsb.lol, CelesTrak) eller bara i minnet
+  (Swedavia och stadspanelens lokaltrafik från Trafiklab), så en omstart
+  eller en andra server på samma dator kunde ge dubbelt så många anrop. Nu
+  ligger räkningarna och pauserna i en mapp för hela datorn: den som
+  `GEV_STATE_DIR` anger, annars `%LOCALAPPDATA%\gev-state` i Windows och
+  `$XDG_STATE_HOME/gev` (eller `~/.local/state/gev`) i andra system; i
+  Docker `/app/.gev-cache/state`, alltså `.gev-cache/state` i den klonade
+  mappen. Varje server räknar för sig och summan gäller, och en ändring
+  görs under ett kort lås, så att två servrar aldrig tar det sista anropet
+  båda två. Räkningen finns kvar efter en omstart och delas av alla
+  utcheckningar på datorn; adsb.lol:s och CelesTraks gamla filer i varje
+  utchecknings `.gev-cache` tas över en gång. Nycklarna sparas aldrig,
+  bara ett fingeravtryck på 16 tecken av Swedavias och Trafiklabs
+  nycklar. Trafiklabs gräns på 20 anrop i minuten gäller fortfarande per
+  server.
+- **En paus efter en misslyckad nedladdning.** Valmyndighetens arbetsbok
+  med valresultaten (cirka 11 MB) och OurAirports flygplatslista (cirka
+  12 MB) laddades ner igen vid varje fråga när en hämtning hade
+  misslyckats. Nu väntar appen 30 minuter; under tiden visas den sparade
+  flygplatslistan, och stadspanelen visar Koladas valsiffror från 2022.
+  En lyckad nedladdning som inte går att spara på disk används ändå.
+  Valmyndighetens sida läses högst 2 MB och med appens User-Agent.
+- **Cockpitens lägesbild över Sverige frågar Open-Meteo bara när SMHI
+  saknar värde.** Förut frågades Open-Meteo för varje ny ruta, och svaret
+  kastades när SMHI svarade.
+- **Cockpitens rubriker utanför Sverige:** efter ett 429 från GDELT, som
+  då ska lämnas i fred en minut, fortsatte frågorna som redan stod i kö
+  att gå iväg var 5,5 sekund. Nu väntar också de, och högst tre frågor får
+  stå i kö; fler får direkt svaret att rubrikerna inte kan hämtas.
+- **Sevärt:** listan från Wikidata sparas ett dygn för sig. Kunde
+  Wikimedia Commons inte ge bildernas upphovsrader sparades ingenting, och
+  nästa öppning frågade Wikidata igen. Nu frågas bara de saknade
+  upphovsraderna igen, efter 60 sekunder, och bilderna utan upphovsrad
+  visas inte under tiden.
+- **Flygvädret från NOAA:** frågor om en station som redan läses delar den
+  läsningen, ett misslyckat anrop pausar NOAA i 60 sekunder, och en sparad
+  rapport som är äldre än tio minuter märks som gammal i serverns svar;
+  varje rapport behåller sin egen observationstid.
+- **Tydligare felrader i serverns logg.** När en svensk källa inte svarade
+  stod det bara "fetch failed", så en anslutning som tog för lång tid, ett
+  namnuppslag som misslyckades och en bruten förbindelse såg likadana ut.
+  Nu står felets kod med (till exempel `UND_ERR_CONNECT_TIMEOUT`), aldrig
+  adressen, meddelandet eller någon nyckel.
+- **Historiska flygfoton:** bildcachen och dygnsräkningen ligger alltid i
+  utcheckningens `.gev-cache/historiska-ortofoton/`, också när servern
+  startas från en annan mapp. Sevärt, norrskensprognosen och flygvädret
+  släpper dessutom ett felsvar direkt i stället för att låta det hänga
+  kvar.
+- **Stadspanelen arbetar inte när den är hopfälld.** Panelen frågade efter
+  ortens uppgifter varje gång kartan stannade och läste in statistik,
+  siffror och sevärdheter (med markörer på kartan) också när den var
+  hopfälld. Nu frågas ingenting när kartan flyttats mindre än 0,3 km; en
+  ny ort ger fortfarande en fråga, för stämpeln i passet och ortskortet vid
+  första besöket. Flikarna och markörerna läses bara när panelen är öppen
+  (på mobilen: när Kontext-bladet visar den).
+- **Stadspanelen:** polisens notiser från tidigare dagar har datum, inte
+  bara klockslag, och "Mätt vid …" (luftkvalitetens mätstation) står i
+  luftkvalitetens rad i stället för under polislistan.
+- **VMA-banderollen** frågade servern efter Krisinformation igen varje
+  gång fliken kom tillbaka i förgrunden. Nu frågar den då bara om två
+  minuter har gått, och den vanliga uppdateringen hoppar över en fråga om
+  den senaste är yngre än 30 sekunder.
+- **Tågen står inte still medan Trafikverkets störningar dröjer.** Tågens
+  uppdatering var 15:e sekund väntade på störningarna (upp till 30
+  sekunder), så alla tåg frös. Nu går de var för sig, och lagrets rad i
+  Datalager ritas om när störningarna har lästs.
+- **Dold flik:** cockpitens kort med Swedavias flyg läste varannan minut,
+  och kraftsystemets pilar rörde sig var 66:e millisekund, också när
+  fliken var dold. Båda pausar nu och fortsätter när fliken visas igen.
+- **Norges fordon (Entur) läses bara över Norge.** En cirkel på 720 km
+  runt mellersta Norge gjorde att varje vy från Göteborg till Luleå läste
+  hela det norska flödet i lagret Kollektivtrafik var 15:e sekund. Nu
+  täcker 27 cirklar inne i Norge alla norska orter, Finnmark med, och
+  ingen svensk ort.
+- **Inga interna koder som linje eller hållplats.** Enturs fordon hette
+  "Linje NBU:Line:cb7b…" med hållplatser som "NSR:Quay:10834". Nu visas en
+  linje bara när den är ett linjenamn som resenärer känner igen (R12, 31,
+  CR-Fitchburg), interna hållplatskoder visas inte, ett fordon utan linje
+  får sitt trafikslag som rubrik, och Entur krediteras.
+- **Ortskortet vid första besöket hamnar inte under Datalager.** Kortet
+  låg under den öppna panelen Datalager, och under cirka 1 000 px bredd
+  gick dess × inte att nå. Nu ligger det bredvid panelen när det finns
+  plats och ovanför den annars, speglas i språk som skrivs från höger till
+  vänster (× och pil), och flygplatsknapparna längst ner väntar medan
+  kortet visas på smala skärmar.
+- **Kreditraden längst ner bryts i stället för att skrivas över.** Under
+  cirka 1 100 px bredd gick raden in under "Källor" och hörnknapparna, och
+  på arabiska i mobilen hamnade "Powered by Esri" utanför skärmen. Nu
+  bryts raden som vanlig text, med varje skiljetecken kvar hos sin källa,
+  engelska källangivelser står från vänster till höger också i språk som
+  skrivs från höger till vänster, och sökfältet, vyväljaren, ortskortet
+  och den mörka bakgrunden bakom bladen följer radens höjd på mobilen.
+- **Mobil: knappen Berättelser och dess tips viker undan.** De låg över
+  välkomstdialogen, rubriken på bladet Lager och ortskortet. Nu döljs de
+  medan välkomstdialogen eller ett blad är öppet, och tipset ligger under
+  ortskortet.
+- **Sökfältet får en fokusring, och Kontext avstavar svenska ord.** Med
+  tabbtangenten syntes ingen ring runt sökfältet, och rutorna i Kontext
+  delade ord som "Kraftsystem|et". Nu får fältet appens fokusring, och
+  rutorna avstavar på alla språk utom engelska.
+- **Kartkorten får plats på mobilen.** Polisens och SMHI:s kort gick ut
+  över högerkanten. Ett valt kort som är bredare än skärmen bryter nu sina
+  rader, rubrikerna också och utan att platsen faller bort, vid
+  skiljetecken och bindestreck och aldrig mitt i ett tecken.
+- **SMHI:s varningar och kraftsystemet i Kontext på mobilen.** Ett tryck
+  på ett varningsområde eller ett elområde visade bara ett kartkort som
+  klipptes av på mobilen. Nu får varningarna (och SMHI:s meddelanden, som
+  inte är varningar) ett kort i Kontext när man trycker på dem; elområden
+  och förbindelser visar sina flöden ("SE2 → SE3 5 699 MW") och varje
+  förbindelses egen tid, kameran ramar in dem så att det passar en stående
+  mobil, och elområdets ruta visar ingen siffra när data saknas.
+- **"Öppna hos …" i stället för "klicka på kortet".** Ett tiotal svenska
+  kort uppmanade mobilanvändare att klicka. Nu slutar de med vart kortet
+  leder ("Öppna hos SMHI ↗", "Öppna på polisen.se ↗" …), på alla språk.
+- **En nederbördsrad för SMHI-vädret, samma på båda korten.** Kontext
+  visade "0 mm/h" medan kartkortet visade "0,0 mm senaste timmen", och en
+  rad till från prognosen under. Nu visar båda stationens mängd den
+  senaste timmen med en decimal, och prognosens rad utelämnas när kortet
+  har en egen.
+- **Sökträffarna har lagrens svenska namn.** Etiketter som "WEATHER NOW
+  (SWEDEN)" visade lagrets engelska namn; nu visas namnet som lagret har i
+  appen, översatt.
+- **Kollektivtrafiken i Kontext på svenska:** "OCCUPANCY" heter nu
+  "Beläggning", och Norge och Helsingfors står på läsarens språk på kortet
+  och i Kontext i stället för "Region Norway".
+- Ingen ny extern källa. Varje rättning har tester som först misslyckades;
+  hela sviten och alla kontroller är gröna.
 
 ### 2026-12-02 (texter och kort som säger rätt sak)
 Avsnitt 2 i granskningen från 2026-12-01: kort och rader som sa mer än
@@ -1719,10 +1853,11 @@ före den. Alla är rättade, granskade av oberoende granskare och provade.
     servern direkt med kopian (`STALE`, med `X-TLE-Cached-At`), och den nya
     hämtningen hamnar i cachen till nästa uppdatering.
   - Pausen, felräkningen, 404-adresserna och när varje adress senast
-    frågades sparas i `.gev-cache/celestrak-policy.json` när de ändras och
-    finns kvar efter en omstart från KOPPLA PÅ. Filen kan anges
-    (`celestrakPolicyFile`, som `adsbLolBudgetFile`), så att inget test
-    skriver en paus i utcheckningens cache.
+    frågades sparas när de ändras och finns kvar efter en omstart från
+    KOPPLA PÅ (först i `.gev-cache/celestrak-policy.json`, sedan
+    2026-12-02 i datorns gemensamma mapp för källornas budgetar, se den
+    dagen). Filen kan anges (`celestrakPolicyFile`, som
+    `adsbLolBudgetFile`), så att inget test skriver en paus i den mappen.
 - Under en paus visar servern den senaste kopian, hur gammal den än är
   (`X-TLE-Cached-At` säger när den hämtades), annars 502, och svarar med
   `Retry-After` och `X-CelesTrak-Held-Until`. Raden för Satelliter i
@@ -1822,8 +1957,9 @@ före den. Alla är rättade, granskade av oberoende granskare och provade.
   nyckeln igen. En ny nyckel prövas direkt. Ett anrop som aldrig nådde
   adsb.lol (inget namnsvar, ingen förbindelse upprättad) räknas inte; ett
   avbrott efter att anropet gått iväg räknas. Räkningen och spärren, aldrig
-  nyckeln, sparas i `.gev-cache/adsblol-budget.json` när de ändras och
-  finns kvar efter en omstart från KOPPLA PÅ.
+  nyckeln, sparas när de ändras och finns kvar efter en omstart från
+  KOPPLA PÅ (först i `.gev-cache/adsblol-budget.json`, sedan 2026-12-02 i
+  datorns gemensamma mapp för källornas budgetar, se den dagen).
 - Samma plats frågas igen först efter en paus som sprider 90 % av
   anroparens del jämnt över dygnet (resten är till för nya platser), och
   längre när redan räknade anrop annars skulle lämna för lite kvar innan de
@@ -2773,7 +2909,9 @@ före den. Alla är rättade, granskade av oberoende granskare och provade.
   appen presenterar sig anger nu forkens adress i User-Agent i stället för
   originalets.
 - Swedavia: högst 300 anrop per nyckel och dygn (9 300 en månad med 31
-  dagar) mot den fria nivåns 10 000, med marginal för omstarter samma dag.
+  dagar) mot den fria nivåns 10 000. Räkningen låg då i minnet och började
+  om vid varje omstart, och marginalen var till för det; sedan 2026-12-02
+  finns den kvar efter en omstart och delas av alla servrar på datorn.
 - Trafiklabs störningar frågas villkorat (If-Modified-Since och ETag), som
   Trafiklab rekommenderar; ett oförändrat flöde laddas inte ner igen.
 - Valobservationer från Acartia läses inte: API:et kräver konto och nyckel,
