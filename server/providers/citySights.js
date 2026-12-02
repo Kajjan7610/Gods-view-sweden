@@ -6,13 +6,15 @@ import { createImageCredits } from './imageCredits.js';
 // museums, ancient monuments and runestones, fortresses, lighthouses,
 // waterfalls and nature reserves within reach of the seat, from Wikidata
 // (CC0, no key) with their Swedish Wikipedia article and Commons image.
-// Each town's list is kept a day.
+// Each town's list is kept a day, apart from its images' credits: credits
+// that could not be read are asked of Commons again, not the list of
+// Wikidata.
 
 export const WIKIDATA_SPARQL_URL = 'https://query.wikidata.org/sparql';
 const USER_AGENT =
   'GodsEyeView-Sweden/0.1 (https://github.com/Kajjan7610/Gods-view-sweden)';
 const TTL_MS = 24 * 60 * 60_000;
-/** How long Wikidata is left alone after a failed read. */
+/** How long Wikidata (or Commons, for credits) is left alone after a failure. */
 const RETRY_AFTER_FAILURE_MS = 60_000;
 const RADIUS_KM = 12;
 const MAX_SIGHTS = 40;
@@ -215,33 +217,52 @@ export function citySightsProxy({
     }
   }
 
+  /**
+   * The place's sights as Wikidata gives them, kept a day as `{list, at}`
+   * (with `value` once every credit is read); after a failure Wikidata is
+   * left alone for a minute for this place, the last list standing in.
+   */
+  async function listFor(key, lat, lon) {
+    const hit = kept.get(key);
+    if (hit && now() - hit.at < TTL_MS) return hit;
+    if (now() < (retryAt.get(key) ?? 0)) {
+      if (hit) return hit;
+      throw new Error('Wikidata did not answer a moment ago');
+    }
+    try {
+      const entry = { list: await read(lat, lon), at: now(), value: null };
+      kept.set(key, entry);
+      if (kept.size > CACHE_MAX) kept.delete(kept.keys().next().value);
+      retryAt.delete(key);
+      return entry;
+    } catch (error) {
+      retryAt.set(key, now() + RETRY_AFTER_FAILURE_MS);
+      if (retryAt.size > CACHE_MAX) retryAt.delete(retryAt.keys().next().value);
+      if (hit) return hit;
+      throw error;
+    }
+  }
+
   async function sights(lat, lon) {
     const key = `${lat.toFixed(2)},${lon.toFixed(2)}`;
     const hit = kept.get(key);
-    if (hit && now() - hit.at < TTL_MS) return hit.value;
-    // After a failure Wikidata is left alone for a minute for this place.
-    if (now() < (retryAt.get(key) ?? 0)) {
-      if (hit) return hit.value;
-      throw new Error('Wikidata did not answer a moment ago');
+    if (hit && now() - hit.at < TTL_MS) {
+      if (hit.value) return hit.value;
+      // Commons failed a moment ago: the pictures it did not credit stay out.
+      if (now() < (hit.creditsRetryAt ?? 0)) return hit.partial;
     }
     if (!inFlight.has(key))
       inFlight.set(
         key,
-        read(lat, lon)
-          .then(withCredits)
-          .then(({ value, failed }) => {
-            if (failed) return value;
-            kept.set(key, { value, at: now() });
-            if (kept.size > CACHE_MAX) kept.delete(kept.keys().next().value);
-            retryAt.delete(key);
+        listFor(key, lat, lon)
+          .then(async (entry) => {
+            const { value, failed } = await withCredits(entry.list);
+            if (!failed) entry.value = value;
+            else {
+              entry.partial = value;
+              entry.creditsRetryAt = now() + RETRY_AFTER_FAILURE_MS;
+            }
             return value;
-          })
-          .catch((error) => {
-            retryAt.set(key, now() + RETRY_AFTER_FAILURE_MS);
-            if (retryAt.size > CACHE_MAX)
-              retryAt.delete(retryAt.keys().next().value);
-            if (hit) return hit.value;
-            throw error;
           })
           .finally(() => inFlight.delete(key)),
       );
