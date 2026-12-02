@@ -4,6 +4,7 @@ import {
 } from './common/http.js';
 import { makeRateLimiter, clientKey } from './common/rate-limit.js';
 import { sameSiteGated } from './common/same-site.js';
+import { failureText } from './common/failure.js';
 
 // Swedish fork: the newest picture from the all-sky camera at the Kiruna
 // Atmospheric and Geophysical Observatory (IRF, CC BY 4.0), for the city
@@ -80,7 +81,7 @@ export function kirunaAllskyProxy({
         cached = { ...(await load()), savedAt: now() };
         retryAfter = 0;
       } catch (error) {
-        console.warn(`[kiruna-allsky] ${error?.message || error}`);
+        console.warn(`[kiruna-allsky] ${failureText(error)}`);
         retryAfter = now() + RETRY_AFTER_FAILURE_MS;
       }
       return current();

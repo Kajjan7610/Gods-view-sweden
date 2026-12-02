@@ -1,6 +1,7 @@
 import { readCappedResponseText, coalesceProxyRequest } from './common/http.js';
 import { makeRateLimiter, clientKey } from './common/rate-limit.js';
 import { sameSiteGated } from './common/same-site.js';
+import { failureText } from './common/failure.js';
 
 // Swedish fork: small earthquakes in the Nordic countries from the EMSC's
 // FDSN event service (CC BY 4.0, credited "EMSC"). USGS's world feed only
@@ -152,7 +153,7 @@ export function emscNordicProxy({
         retryAfter = 0;
         return value;
       } catch (error) {
-        console.warn(`[emsc] refresh failed: ${error?.message || error}`);
+        console.warn(`[emsc] refresh failed: ${failureText(error)}`);
         retryAfter = now() + RETRY_AFTER_FAILURE_MS;
         return fresh(STALE_MAX_MS) ? { ...cached.value, stale: true } : null;
       }

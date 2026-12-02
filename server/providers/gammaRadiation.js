@@ -1,6 +1,7 @@
 import { normalizeGammaStations } from '../../src/layers/gammaRadiation/records.js';
 import { readResponseJsonCapped, coalesceProxyRequest } from './common/http.js';
 import { makeRateLimiter, clientKey } from './common/rate-limit.js';
+import { failureText } from './common/failure.js';
 
 // Strålsäkerhetsmyndigheten's public gamma station map reads this one
 // document (no key, no stated licence; credited to SSM). The stations report
@@ -71,9 +72,7 @@ export function gammaRadiationProxy({
       console.log(`[gamma-radiation] ${value.stations.length} stations`);
       return value;
     } catch (error) {
-      console.warn(
-        `[gamma-radiation] refresh failed: ${error?.message || error}`,
-      );
+      console.warn(`[gamma-radiation] refresh failed: ${failureText(error)}`);
       retryAfter = now() + GAMMA_RETRY_AFTER_FAILURE_MS;
       return lastKnown();
     }

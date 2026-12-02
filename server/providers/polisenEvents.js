@@ -11,6 +11,7 @@ import {
 } from './polisen/rules.js';
 import { readResponseJsonCapped, coalesceProxyRequest } from './common/http.js';
 import { makeRateLimiter, clientKey } from './common/rate-limit.js';
+import { failureText } from './common/failure.js';
 
 // Polismyndigheten's open event notices (free to use, crediting the Police;
 // no key): the 500 latest notices in one JSON document, asked for by
@@ -69,9 +70,7 @@ export function polisenEventsProxy({
       console.log(`[polisen-events] ${value.events.length} notices`);
       return value;
     } catch (error) {
-      console.warn(
-        `[polisen-events] refresh failed: ${error?.message || error}`,
-      );
+      console.warn(`[polisen-events] refresh failed: ${failureText(error)}`);
       if (error?.gone) gone = true;
       retryAfter = now() + polisenRetryAfterMs(error);
       return lastKnown();

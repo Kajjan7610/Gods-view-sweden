@@ -313,3 +313,25 @@ test('readers waiting on one read share it', async () => {
   await Promise.all(waiting);
   assert.equal(calls, 2, 'VMAs and news, once');
 });
+
+test("a read that never reached its source says why by the cause's code, never the address", async (t) => {
+  // Swedish fork: Node's fetch says only "fetch failed"; its cause's code
+  // tells a timeout from a refused connection or a name not found.
+  const warnings = [];
+  t.mock.method(console, 'warn', (...args) => warnings.push(args.join(' ')));
+  const feed = createSmhiWarningsFeed({
+    fetchImpl: async () => {
+      throw new TypeError('fetch failed', {
+        cause: Object.assign(
+          new Error('Connect Timeout Error (attempted address: 192.0.2.1:443)'),
+          { code: 'UND_ERR_CONNECT_TIMEOUT' },
+        ),
+      });
+    },
+    now: () => T0,
+  });
+  await assert.rejects(feed.read(), /fetch failed/);
+  assert.deepEqual(warnings, [
+    '[smhi-warnings-feed] read failed: fetch failed (UND_ERR_CONNECT_TIMEOUT)',
+  ]);
+});

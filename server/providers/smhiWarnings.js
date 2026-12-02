@@ -12,6 +12,7 @@ import {
   sharedKrisinformationFeed,
   sharedSmhiWarningsFeed,
 } from './swedishAlertFeeds.js';
+import { failureText } from './common/failure.js';
 export { SMHI_WARNINGS_URL } from './swedishAlertFeeds.js';
 
 // SMHI's impact-based weather warnings (CC BY 4.0) and Krisinformation.se's
@@ -69,7 +70,7 @@ export function smhiWarningsProxy({
     if (!crisisOk)
       console.warn(
         `[smhi-warnings] krisinformation failed: ${
-          crisis.reason?.message || 'serving the last list'
+          crisis.reason ? failureText(crisis.reason) : 'serving the last list'
         }`,
       );
     if (
@@ -117,9 +118,7 @@ export function smhiWarningsProxy({
       );
       return value;
     } catch (error) {
-      console.warn(
-        `[smhi-warnings] refresh failed: ${error?.message || error}`,
-      );
+      console.warn(`[smhi-warnings] refresh failed: ${failureText(error)}`);
       retryAfter = now() + SMHI_WARNINGS_RETRY_AFTER_FAILURE_MS;
       return lastKnown();
     }

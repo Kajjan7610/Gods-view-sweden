@@ -2,6 +2,7 @@ import { normalizeFireStations } from '../../src/layers/fireStations/records.js'
 import { SWEDISH_MUNICIPALITIES } from './polisen/municipalities.js';
 import { readResponseJsonCapped, coalesceProxyRequest } from './common/http.js';
 import { makeRateLimiter, clientKey } from './common/rate-limit.js';
+import { failureText } from './common/failure.js';
 
 // MCF's INSPIRE download service for fire stations (OGC API Features, no
 // key). The dataset is an EU high-value dataset, so it must be reusable under
@@ -102,9 +103,7 @@ export function fireStationsProxy({
       console.log(`[fire-stations] ${value.stations.length} stations`);
       return json(200, value);
     } catch (error) {
-      console.warn(
-        `[fire-stations] refresh failed: ${error?.message || error}`,
-      );
+      console.warn(`[fire-stations] refresh failed: ${failureText(error)}`);
       retryAfter = now() + FIRE_STATIONS_RETRY_AFTER_FAILURE_MS;
       return unavailable();
     }

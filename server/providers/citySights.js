@@ -1,6 +1,7 @@
 import { readResponseJsonCapped } from './common/http.js';
 import { makeRateLimiter, clientKey } from './common/rate-limit.js';
 import { createImageCredits } from './imageCredits.js';
+import { failureText } from './common/failure.js';
 
 // Sights around a town (Swedish fork): castles and palaces, churches,
 // museums, ancient monuments and runestones, fortresses, lighthouses,
@@ -295,7 +296,7 @@ export function citySightsProxy({
     try {
       return json(200, { sights: await sights(lat, lon), fetchedAt: now() });
     } catch (error) {
-      console.warn(`[city-sights] ${error?.message}`);
+      console.warn(`[city-sights] ${failureText(error)}`);
       return json(502, { error: 'upstream_failed' });
     }
   }

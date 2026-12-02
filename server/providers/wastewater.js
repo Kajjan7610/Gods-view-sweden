@@ -2,6 +2,7 @@ import { normalizeWastewater } from '../../src/data/wastewater.js';
 import { readCappedResponseText, coalesceProxyRequest } from './common/http.js';
 import { makeRateLimiter, clientKey } from './common/rate-limit.js';
 import { sameSiteGated } from './common/same-site.js';
+import { failureText } from './common/failure.js';
 
 // Swedish fork: respiratory viruses in wastewater, from SLU and SEEC on the
 // SciLifeLab Swedish Pathogens Portal (CC BY 4.0, DOI
@@ -93,7 +94,7 @@ export function wastewaterProxy({
         );
         return value;
       } catch (error) {
-        console.warn(`[wastewater] refresh failed: ${error?.message || error}`);
+        console.warn(`[wastewater] refresh failed: ${failureText(error)}`);
         retryAfter = now() + RETRY_AFTER_FAILURE_MS;
         return cached && now() - cached.savedAt <= STALE_MAX_MS
           ? { ...cached.value, stale: true }

@@ -4,6 +4,7 @@ import {
 } from '../../src/layers/lightningStrikes/records.js';
 import { readResponseJsonCapped, coalesceProxyRequest } from './common/http.js';
 import { makeRateLimiter, clientKey } from './common/rate-limit.js';
+import { failureText } from './common/failure.js';
 
 // DMI's open lightning API (CC BY 4.0, no key). One request covers the
 // Nordic window for the last hour, newest first; strokes arrive within a few
@@ -107,9 +108,7 @@ export function lightningStrikesProxy({
       console.log(`[lightning-strikes] ${value.strikes.length} strokes`);
       return value;
     } catch (error) {
-      console.warn(
-        `[lightning-strikes] refresh failed: ${error?.message || error}`,
-      );
+      console.warn(`[lightning-strikes] refresh failed: ${failureText(error)}`);
       retryAfter = now() + LIGHTNING_RETRY_AFTER_FAILURE_MS;
       return lastKnown();
     }

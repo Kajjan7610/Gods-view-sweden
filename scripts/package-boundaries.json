@@ -765,6 +765,7 @@
     "exports": ["./server/providers/regional"],
     "modules": [
       "server/providers/common/http.js",
+      "server/providers/common/failure.js",
       "server/providers/common/query.js",
       "server/providers/common/rate-limit.js",
       "server/providers/regional.js",
@@ -8139,6 +8140,7 @@
     "exports": ["./server/providers/transit"],
     "modules": [
       "server/providers/common/http.js",
+      "server/providers/common/failure.js",
       "server/providers/common/rate-limit.js",
       "server/providers/common/same-site.js",
       "src/localRequestGate.mjs",

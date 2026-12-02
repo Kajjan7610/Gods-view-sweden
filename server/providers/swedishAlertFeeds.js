@@ -1,5 +1,6 @@
 import { normalizeWarnings } from '../../src/layers/smhiWarnings/records.js';
 import { readResponseTextCapped } from './common/http.js';
+import { failureText } from './common/failure.js';
 
 // One read of Krisinformation.se and one of SMHI's warning file, shared by
 // every part that shows them: the VMA banner and the city dossier
@@ -50,7 +51,7 @@ function createFeed({ name, load, ttlMs, now }) {
       })
       .catch((error) => {
         // The message names a status or a host, never more.
-        console.warn(`[${name}] read failed: ${error?.message || error}`);
+        console.warn(`[${name}] read failed: ${failureText(error)}`);
         lastError = error;
         retryAfter = now() + FEED_RETRY_AFTER_FAILURE_MS;
         if (kept) return { ...kept, fresh: false };
@@ -130,7 +131,7 @@ export function createKrisinformationFeed({
         lastNewsAt = now();
       } else
         console.warn(
-          `[krisinformation] news read failed: ${news.reason?.message || news.reason}`,
+          `[krisinformation] news read failed: ${failureText(news.reason)}`,
         );
       return { vmas: vmas.value, news: lastNews, newsAt: lastNewsAt };
     },

@@ -3,6 +3,7 @@ import path from 'node:path';
 import zlib from 'node:zlib';
 import { ROUTE_SHAPE_ID_PATTERN } from '../../src/data/transitRouteShapes.js';
 import { readShapesMember } from './trafiklabShapes.js';
+import { failureText } from './common/failure.js';
 
 /**
  * Trafiklab (Samtrafiken) GTFS Regional static data, for route numbers.
@@ -489,7 +490,7 @@ export function createTrafiklabStatic({
       return read.shapes;
     } catch (error) {
       console.warn(
-        `[trafiklab-static] ${operator} route shapes unread (${error?.message || error}); straight lines`,
+        `[trafiklab-static] ${operator} route shapes unread (${failureText(error)}); straight lines`,
       );
       return new Map();
     }
@@ -695,7 +696,7 @@ export function createTrafiklabStatic({
         Object.assign(entry, cachedJoin(), { loadedAt: t });
       entry.retryAt = now() + TRAFIKLAB_STATIC_RETRY_MS;
       console.warn(
-        `[trafiklab-static] ${operator} download failed (${error?.message || error}); next try in 6 h`,
+        `[trafiklab-static] ${operator} download failed (${failureText(error)}); next try in 6 h`,
       );
     }
   }

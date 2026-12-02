@@ -1,6 +1,7 @@
 import { sameSiteGated } from './common/same-site.js';
 import { readResponseJsonCapped, coalesceProxyRequest } from './common/http.js';
 import { makeRateLimiter, clientKey } from './common/rate-limit.js';
+import { failureText } from './common/failure.js';
 
 // Trafikverket's open traffic API (CC0 1.0). Every route POSTs an XML query
 // whose LOGIN carries the key; the key is server-side only
@@ -120,7 +121,7 @@ export function trafikverketProxy({
     } catch (error) {
       // The message names an HTTP status or Trafikverket's own refusal text,
       // never the request body, so the key stays private.
-      console.warn(`[${name}] refresh failed: ${error?.message || error}`);
+      console.warn(`[${name}] refresh failed: ${failureText(error)}`);
       retryAfter = now() + TRAFIKVERKET_RETRY_AFTER_FAILURE_MS;
       keyRefused = error?.status === 401 || error?.status === 403;
       return lastKnown();

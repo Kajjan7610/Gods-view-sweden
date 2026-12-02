@@ -4,6 +4,7 @@ import path from 'node:path';
 import { readResponseJsonCapped, coalesceProxyRequest } from './common/http.js';
 import { makeRateLimiter, clientKey } from './common/rate-limit.js';
 import { defaultSourceRoot } from './common/source-root.js';
+import { failureText } from './common/failure.js';
 
 // SMHI's air-quality database (Datavärdskap luft, open data, no key) through
 // its 52North REST API. It holds some 1,300 NO2/PM10/PM2.5/O3 series, most of
@@ -290,7 +291,7 @@ export function smhiAirQualityProxy({
     promise.catch((error) => {
       discoveryFailedAt = now();
       console.warn(
-        `[smhi-air-quality] discovery failed: ${error?.message || error}`,
+        `[smhi-air-quality] discovery failed: ${failureText(error)}`,
       );
     });
   }
@@ -347,9 +348,7 @@ export function smhiAirQualityProxy({
       console.log(`[smhi-air-quality] ${value.stations.length} stations`);
       return value;
     } catch (error) {
-      console.warn(
-        `[smhi-air-quality] refresh failed: ${error?.message || error}`,
-      );
+      console.warn(`[smhi-air-quality] refresh failed: ${failureText(error)}`);
       retryAfter = now() + SMHI_AIR_QUALITY_RETRY_AFTER_FAILURE_MS;
       return lastKnown();
     }

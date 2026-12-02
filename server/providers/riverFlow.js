@@ -1,6 +1,7 @@
 import { normalizeFlowStations } from '../../src/layers/riverFlow/records.js';
 import { readResponseJsonCapped, coalesceProxyRequest } from './common/http.js';
 import { makeRateLimiter, clientKey } from './common/rate-limit.js';
+import { failureText } from './common/failure.js';
 
 // SMHI hydrological observations (CC BY 4.0, no key): 15-minute discharge
 // values, published with a delay; one station-set request carries the latest
@@ -112,7 +113,7 @@ export function riverFlowProxy({
       );
       return value;
     } catch (error) {
-      console.warn(`[river-flow] refresh failed: ${error?.message || error}`);
+      console.warn(`[river-flow] refresh failed: ${failureText(error)}`);
       retryAfter = now() + RIVER_FLOW_RETRY_AFTER_FAILURE_MS;
       return lastKnown();
     }

@@ -10,6 +10,7 @@ import {
   unpackTrail,
   widenedBox,
 } from '../../src/layers/outdoorTrails/records.js';
+import { failureText } from './common/failure.js';
 
 // Naturvårdsverket's trails and outdoor facilities in protected areas, built
 // by scripts/build-outdoor-trails.mjs from its downloadable open data (CC0;
@@ -122,7 +123,7 @@ export function naturvardsverketTrailsProxy({
     try {
       value = await load();
     } catch (error) {
-      console.warn(`[outdoor-trails] unavailable: ${error?.message || error}`);
+      console.warn(`[outdoor-trails] unavailable: ${failureText(error)}`);
       return json(502, { error: 'trails_unavailable' });
     }
     const limit = Math.min(

@@ -7,6 +7,7 @@ import {
 import { readResponseJsonCapped, coalesceProxyRequest } from './common/http.js';
 import { makeRateLimiter, clientKey } from './common/rate-limit.js';
 import { TRAFIKVERKET_API_URL, xmlAttr } from './trafikverketProxy.js';
+import { failureText } from './common/failure.js';
 
 // Trafikverket's fixed traffic safety camera sites (open data, CC0), through
 // the existing TRAFIKVERKET_API_KEY. The sites change rarely: the list is
@@ -117,9 +118,7 @@ export function speedCamerasProxy({
       );
       return cached.value;
     } catch (error) {
-      console.warn(
-        `[speed-cameras] refresh failed: ${error?.message || error}`,
-      );
+      console.warn(`[speed-cameras] refresh failed: ${failureText(error)}`);
       retryAfter = now() + SPEED_CAMERAS_RETRY_AFTER_FAILURE_MS;
       return lastKnown();
     }

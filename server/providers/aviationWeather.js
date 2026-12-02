@@ -1,5 +1,6 @@
 import { readResponseJsonCapped } from './common/http.js';
 import { makeRateLimiter, clientKey } from './common/rate-limit.js';
+import { failureText } from './common/failure.js';
 
 // Aviation weather for the airport board and the cockpit (Swedish fork): the
 // latest METAR and TAF per airport from the NOAA Aviation Weather Center's
@@ -152,7 +153,7 @@ export function aviationWeatherProxy({
         },
         (error) => {
           retryAt = now() + RETRY_AFTER_FAILURE_MS;
-          console.warn(`[aviation-weather] ${error?.message}`);
+          console.warn(`[aviation-weather] ${failureText(error)}`);
           throw error;
         },
       )

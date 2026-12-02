@@ -9,6 +9,7 @@ import {
   turbinesInView,
   unpackTurbines,
 } from '../../src/layers/windTurbines/records.js';
+import { failureText } from './common/failure.js';
 
 // Länsstyrelserna's Vindbrukskollen (CC0 1.0, "Ange Länsstyrelsen som
 // källa"), built by scripts/build-wind-turbines.mjs from the county boards'
@@ -97,7 +98,7 @@ export function windTurbinesProxy({
     try {
       value = await load();
     } catch (error) {
-      console.warn(`[wind-turbines] unavailable: ${error?.message || error}`);
+      console.warn(`[wind-turbines] unavailable: ${failureText(error)}`);
       return json(502, { error: 'wind_turbines_unavailable' });
     }
     const limit = Math.min(
@@ -132,7 +133,7 @@ export function windTurbinesProxy({
     try {
       value = await load();
     } catch (error) {
-      console.warn(`[wind-turbines] unavailable: ${error?.message || error}`);
+      console.warn(`[wind-turbines] unavailable: ${failureText(error)}`);
       return json(502, { error: 'wind_turbines_unavailable' });
     }
     const row = value.byId.get(id);

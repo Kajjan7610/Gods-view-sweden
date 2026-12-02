@@ -4,6 +4,7 @@ import {
 } from '../../src/layers/seaWeather/records.js';
 import { readResponseJsonCapped, coalesceProxyRequest } from './common/http.js';
 import { makeRateLimiter, clientKey } from './common/rate-limit.js';
+import { failureText } from './common/failure.js';
 
 // SMHI's ocean observations (CC BY 4.0, no key): one file per parameter holds
 // every station's last day, so a refresh is three requests, at most every ten
@@ -65,7 +66,7 @@ export function seaWeatherProxy({
           byField[field] = answers[index].value;
         else
           console.warn(
-            `[sea-weather] SMHI ${field} failed: ${answers[index].reason?.message}`,
+            `[sea-weather] SMHI ${field} failed: ${failureText(answers[index].reason)}`,
           );
       });
       const stations = mergeSmhiSea(byField, now());
@@ -94,7 +95,7 @@ export function seaWeatherProxy({
       console.log(`[sea-weather] ${value.stations.length} SMHI stations`);
       return value;
     } catch (error) {
-      console.warn(`[sea-weather] refresh failed: ${error?.message || error}`);
+      console.warn(`[sea-weather] refresh failed: ${failureText(error)}`);
       retryAfter = now() + SEA_WEATHER_RETRY_AFTER_FAILURE_MS;
       return lastKnown();
     }

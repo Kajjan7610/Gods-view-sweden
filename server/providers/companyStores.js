@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { failureText } from './common/failure.js';
 
 // The store snapshot built by scripts/build-company-stores.mjs from
 // OpenStreetMap (ODbL). The app never queries Overpass for it: the route only
@@ -44,7 +45,7 @@ export function companyStoresProxy({
       }
       return send(200, body);
     } catch (error) {
-      console.warn(`[company-stores] unavailable: ${error?.message || error}`);
+      console.warn(`[company-stores] unavailable: ${failureText(error)}`);
       return send(502, JSON.stringify({ error: 'company_stores_unavailable' }));
     }
   }

@@ -7,6 +7,7 @@ import {
 } from '../../src/layers/electricity/records.js';
 import { readResponseJsonCapped, coalesceProxyRequest } from './common/http.js';
 import { makeRateLimiter, clientKey } from './common/rate-limit.js';
+import { failureText } from './common/failure.js';
 
 // Swedish spot prices per bidding zone from elprisetjustnu.se (free, no key):
 // one JSON file per zone and day. Today and tomorrow for SE1–SE4 are eight
@@ -92,7 +93,7 @@ export function electricityPricesProxy({
           failed += 1;
           firstError ??= answer.reason;
           console.warn(
-            `[electricity-prices] ${zone} ${date} failed: ${answer.reason?.message || answer.reason}`,
+            `[electricity-prices] ${zone} ${date} failed: ${failureText(answer.reason)}`,
           );
         } else if (answer.value.length || !files.get(key)?.length)
           files.set(key, answer.value);
@@ -147,7 +148,7 @@ export function electricityPricesProxy({
     } catch (error) {
       retryAfter = now() + ELECTRICITY_RETRY_AFTER_FAILURE_MS;
       console.warn(
-        `[electricity-prices] refresh failed: ${error?.message || error}`,
+        `[electricity-prices] refresh failed: ${failureText(error)}`,
       );
     }
   }

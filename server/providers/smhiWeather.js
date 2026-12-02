@@ -6,6 +6,7 @@ import {
 } from '../../src/layers/smhiWeather/records.js';
 import { readResponseJsonCapped, coalesceProxyRequest } from './common/http.js';
 import { makeRateLimiter, clientKey } from './common/rate-limit.js';
+import { failureText } from './common/failure.js';
 
 // SMHI open data (CC BY 4.0, no key). GET / serves the latest hourly
 // observations of every station (four small parameter files, cached ten
@@ -105,7 +106,7 @@ export function smhiWeatherProxy({
       console.log(`[smhi-weather] ${value.stations.length} stations`);
       return value;
     } catch (error) {
-      console.warn(`[smhi-weather] refresh failed: ${error?.message || error}`);
+      console.warn(`[smhi-weather] refresh failed: ${failureText(error)}`);
       retryAfter = now() + SMHI_RETRY_AFTER_FAILURE_MS;
       return lastKnown();
     }
@@ -155,9 +156,7 @@ export function smhiWeatherProxy({
           forecasts.delete(forecasts.keys().next().value);
         return json(200, value);
       } catch (error) {
-        console.warn(
-          `[smhi-weather] forecast failed: ${error?.message || error}`,
-        );
+        console.warn(`[smhi-weather] forecast failed: ${failureText(error)}`);
         return json(502, { error: 'smhi_forecast_unavailable' });
       }
     }

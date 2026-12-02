@@ -5,6 +5,7 @@ import { createScbPopulation } from './cityDossierScb.js';
 import { createElectionResults } from './cityDossierElection.js';
 import { createKoladaStats } from './cityDossierStats.js';
 import { createImageCredits } from './imageCredits.js';
+import { failureText } from './common/failure.js';
 
 // The city dossier: facts about the Swedish town nearest a point, from three
 // open sources without keys. Kolada (RKA) has the municipality's key figures
@@ -366,7 +367,7 @@ export function cityDossierProxy({
     ])
       if (result.status === 'rejected')
         console.warn(
-          `[city-dossier] ${seat.locality} ${label}: ${result.reason?.message || result.reason}`,
+          `[city-dossier] ${seat.locality} ${label}: ${failureText(result.reason)}`,
         );
     const town = mergeTown(value(wikidata), value(scbTown));
     let wikipedia = null;
@@ -549,9 +550,7 @@ export function cityDossierProxy({
       if (facts.size > FACTS_CACHE_MAX) facts.delete(facts.keys().next().value);
       return json(200, { city, ...value });
     } catch (error) {
-      console.warn(
-        `[city-dossier] ${seat.locality}: ${error?.message || error}`,
-      );
+      console.warn(`[city-dossier] ${seat.locality}: ${failureText(error)}`);
       retryAt.set(seat.code, now() + RETRY_AFTER_FAILURE_MS);
       if (retryAt.size > 400) retryAt.delete(retryAt.keys().next().value);
       if (hit) return json(200, { city, ...hit.value, stale: true });

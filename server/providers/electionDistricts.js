@@ -2,6 +2,7 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { districtsInView } from '../../src/layers/electionDistricts/records.js';
+import { failureText } from './common/failure.js';
 
 // The 2026 Riksdag election per election district, built by
 // scripts/build-election-districts.mjs from Valmyndigheten's open data (free
@@ -70,9 +71,7 @@ export function electionDistrictsProxy({
         districts: districts.slice(0, MAX_DISTRICTS),
       });
     } catch (error) {
-      console.warn(
-        `[election-districts] unavailable: ${error?.message || error}`,
-      );
+      console.warn(`[election-districts] unavailable: ${failureText(error)}`);
       return send(502, { error: 'election_districts_unavailable' });
     }
   }

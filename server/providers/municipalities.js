@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { failureText } from './common/failure.js';
 
 // The boundary snapshot built by scripts/build-municipalities.mjs from
 // OpenStreetMap (ODbL) with SCB's population (CC0).
@@ -47,7 +48,7 @@ export function municipalitiesProxy({
       }
       return send(200, body);
     } catch (error) {
-      console.warn(`[municipalities] unavailable: ${error?.message || error}`);
+      console.warn(`[municipalities] unavailable: ${failureText(error)}`);
       return send(502, JSON.stringify({ error: 'municipalities_unavailable' }));
     }
   }

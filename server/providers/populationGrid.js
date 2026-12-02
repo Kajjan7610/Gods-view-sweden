@@ -10,6 +10,7 @@ import {
   squareRow,
   squaresInView,
 } from '../../src/layers/populationGrid/records.js';
+import { failureText } from './common/failure.js';
 
 // SCB's people per 1 km square in Sweden and the 5, 10 and 25 km sums, built
 // by scripts/build-population-grid.mjs (CC0). The app never asks SCB for
@@ -119,7 +120,7 @@ export function populationGridProxy({
           ),
       });
     } catch (error) {
-      console.warn(`[population-grid] unavailable: ${error?.message || error}`);
+      console.warn(`[population-grid] unavailable: ${failureText(error)}`);
       return send(502, { error: 'population_grid_unavailable' });
     }
   }

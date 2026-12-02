@@ -1,6 +1,7 @@
 import { readResponseJsonCapped } from './common/http.js';
 import { makeRateLimiter, clientKey } from './common/rate-limit.js';
 import { auroraOutlook } from '../../src/auroraModel.js';
+import { failureText } from './common/failure.js';
 
 // Tonight's northern lights outlook (Swedish fork): NOAA Space Weather
 // Prediction Center's three-day planetary Kp forecast (US Government work,
@@ -109,7 +110,7 @@ export function auroraOutlookProxy({
       } catch (error) {
         kpRetryAt = now() + RETRY_AFTER_FAILURE_MS;
         if (!kp) throw error;
-        console.warn(`[aurora] kp: ${error?.message}`);
+        console.warn(`[aurora] kp: ${failureText(error)}`);
       } finally {
         kpInFlight = null;
       }
@@ -134,7 +135,7 @@ export function auroraOutlookProxy({
       return value;
     } catch (error) {
       // Without clouds the outlook still says what the sky could show.
-      console.warn(`[aurora] clouds: ${error?.message}`);
+      console.warn(`[aurora] clouds: ${failureText(error)}`);
       cloudRetryAt.set(key, now() + RETRY_AFTER_FAILURE_MS);
       if (cloudRetryAt.size > CLOUD_CACHE_MAX)
         cloudRetryAt.delete(cloudRetryAt.keys().next().value);

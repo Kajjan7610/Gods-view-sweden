@@ -1,6 +1,7 @@
 import { normalizeSrMessages } from '../../src/layers/srTraffic/records.js';
 import { readResponseJsonCapped, coalesceProxyRequest } from './common/http.js';
 import { makeRateLimiter, clientKey } from './common/rate-limit.js';
+import { failureText } from './common/failure.js';
 
 // Sveriges Radio's traffic messages (open API, no key; content credited to
 // SR): every current message in one JSON document.
@@ -66,7 +67,7 @@ export function srTrafficProxy({
       console.log(`[sr-traffic] ${value.messages.length} messages`);
       return value;
     } catch (error) {
-      console.warn(`[sr-traffic] refresh failed: ${error?.message || error}`);
+      console.warn(`[sr-traffic] refresh failed: ${failureText(error)}`);
       retryAfter = now() + SR_TRAFFIC_RETRY_AFTER_FAILURE_MS;
       return lastKnown();
     }

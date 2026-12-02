@@ -10,6 +10,7 @@ import {
 } from './common/http.js';
 import { makeRateLimiter, clientKey } from './common/rate-limit.js';
 import { sharedTrafiklabStatic } from './trafiklabStatic.js';
+import { failureText } from './common/failure.js';
 
 // Disruptions from the Swedish regional operators' GTFS-RT ServiceAlerts
 // (Trafiklab GTFS Regional, CC0), on the same server-side key as the
@@ -174,7 +175,7 @@ export function transitAlertsProxy({
           // The operator's last alerts stay, for STALE_MAX_MS at most.
           failed += 1;
           console.warn(
-            `[transit-alerts] ${next.operator} failed: ${error?.message || error}`,
+            `[transit-alerts] ${next.operator} failed: ${failureText(error)}`,
           );
         }
       }
@@ -205,9 +206,7 @@ export function transitAlertsProxy({
       console.log(describe(value));
       return value;
     } catch (error) {
-      console.warn(
-        `[transit-alerts] refresh failed: ${error?.message || error}`,
-      );
+      console.warn(`[transit-alerts] refresh failed: ${failureText(error)}`);
       retryAfter = now() + TRANSIT_ALERTS_RETRY_AFTER_FAILURE_MS;
       return lastKnown();
     }

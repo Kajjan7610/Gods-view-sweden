@@ -1,3 +1,5 @@
+import { failureText } from './common/failure.js';
+
 // SCB's population figures for the city dossier (open PxWebApi 2.0, no key):
 // the town's population year by year inside its latest boundary, and the
 // municipality's population at the end of the latest month. Version 1 of
@@ -672,7 +674,7 @@ export function createScbPopulation(
         figures[name] = await read(code);
       } catch (error) {
         figures[name] = null;
-        failed.push(`${name}: ${error?.message || error}`);
+        failed.push(`${name}: ${failureText(error)}`);
       }
     }
     return { figures, failed };

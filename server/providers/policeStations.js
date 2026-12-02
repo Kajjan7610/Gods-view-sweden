@@ -7,6 +7,7 @@ import {
 } from './polisen/rules.js';
 import { readResponseJsonCapped, coalesceProxyRequest } from './common/http.js';
 import { makeRateLimiter, clientKey } from './common/rate-limit.js';
+import { failureText } from './common/failure.js';
 
 // Polismyndigheten's open station list (no key; free to use with the agency
 // credited, like its event notices). Stations change rarely, so a day of
@@ -90,9 +91,7 @@ export function policeStationsProxy({
       console.log(`[police-stations] ${value.stations.length} stations`);
       return json(200, value);
     } catch (error) {
-      console.warn(
-        `[police-stations] refresh failed: ${error?.message || error}`,
-      );
+      console.warn(`[police-stations] refresh failed: ${failureText(error)}`);
       if (error?.gone) gone = true;
       retryAfter = now() + polisenRetryAfterMs(error);
       return unavailable();

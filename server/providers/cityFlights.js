@@ -15,6 +15,7 @@ import {
   swedaviaAirport,
   swedaviaAirportByCode,
 } from '../../src/data/swedaviaAirports.js';
+import { failureText } from './common/failure.js';
 
 export { SWEDAVIA_AIRPORTS, swedaviaAirport };
 
@@ -397,7 +398,7 @@ export function createSwedaviaFlights({
       );
     } catch (error) {
       // The queues are extra: the flights still show without them.
-      console.warn(`[airport-board] security ${iata}: ${error?.message}`);
+      console.warn(`[airport-board] security ${iata}: ${failureText(error)}`);
       return null;
     }
   }

@@ -1,6 +1,7 @@
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { failureText } from './common/failure.js';
 
 // The hospital snapshot built by scripts/build-hospitals.mjs from
 // OpenStreetMap (ODbL) and Socialstyrelsen's emergency-department statistics.
@@ -45,7 +46,7 @@ export function hospitalsProxy({
       }
       return send(200, body);
     } catch (error) {
-      console.warn(`[hospitals] unavailable: ${error?.message || error}`);
+      console.warn(`[hospitals] unavailable: ${failureText(error)}`);
       return send(502, JSON.stringify({ error: 'hospitals_unavailable' }));
     }
   }

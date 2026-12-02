@@ -1,6 +1,7 @@
 import { latestKp, normalizeOvation } from '../../src/layers/aurora/records.js';
 import { readResponseJsonCapped, coalesceProxyRequest } from './common/http.js';
 import { makeRateLimiter, clientKey } from './common/rate-limit.js';
+import { failureText } from './common/failure.js';
 
 // NOAA SWPC (public domain, no key): the OVATION aurora grid, refreshed every
 // few minutes, and the planetary K index. The grid is ~0.9 MB of JSON for the
@@ -83,7 +84,7 @@ export function auroraProxy({
       );
       return value;
     } catch (error) {
-      console.warn(`[aurora] refresh failed: ${error?.message || error}`);
+      console.warn(`[aurora] refresh failed: ${failureText(error)}`);
       retryAfter = now() + AURORA_RETRY_AFTER_FAILURE_MS;
       return lastKnown();
     }

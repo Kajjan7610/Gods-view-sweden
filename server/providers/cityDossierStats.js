@@ -1,4 +1,5 @@
 import { readResponseJsonCapped } from './common/http.js';
+import { failureText } from './common/failure.js';
 
 // The city dossier's STATISTICS tab: a handful of Kolada key figures for
 // every municipality, read in one paginated request a day. One table answers
@@ -182,7 +183,9 @@ export function createKoladaStats({
       const sweden = await getJson(urls.sweden);
       if (Array.isArray(sweden?.values)) rows.push(...sweden.values);
     } catch (error) {
-      console.warn(`[city-dossier] Kolada Sweden failed: ${error?.message}`);
+      console.warn(
+        `[city-dossier] Kolada Sweden failed: ${failureText(error)}`,
+      );
     }
     const table = statsTable(rows);
     if (!table.size) throw new Error('No Kolada figures');
@@ -201,7 +204,7 @@ export function createKoladaStats({
       })
       .catch((error) => {
         console.warn(
-          `[city-dossier] Kolada statistics failed: ${error?.message || error}`,
+          `[city-dossier] Kolada statistics failed: ${failureText(error)}`,
         );
         retryAfter = now() + RETRY_AFTER_FAILURE_MS;
       })

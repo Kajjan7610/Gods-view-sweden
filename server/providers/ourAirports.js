@@ -2,6 +2,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { readResponseTextCapped } from './common/http.js';
 import { defaultSourceRoot } from './common/source-root.js';
+import { failureText } from './common/failure.js';
 
 // Airport positions by IATA code (Swedish fork), for drawing the airport
 // board's routes: OurAirports' open airport list (public domain), read at
@@ -159,7 +160,7 @@ export function createAirportIndex({
       index = await download();
     } catch (error) {
       failedAt = now();
-      console.warn(`[ourairports] ${error?.message}`);
+      console.warn(`[ourairports] ${failureText(error)}`);
       if (!kept) throw error;
       return (index = kept);
     }

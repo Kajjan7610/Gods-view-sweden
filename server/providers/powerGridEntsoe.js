@@ -18,6 +18,7 @@ import {
 import { latestProduction } from '../../src/layers/powerGrid/records.js';
 import { readResponseTextCapped, coalesceProxyRequest } from './common/http.js';
 import { makeRateLimiter, clientKey } from './common/rate-limit.js';
+import { failureText } from './common/failure.js';
 
 // The power-grid routes (/api/power-grid, /day, /week) from the ENTSO-E
 // Transparency Platform. Svenska kraftnät's control-room service is not used:
@@ -380,7 +381,7 @@ export function powerGridEntsoeProxy({
         );
         tokenRefused = error?.status === 401 || error?.status === 403;
         console.warn(
-          `[power-grid] ENTSO-E refresh failed: ${error?.message || error}`,
+          `[power-grid] ENTSO-E refresh failed: ${failureText(error)}`,
         );
       }
     }).promise;

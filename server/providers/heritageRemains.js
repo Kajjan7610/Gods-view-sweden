@@ -14,6 +14,7 @@ import {
 } from '../../src/layers/heritageRemains/records.js';
 import { readResponseJsonCapped, coalesceProxyRequest } from './common/http.js';
 import { makeRateLimiter, clientKey } from './common/rate-limit.js';
+import { failureText } from './common/failure.js';
 
 // Riksantikvarieämbetet's remains through its INSPIRE OGC API Features (no
 // key, public domain, "inga begränsningar"). There are some 840 000, so
@@ -138,7 +139,7 @@ export function heritageRemainsProxy({
           cache.delete(cache.keys().next().value);
         return value;
       } catch (error) {
-        console.warn(`[heritage-${label}] ${error?.message || error}`);
+        console.warn(`[heritage-${label}] ${failureText(error)}`);
         retryAfter = now() + REMAINS_RETRY_AFTER_FAILURE_MS;
         if (hit) return { ...hit, stale: true };
         throw error;

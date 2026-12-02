@@ -5,6 +5,7 @@ import {
 } from '../../src/layers/shelters/records.js';
 import { readResponseJsonCapped, coalesceProxyRequest } from './common/http.js';
 import { makeRateLimiter, clientKey } from './common/rate-limit.js';
+import { failureText } from './common/failure.js';
 
 // MCF's INSPIRE download service for shelters (OGC API Features, no key, "no
 // conditions apply"). Some 63,000 shelters come in pages of 10,000; the
@@ -117,7 +118,7 @@ export function sheltersProxy({
       console.log(`[shelters] ${value.count} shelters, ${value.places} places`);
       return { ...value, stale: false };
     } catch (error) {
-      console.warn(`[shelters] refresh failed: ${error?.message || error}`);
+      console.warn(`[shelters] refresh failed: ${failureText(error)}`);
       retryAfter = now() + SHELTERS_RETRY_AFTER_FAILURE_MS;
       const stale = staleSnapshot();
       if (stale) return stale;

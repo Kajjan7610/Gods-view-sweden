@@ -6,6 +6,7 @@ import {
   areasInView,
   isWideView,
 } from '../../src/layers/protectedNature/records.js';
+import { failureText } from './common/failure.js';
 
 // Sweden's national parks, nature reserves and culture reserves, its Natura
 // 2000 areas and the access bans in its protected areas (most of them for
@@ -130,9 +131,7 @@ export function protectedNatureProxy({
         areas: areas.slice(0, MAX_AREAS),
       });
     } catch (error) {
-      console.warn(
-        `[protected-nature] unavailable: ${error?.message || error}`,
-      );
+      console.warn(`[protected-nature] unavailable: ${failureText(error)}`);
       return send(502, { error: 'protected_nature_unavailable' });
     }
   }

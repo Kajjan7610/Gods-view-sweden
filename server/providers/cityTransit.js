@@ -9,6 +9,7 @@ import { createLocalDepartures } from './cityLocalTransit.js';
 import { createAirportIndex } from './ourAirports.js';
 import { queuesNear } from '../../src/layers/roadQueues/records.js';
 import { incidentsNear } from '../../src/layers/roadConditions/records.js';
+import { failureText } from './common/failure.js';
 
 // The city dossier's live transport: the next departures from the town's
 // railway station (Trafikverket, CC0, the existing TRAFIKVERKET_API_KEY),
@@ -342,7 +343,7 @@ export function cityTransitProxy({
           ])
         : [{ status: 'fulfilled', value: null }];
     if (near.status === 'rejected')
-      console.warn(`[city-transit] incidents: ${near.reason?.message}`);
+      console.warn(`[city-transit] incidents: ${failureText(near.reason)}`);
     for (const [label, result] of [
       ['trains', rail],
       ['flights', air],
@@ -350,7 +351,7 @@ export function cityTransitProxy({
       ['queues', road],
     ])
       if (result.status === 'rejected')
-        console.warn(`[city-transit] ${label}: ${result.reason?.message}`);
+        console.warn(`[city-transit] ${label}: ${failureText(result.reason)}`);
     return json(200, {
       trains:
         rail.status === 'fulfilled'
@@ -396,7 +397,7 @@ export function cityTransitProxy({
       if (!board) return json(404, { error: 'unknown_airport' });
       return json(200, { ...board, fetchedAt: now() });
     } catch (error) {
-      console.warn(`[airport-board] ${error?.message}`);
+      console.warn(`[airport-board] ${failureText(error)}`);
       return json(502, { error: 'upstream_failed' });
     }
   }
@@ -433,7 +434,7 @@ export function cityTransitProxy({
       });
       return json(200, { legs, fetchedAt: now() });
     } catch (error) {
-      console.warn(`[airport-flight] ${error?.message}`);
+      console.warn(`[airport-flight] ${failureText(error)}`);
       return json(502, { error: 'upstream_failed' });
     }
   }
@@ -462,7 +463,7 @@ export function cityTransitProxy({
         fetchedAt: now(),
       });
     } catch (error) {
-      console.warn(`[airport-routes] ${error?.message}`);
+      console.warn(`[airport-routes] ${failureText(error)}`);
       return json(502, { error: 'upstream_failed' });
     }
   }
