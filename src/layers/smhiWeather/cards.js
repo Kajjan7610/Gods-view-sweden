@@ -1,16 +1,12 @@
 /** Card model for a selected SMHI station. Pure — no Cesium types. */
 import { formatNumber, getLocale, t } from '../../i18n/index.js';
+import { measuredWhen } from '../measuredWhen.js';
 import { formatCelsius } from '../roadWeather/cards.js';
 import { temperatureColor } from '../roadWeather/records.js';
 import { symbolEmoji } from './records.js';
 
 export const SMHI_WEATHER_OVERLAY_SOURCE_ID = 'smhi-weather';
 
-const CLOCK = new Intl.DateTimeFormat('sv-SE', {
-  timeZone: 'Europe/Stockholm',
-  hour: '2-digit',
-  minute: '2-digit',
-});
 const oneDecimal = (value) =>
   formatNumber(value, { minimumFractionDigits: 1, maximumFractionDigits: 1 });
 
@@ -36,13 +32,14 @@ function weekday(ms) {
 
 /**
  * Card for one station: the latest observation, then SMHI's forecast for
- * the spot once it has arrived.
+ * the spot once it has arrived. The reading's time has its date when it is
+ * not from `nowMs`'s day.
  * @param {object} row A merged station.
- * @param {{forecast?: object|null, forecastState?: 'loading'|'ready'|'failed'}} [options]
+ * @param {{forecast?: object|null, forecastState?: 'loading'|'ready'|'failed', nowMs?: number}} [options]
  */
 export function buildWeatherCard(
   row,
-  { forecast = null, forecastState = 'loading' } = {},
+  { forecast = null, forecastState = 'loading', nowMs = Date.now() } = {},
 ) {
   const details = [];
   const now = [];
@@ -91,7 +88,9 @@ export function buildWeatherCard(
   }
   details.push(
     Number.isFinite(row.updated)
-      ? t('Measured {time} · SMHI', { time: CLOCK.format(row.updated) })
+      ? t('Measured {time} · SMHI', {
+          time: measuredWhen(row.updated, nowMs),
+        })
       : 'SMHI',
   );
   return {

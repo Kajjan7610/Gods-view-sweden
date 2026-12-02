@@ -5,6 +5,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { bindFakeDraw } from '../../testSupport/fakeDrawPort.mjs';
 import * as picking from '../../data/pickRegistry.js';
+import { recordFacts } from '../../data/entityContext.js';
 import { cssColor } from '../../render/color.js';
 import { WIND_CLASSES, classOf } from '../seaWeather/records.js';
 import { NO_READING_COLOR, temperatureColor } from '../roadWeather/records.js';
@@ -144,6 +145,32 @@ test('the analyst reads the stations drawn, and nothing while the layer is off',
   assert.equal(records[0].windMs, 4.2);
   layer.disable();
   assert.deepEqual(layer.getAnalystRecords(), []);
+  layer.destroy();
+});
+
+test('the Context card and the map card both tell when the station measured', async (t) => {
+  const { layer, click, cards, clock } = harness(t, [
+    station('a'),
+    station('b', { updated: null }),
+  ]);
+  layer.enable();
+  await layer.update();
+  const [record, silent] = layer.getAnalystRecords();
+  const measured = (row) =>
+    recordFacts(row, { nowMs: NOW, layerId: 'smhi-weather' }).facts.find(
+      ({ label }) => label === 'Measured',
+    )?.value;
+  // 21:30 UTC on 4 November is 22:30 in Stockholm.
+  assert.equal(measured(record), '4 Nov 2026 22:30');
+  assert.equal(measured(silent), undefined, 'no time, no line');
+  // The map card: the time alone today, with its date the day after.
+  click(`${PICK}a`);
+  assert.equal(cards()[0].details.at(-1), 'Measured 22:30 · SMHI');
+  await settled();
+  clock.now = NOW + 24 * 60 * MINUTE;
+  click(null);
+  click(`${PICK}a`);
+  assert.equal(cards()[0].details.at(-1), 'Measured 2026-11-04 22:30 · SMHI');
   layer.destroy();
 });
 

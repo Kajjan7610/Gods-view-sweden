@@ -150,6 +150,7 @@ export function createSmhiWeatherLayer({
     const card = buildWeatherCard(row, {
       forecast: entry?.forecast ?? null,
       forecastState: entry?.state ?? 'loading',
+      nowMs: now(),
     });
     card.position = placeOf(row);
     overlayHost.setEntries(
@@ -495,7 +496,10 @@ export function createSmhiWeatherLayer({
       };
     },
 
-    /** The stations drawn, as the context panel counts and the analyst reads them. */
+    /**
+     * The stations drawn, as the context panel counts and the analyst reads
+     * them, with the time each measured, as on its map card.
+     */
     getAnalystRecords(maxCount = 1000) {
       if (!_enabled) return [];
       return analystRows(_stations, maxCount, {
@@ -504,6 +508,9 @@ export function createSmhiWeatherLayer({
           windMs: row.wind,
           gustMs: row.gust,
           precipitationMmPerHour: row.precipitation,
+          measured: Number.isFinite(row.updated)
+            ? new Date(row.updated).toISOString()
+            : null,
         }),
       });
     },

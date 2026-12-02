@@ -95,13 +95,19 @@ test('the card shows the reading, then the forecast once it has arrived', () => 
     precipitation: null,
     updated: Date.parse('2026-11-04T21:00:00Z'),
   };
-  const loading = buildWeatherCard(row);
+  const nowMs = row.updated + 30 * 60_000;
+  const loading = buildWeatherCard(row, { nowMs });
   assert.equal(loading.title, 'WEATHER · ABISKO AUT');
   assert.deepEqual(loading.details, [
     'Now: +3.0 °C, wind 6.1 m/s, gusts 11.4',
     'Loading SMHI forecast …',
     'Measured 22:00 · SMHI',
   ]);
+  // A reading from another day says which day.
+  assert.equal(
+    buildWeatherCard(row, { nowMs: nowMs + 24 * 3600e3 }).details.at(-1),
+    'Measured 2026-11-04 22:00 · SMHI',
+  );
   const ready = buildWeatherCard(row, {
     forecastState: 'ready',
     forecast: {
