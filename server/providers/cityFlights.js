@@ -9,6 +9,7 @@
 // the last answer read is shown instead.
 
 import { greatCircleKm } from '../../src/geoDistance.js';
+import { createDailyCounts, keyFingerprint } from './common/sharedState.js';
 import {
   SWEDAVIA_AIRPORTS,
   swedaviaAirport,
@@ -28,8 +29,9 @@ const MAX_FLIGHTS = 4;
 const ANSWER_TTL_MS = 3 * 60_000;
 /**
  * Under the free tier's 10 000 calls a month with a margin: 300 a day is
- * 9 300 in a 31-day month. The count lives in memory, so restarting the
- * server on the same day starts it again; the margin covers a few restarts.
+ * 9 300 in a 31-day month. Given a file (`budgetFile`, the machine's state
+ * folder), the count outlives a restart and is shared by every dev server
+ * on the machine, as the key's allowance is.
  */
 const DAILY_CALL_BUDGET = 300;
 /** Late in the day the dossier's board continues on tomorrow's list. */
@@ -276,17 +278,25 @@ export function normalizeWaitTimes(payload) {
  * Swedavia's lists and queues, read through `fetchJson(url, init)` (the
  * caller's bounded fetch). `nearby(point)` is the dossier's short board,
  * null without the FlightInfo key; `board(iata, options)` is one airport's
- * whole day. Queues are null without the WaitTime key.
+ * whole day. Queues are null without the WaitTime key. `budgetFile` keeps
+ * each key's day's count (by a fingerprint, never the key); without it the
+ * count is kept in memory.
  */
 export function createSwedaviaFlights({
   fetchJson,
   now,
   env,
   dailyBudget = DAILY_CALL_BUDGET,
+  budgetFile = null,
 }) {
   const answers = new Map();
   const inFlight = new Map();
-  const budgets = new Map();
+  const budget = createDailyCounts({
+    statePath: budgetFile,
+    now,
+    dayOf: stockholmDate,
+    label: 'airport-board',
+  });
   /** A fallback older than this is no longer the airport's present. */
   const STALE_SHOW_MS = 15 * 60_000;
   /** After midnight yesterday's list is read this long, and this seldom. */
@@ -303,12 +313,8 @@ export function createSwedaviaFlights({
 
   /** One upstream call against a key's daily allowance. */
   function call(key, url) {
-    const date = stockholmDate(now());
-    let budget = budgets.get(key);
-    if (budget?.date !== date) budgets.set(key, (budget = { date, calls: 0 }));
-    if (budget.calls >= dailyBudget)
+    if (!budget.spend(keyFingerprint(key), dailyBudget))
       return Promise.reject(new Error('daily Swedavia budget used'));
-    budget.calls += 1;
     return fetchJson(url, {
       headers: { 'Ocp-Apim-Subscription-Key': key, Accept: 'application/json' },
     });

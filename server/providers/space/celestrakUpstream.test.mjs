@@ -39,6 +39,7 @@ const asking = (label = 'GP group stations', priority = 0) => ({
 function harness({
   answer = () => new Response(GP_BODY),
   statePath = null,
+  legacyPath = null,
 } = {}) {
   const clock = { now: START };
   const calls = [];
@@ -51,6 +52,7 @@ function harness({
       },
       now: () => clock.now,
       statePath,
+      legacyPath,
       warn: (...args) => warnings.push(args.join(' ')),
     });
   const upstream = make();
@@ -521,7 +523,7 @@ test('the shared transport keeps its memory on globalThis across a dev-server re
   await before.flush();
   rmSync(statePath);
   // KOPPLA PÅ re-evaluates the config in-process: a new transport, the same
-  // memory, and the file is not read again.
+  // memory, kept though the file is gone.
   const after = sharedCelestrakUpstream(options);
   assert.equal(after.status().heldUntil, START + CELESTRAK_SERVER_HOLD_MS);
   const elsewhere = sharedCelestrakUpstream({
@@ -529,6 +531,32 @@ test('the shared transport keeps its memory on globalThis across a dev-server re
     statePath: `${statePath}.other`,
   });
   assert.equal(elsewhere.status().heldUntil, null, 'one memory per file');
+});
+
+test('two dev servers on one machine follow one policy: a URL one asked, a pause one met and the errors either counted hold for both', async (t) => {
+  // CelesTrak's policy is per address: a checkout and a worktree, each its
+  // own process with its own memory, read the machine's one file first.
+  const statePath = tempFile(t);
+  const first = harness({
+    statePath,
+    answer: ({ index }) => (index === 1 ? new Response(GP_BODY) : status(403)),
+  });
+  const second = harness({ statePath, answer: () => status(404) });
+  assert.equal((await first.ask()).body, GP_BODY);
+  // The group the first asked is not asked by the second within 2 h.
+  await assert.rejects(second.ask(), refusal('gap'));
+  assert.equal(second.calls.length, 0);
+  // A 404 the second meets counts towards the first's errors too.
+  await assert.rejects(second.ask(GP('visual')), refusal('gone'));
+  assert.equal(first.upstream.status().errors, 1);
+  assert.equal(first.upstream.admit(GP('visual')).reason, 'gone');
+  // A refusal the first meets a minute later pauses the second.
+  first.clock.now = second.clock.now = START + MINUTE;
+  await assert.rejects(first.ask(GP('weather')), refusal('held'));
+  assert.equal(second.upstream.status().heldUntil, START + MINUTE + 2 * HOUR);
+  assert.equal(second.upstream.status().errors, 2);
+  await assert.rejects(second.ask(GP('active')), refusal('held'));
+  assert.equal(first.calls.length + second.calls.length, 3);
 });
 
 test('an unreadable or corrupt saved state starts without it, with one warning; a missing one with none', (t) => {
@@ -561,4 +589,93 @@ test('Retry-After reads delay-seconds and future HTTP dates, nothing else', () =
     new Date(START - HOUR).toUTCString(),
   ])
     assert.equal(celestrakRetryAfterMs(raw, START), null, String(raw));
+});
+
+test('a send taken back stays taken back, whatever another server writes', async (t) => {
+  // The send went out but never reached CelesTrak; meanwhile another server
+  // read it, and later writes the file with what it holds.
+  const statePath = tempFile(t);
+  let release;
+  const first = harness({
+    statePath,
+    answer: () =>
+      new Promise((resolve, reject) => {
+        release = () => {
+          try {
+            unreachable('ECONNREFUSED');
+          } catch (error) {
+            reject(error);
+          }
+        };
+      }),
+  });
+  const second = harness({ statePath });
+  const pending = first.ask(GP('active')).catch((error) => error);
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(second.upstream.admit(GP('active')).reason, 'gap');
+  release();
+  assert.equal((await pending).reason, 'failed');
+  // Past the pause the failure set, the other server sends another group.
+  first.clock.now = second.clock.now = START + 16 * MINUTE;
+  assert.equal((await second.ask(GP('stations'))).body, GP_BODY);
+  assert.equal(first.upstream.admit(GP('active')), null);
+  assert.equal(second.upstream.admit(GP('active')), null);
+  assert.equal(
+    readFileSync(statePath, 'utf8').includes(GP('active')),
+    false,
+    'not in the file either',
+  );
+});
+
+test('the checkout’s own file of before is taken over while the machine’s has no slot for it', async (t) => {
+  const statePath = tempFile(t);
+  const legacyPath = path.join(
+    path.dirname(path.dirname(statePath)),
+    'checkout-celestrak-policy.json',
+  );
+  writeFileSync(
+    legacyPath,
+    JSON.stringify({
+      version: 1,
+      hold: { until: START + HOUR, status: 503 },
+      errors: [START - MINUTE],
+      gone: [[GP('gone'), START - HOUR]],
+      sent: [[GP('stations'), START - MINUTE]],
+    }),
+  );
+  const h = harness({ statePath, legacyPath });
+  assert.deepEqual(h.upstream.status(), {
+    heldUntil: START + HOUR,
+    errors: 1,
+    gone: 1,
+  });
+  // Written to the machine's file for every server.
+  const other = harness({ statePath });
+  assert.equal(other.upstream.admit(GP('gone')).reason, 'gone');
+  other.clock.now = START + HOUR;
+  assert.equal(other.upstream.admit(GP('stations')).reason, 'gap');
+  // Once only: with its slot in the machine's file, it is not taken again.
+  writeFileSync(
+    legacyPath,
+    JSON.stringify({ hold: { until: START + 20 * HOUR, status: 403 } }),
+  );
+  assert.equal(
+    harness({ statePath, legacyPath }).upstream.status().heldUntil,
+    START + HOUR,
+  );
+  // Another checkout's, met when the machine's file is there already, is
+  // taken over too.
+  const otherPath = path.join(
+    path.dirname(legacyPath),
+    'worktree-celestrak-policy.json',
+  );
+  writeFileSync(
+    otherPath,
+    JSON.stringify({ version: 1, errors: [START - 2 * MINUTE] }),
+  );
+  assert.equal(
+    harness({ statePath, legacyPath: otherPath }).upstream.status().errors,
+    2,
+  );
+  assert.equal(harness({ statePath }).upstream.status().errors, 2);
 });

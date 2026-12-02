@@ -38,6 +38,11 @@ COPY --chown=node:node . .
 # names only via GEV_ALLOWED_HOSTS (see build/allowedHosts.js).
 ENV HOST=0.0.0.0
 ENV PORT=4173
+# Swedish fork: the sources' shared budgets and pauses (adsb.lol, CelesTrak,
+# Swedavia, Trafiklab) are kept in the checkout's git-ignored .gev-cache, which
+# compose bind-mounts, so they outlive the container. Set here, not in
+# compose.yaml, whose environment holds only the operator's own policy.
+ENV GEV_STATE_DIR=/app/.gev-cache/state
 EXPOSE 4173
 # node:slim has no curl, so probe with Node's built-in fetch. 127.0.0.1 is
 # always on the Host allowlist, and the generous start period covers Vite's

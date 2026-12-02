@@ -18,6 +18,7 @@ import { geocodeProxy, NOMINATIM_CACHE_DIR } from './regional/place.js';
 import { weatherEffectsProxy } from './regional/weather-effects.js';
 import { cctvProxy } from './cctv.js';
 import { defaultSourceRoot } from './common/source-root.js';
+import { gevStateDir } from './common/sharedState.js';
 import { radioBrowserProxy } from './radio.js';
 import { gbfsProxy } from './gbfs.js';
 import { localReceiversProxy } from './local-receivers.js';
@@ -90,45 +91,48 @@ import { libraryProxy } from './library.js';
 import { layerCountsEndpoint } from './common/layerCounts.js';
 import { guardProviderPlugin } from './common/guardMiddleware.js';
 
-/** Where the shared adsb.lol transport keeps its daily count and lockout. */
-export const ADSBLOL_BUDGET_FILE = path.join(
-  defaultSourceRoot,
-  '.gev-cache',
-  'adsblol-budget.json',
-);
-
-/**
- * Where the shared CelesTrak transport keeps its pause, error count, the URLs
- * that answered 404 and when each URL was last asked (Swedish fork).
- */
-export const CELESTRAK_POLICY_FILE = path.join(
-  defaultSourceRoot,
-  '.gev-cache',
-  'celestrak-policy.json',
-);
-
 /**
  * Construct the local provider plugins in their established order.
  * `realtime` configures OpenAI; `gemini` explicitly opts into Gemini Live.
  * `nominatimStorageDir` binds an owned absolute directory before construction;
  * omission retains the durable per-source cache and policy state.
- * `adsbLolBudgetFile` is the file the adsb.lol callers' shared daily budget
- * and lockout are kept in, and `celestrakPolicyFile` the one CelesTrak's
- * pause, error count and 404s are kept in (Swedish fork).
+ * `stateDir` is the machine's state folder (Swedish fork,
+ * common/sharedState.js: GEV_STATE_DIR, else per platform), where the
+ * budgets and pauses of sources that count per address or per key are kept
+ * for every dev server on the machine: Swedavia's and Trafiklab's day's
+ * counts, `adsbLolBudgetFile` (the adsb.lol callers' shared daily budget and
+ * lockout) and `celestrakPolicyFile` (CelesTrak's pause, error count and
+ * 404s). With neither the folder nor a file given, the checkout's own files
+ * of before (`.gev-cache/`) are taken over when the machine's have no slot
+ * for them yet.
  */
 function localProviderPlugins({
   realtime,
   gemini,
   nominatimStorageDir = NOMINATIM_CACHE_DIR,
-  adsbLolBudgetFile = ADSBLOL_BUDGET_FILE,
-  celestrakPolicyFile = CELESTRAK_POLICY_FILE,
+  stateDir: givenStateDir,
+  adsbLolBudgetFile: givenAdsbLolFile,
+  celestrakPolicyFile: givenCelestrakFile,
 } = {}) {
+  const stateDir = givenStateDir ?? gevStateDir();
+  const adsbLolBudgetFile =
+    givenAdsbLolFile ?? path.join(stateDir, 'adsblol-budget.json');
+  const celestrakPolicyFile =
+    givenCelestrakFile ?? path.join(stateDir, 'celestrak-policy.json');
+  // Swedish fork: the checkout's own file of before, taken over once; never
+  // for a folder or a file given (tests, embedders).
+  const legacy = (given, name) =>
+    givenStateDir === undefined && given === undefined
+      ? path.join(defaultSourceRoot, '.gev-cache', name)
+      : null;
   if (
     typeof nominatimStorageDir !== 'string' ||
     !nominatimStorageDir.trim() ||
     !path.isAbsolute(nominatimStorageDir)
   )
     throw new TypeError('nominatimStorageDir must be an absolute directory');
+  if (typeof stateDir !== 'string' || !path.isAbsolute(stateDir))
+    throw new TypeError('stateDir must be an absolute directory');
   if (
     typeof adsbLolBudgetFile !== 'string' ||
     !path.isAbsolute(adsbLolBudgetFile)
@@ -142,7 +146,10 @@ function localProviderPlugins({
   // Swedish fork: flights, GNSS integrity and /v2/mil spend one adsb.lol
   // quota, so they share one transport: one key, lockout and daily budget,
   // kept across a KOPPLA PÅ restart. Nothing is read before the first call.
-  const adsbLol = sharedAdsbLolUpstream({ statePath: adsbLolBudgetFile });
+  const adsbLol = sharedAdsbLolUpstream({
+    statePath: adsbLolBudgetFile,
+    legacyPath: legacy(givenAdsbLolFile, 'adsblol-budget.json'),
+  });
   // One snapshot of Trafikverket's measured traffic for the queues layer and
   // the city dossier.
   const queues = trafikverketQueuesProxy();
@@ -166,7 +173,10 @@ function localProviderPlugins({
     withCount(
       'satellites',
       celestrakProxy({
-        upstream: sharedCelestrakUpstream({ statePath: celestrakPolicyFile }),
+        upstream: sharedCelestrakUpstream({
+          statePath: celestrakPolicyFile,
+          legacyPath: legacy(givenCelestrakFile, 'celestrak-policy.json'),
+        }),
       }),
     ),
     issTelemetryProxy(),
@@ -229,7 +239,7 @@ function localProviderPlugins({
     speedCamerasProxy(),
     riverFlowProxy(),
     cityDossierProxy(),
-    cityTransitProxy({ queues: queues.read, roads: roads.read }),
+    cityTransitProxy({ queues: queues.read, roads: roads.read, stateDir }),
     aviationWeatherProxy(),
     krisinformationProxy(),
     auroraOutlookProxy(),

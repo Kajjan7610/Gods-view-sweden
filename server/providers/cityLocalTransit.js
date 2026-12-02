@@ -1,5 +1,6 @@
 import { greatCircleKm } from '../../src/geoDistance.js';
 import { stockholmDate } from './cityFlights.js';
+import { createDailyCounts, keyFingerprint } from './common/sharedState.js';
 
 // The city dossier's local traffic: the next buses, trams, metro trains and
 // boats from the town's busiest stop, from Trafiklab's Realtime APIs (CC BY
@@ -17,8 +18,10 @@ const MAX_DEPARTURES = 8;
 const LOCAL_MODES = Object.freeze(['BUS', 'TRAM', 'METRO', 'BOAT']);
 /**
  * Bronze allows 100 000 calls a month and 25 a minute: 3 000 a day is
- * 93 000 in a 31-day month, and 20 a minute leaves a margin. The counts live
- * in memory, so a restart on the same day starts the day's count again.
+ * 93 000 in a 31-day month, and 20 a minute leaves a margin. Given a file
+ * (`budgetFile`, the machine's state folder), the day's count outlives a
+ * restart and is shared by every dev server on the machine, as the key's
+ * allowance is; the minute's is each server's own.
  */
 export const DAILY_CALL_BUDGET = 3000;
 export const MINUTE_CALL_BUDGET = 20;
@@ -134,7 +137,10 @@ export function normalizeLocalDepartures(payload, nowMs) {
 /**
  * Trafiklab Realtime departures for the dossier over one JSON fetcher. The
  * key travels in the query string, so neither URLs nor answers are logged.
- * @param {{fetchJson: Function, now: () => number, env: object}} options
+ * `budgetFile` keeps the key's day's count (by a fingerprint, never the
+ * key); without it the count is kept in memory.
+ * @param {{fetchJson: Function, now: () => number, env: object,
+ *   budgetFile?: string|null}} options
  */
 export function createLocalDepartures({
   fetchJson,
@@ -142,25 +148,31 @@ export function createLocalDepartures({
   env,
   dailyBudget = DAILY_CALL_BUDGET,
   minuteBudget = MINUTE_CALL_BUDGET,
+  budgetFile = null,
 }) {
   const stops = new Map();
   const boards = new Map();
   const inFlight = new Map();
-  let day = { date: '', calls: 0 };
+  const day = createDailyCounts({
+    statePath: budgetFile,
+    now,
+    dayOf: stockholmDate,
+    label: 'city-transit',
+  });
   let minute = { start: 0, calls: 0 };
   const key = () => String(env.TRAFIKLAB_REALTIME_KEY ?? '').trim();
 
   /** One upstream call against the day's and the minute's allowance. */
   function call(path) {
     const at = now();
-    const date = stockholmDate(at);
-    if (day.date !== date) day = { date, calls: 0 };
+    const id = keyFingerprint(key());
     if (at - minute.start >= 60_000) minute = { start: at, calls: 0 };
-    if (day.calls >= dailyBudget)
+    if (day.used(id) >= dailyBudget)
       return Promise.reject(new Error('daily Trafiklab budget used'));
     if (minute.calls >= minuteBudget)
       return Promise.reject(new Error('Trafiklab minute budget used'));
-    day.calls += 1;
+    if (!day.spend(id, dailyBudget))
+      return Promise.reject(new Error('daily Trafiklab budget used'));
     minute.calls += 1;
     return fetchJson(
       `${TRAFIKLAB_REALTIME_API}${path}?key=${encodeURIComponent(key())}`,

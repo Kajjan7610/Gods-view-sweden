@@ -1,6 +1,10 @@
 import { createHash } from 'node:crypto';
-import fs from 'node:fs';
-import path from 'node:path';
+import {
+  keyFingerprint,
+  newSlot,
+  readLegacyState,
+  sharedStateFile,
+} from '../common/sharedState.js';
 
 // Swedish fork: one transport for every adsb.lol call, the flights disc
 // (server/providers/aircraft/opensky.js), the GNSS integrity sample
@@ -45,8 +49,15 @@ import path from 'node:path';
 //   10 % is still unspent (roomForNew).
 // - The composition's transport keeps this state on globalThis, so a KOPPLA
 //   PÅ save, which restarts the dev server in this same process, keeps it,
-//   and writes the counts and the lock (never the key) to its file when they
-//   change. A transport made without a file (tests, embedders) keeps its own.
+//   and writes the counts and the locks (never the key) to its file when
+//   they change. adsb.lol counts per address and per key, not per checkout,
+//   so the file is the machine's (common/sharedState.js): each dev server
+//   counts in a slot of its own and adds the others' as the file has them,
+//   reads it again before it counts or asks (when another changed it), and
+//   counts and writes under the file's lock. Each key state has its own lock,
+//   the later one kept. The checkout's own file of before (`legacyPath`) is
+//   taken over when the machine's file has no slot for it yet. A transport
+//   made without a file (tests, embedders) keeps its own.
 
 export const ADSBLOL_ORIGIN = 'https://api.adsb.lol';
 /** Calls a day without a key: adsb.lol allows 500 per IP. */
@@ -198,22 +209,89 @@ async function bodyStart(response, signal) {
   return new TextDecoder().decode(bytes);
 }
 
+/** No calls yet, in either key state. */
+const noCalls = () => ({ keyless: new Map(), keyed: new Map() });
+const KEY_STATES = Object.freeze(['keyless', 'keyed']);
+
+/**
+ * Saved calls as `{keyless|keyed: Map<minute, row>}`: the rows of a slot, or
+ * of a file before slots. The third format counts the outer discs with the
+ * flights, so an earlier build reading it counts every call, and apart in a
+ * fifth column; the second had none; the first kept one count a minute
+ * without a key, read as the flights'. Counts from a clock more than a
+ * window ahead are not believed.
+ */
+function readCalls(saved, at) {
+  const out = noCalls();
+  const add = (keyState, minute, byKind) => {
+    if (!Number.isSafeInteger(minute) || minute > minuteOf(at + WINDOW_MS))
+      return;
+    if (bucketLeavesAt(minute) <= at) return;
+    const row = emptyRow();
+    for (const kind of KINDS) {
+      const n = byKind[kind];
+      if (Number.isSafeInteger(n) && n > 0) row[kind] = n;
+    }
+    if (KINDS.some((kind) => row[kind] > 0)) out[keyState].set(minute, row);
+  };
+  if (Array.isArray(saved)) {
+    for (const [minute, n] of saved.filter(Array.isArray))
+      add('keyless', minute, { flights: n });
+    return out;
+  }
+  for (const keyState of KEY_STATES) {
+    const rows = saved?.[keyState];
+    for (const row of Array.isArray(rows) ? rows : []) {
+      if (!Array.isArray(row)) continue;
+      const [minute, calls, gnss, mil, outer] = row;
+      const apart = Number.isSafeInteger(outer) && outer > 0 ? outer : 0;
+      const flights = Number.isSafeInteger(calls)
+        ? Math.max(0, calls - apart)
+        : calls;
+      add(keyState, minute, { flights, gnss, mil, outer: apart });
+    }
+  }
+  return out;
+}
+
+/** Calls as the file keeps them: the outer discs with the flights too. */
+const writeCalls = (calls) =>
+  Object.fromEntries(
+    KEY_STATES.map((keyState) => [
+      keyState,
+      [...calls[keyState]]
+        .sort((a, b) => a[0] - b[0])
+        .map(([minute, row]) => [
+          minute,
+          row.flights + (row.outer ?? 0),
+          row.gnss,
+          row.mil,
+          row.outer ?? 0,
+        ]),
+    ]),
+  );
+
+const hasCalls = (calls) => KEY_STATES.some((state) => calls[state].size > 0);
+
 function newState() {
   return {
-    loaded: false,
     /**
-     * Calls sent per key state, per minute, per caller:
-     * `{keyless|keyed: Map<minute, {flights, gnss, mil, outer}>}`.
+     * This server's own calls (its slot) per key state, per minute, per
+     * caller: `{keyless|keyed: Map<minute, {flights, gnss, mil, outer}>}`.
      */
-    calls: { keyless: new Map(), keyed: new Map() },
-    /** @type {{until: number, status: number, keyed: boolean}|null} */
-    lock: null,
+    calls: noCalls(),
+    /** Its slot in the machine's file. */
+    slot: newSlot(),
+    /** The other servers' slots as the file last had them: slot → calls. */
+    peers: new Map(),
+    /** adsb.lol's lock per key state: `{until, status}`, or null. */
+    locks: { keyless: null, keyed: null },
     /** A fingerprint of the key last seen (never the key), '' for none. */
     keyPrint: null,
     /** @type {{print: string, until: number}|null} The key refused, until when. */
     refusedKey: null,
-    writing: null,
-    dirty: false,
+    /** Which version of the shared file was last read or written here. */
+    file: {},
     warned: new Set(),
   };
 }
@@ -234,14 +312,17 @@ function refusalError({ reason, until, status }, at, cause) {
 }
 
 /**
- * One adsb.lol transport. `statePath` names the file its counts and lock are
- * kept in; without it nothing is read or written. `state` is the memory it
- * shares (see sharedAdsbLolUpstream); a fresh one by default.
+ * One adsb.lol transport. `statePath` names the file its counts and locks
+ * are kept in; without it nothing is read or written. `legacyPath` is the
+ * file a checkout kept them in before, taken over when `statePath` has no
+ * slot for it yet. `state` is the memory it shares (see
+ * sharedAdsbLolUpstream); a fresh one by default.
  * @param {object} [options]
  * @param {typeof fetch} [options.fetchImpl]
  * @param {() => number} [options.now] Wall clock, epoch ms.
  * @param {Record<string, string|undefined>} [options.env]
  * @param {string|null} [options.statePath]
+ * @param {string|null} [options.legacyPath]
  * @param {(...args: unknown[]) => void} [options.warn]
  */
 export function createAdsbLolUpstream({
@@ -249,6 +330,7 @@ export function createAdsbLolUpstream({
   now = () => Date.now(),
   env = process.env,
   statePath = null,
+  legacyPath = null,
   state = newState(),
   warn = (...args) => console.warn(...args),
 } = {}) {
@@ -263,6 +345,32 @@ export function createAdsbLolUpstream({
     state.warned.add(topic);
     warn(message);
   }
+
+  // A memory kept on globalThis by an earlier build may lack the slots and
+  // the locks per key state.
+  state.file ??= {};
+  state.slot ??= newSlot();
+  state.peers ??= new Map();
+  if (!state.locks) {
+    state.locks = { keyless: null, keyed: null };
+    if (state.lock)
+      state.locks[state.lock.keyed ? 'keyed' : 'keyless'] = state.lock;
+  }
+  const file = statePath
+    ? sharedStateFile(statePath, {
+        memo: state.file,
+        onError: (kind, error) =>
+          kind === 'read'
+            ? warnOnce(
+                'read',
+                '[adsb.lol] the saved daily budget could not be read; counting without it',
+              )
+            : warnOnce(
+                'write',
+                `[adsb.lol] the daily budget could not be saved (${error?.code || 'error'}); it is kept in memory and saved again`,
+              ),
+      })
+    : null;
 
   /** The key set, or '' without a usable one; never logged. */
   function configuredKey() {
@@ -300,8 +408,6 @@ export function createAdsbLolUpstream({
   const keyRefused = (at = now()) => configuredKey() !== '' && refusalHolds(at);
   /** One key state's calls; the other state's are kept apart. */
   const callsOf = (withKey) => state.calls[withKey ? 'keyed' : 'keyless'];
-  /** The calls of the key state calls are sent with now. */
-  const calls = (at) => callsOf(keyed(at));
 
   function limit(at = now()) {
     const raw = String(env.ADSBLOL_DAILY_BUDGET ?? '').trim();
@@ -337,21 +443,42 @@ export function createAdsbLolUpstream({
   }
 
   function prune(at) {
-    for (const minutes of Object.values(state.calls))
-      for (const minute of minutes.keys())
-        if (bucketLeavesAt(minute) <= at) minutes.delete(minute);
+    for (const slot of [state.calls, ...state.peers.values()])
+      for (const minutes of Object.values(slot))
+        for (const minute of minutes.keys())
+          if (bucketLeavesAt(minute) <= at) minutes.delete(minute);
+    for (const [slot, peer] of state.peers)
+      if (!hasCalls(peer)) state.peers.delete(slot);
   }
 
-  /** These callers' counted calls, oldest minute first: `[[minute, n]]`. */
+  /** Every server's calls together, per key state, minute and caller. */
+  function allCalls() {
+    const sum = noCalls();
+    for (const slot of [state.calls, ...state.peers.values()])
+      for (const keyState of KEY_STATES)
+        for (const [minute, row] of slot[keyState]) {
+          const into = sum[keyState].get(minute) ?? emptyRow();
+          for (const kind of KINDS) into[kind] += row[kind] ?? 0;
+          sum[keyState].set(minute, into);
+        }
+    return sum;
+  }
+
+  /**
+   * These callers' counted calls, every server's together, oldest minute
+   * first: `[[minute, n]]`.
+   */
   function counted(kinds, at) {
     prune(at);
-    const rows = [];
-    for (const [minute, byKind] of calls(at)) {
-      let n = 0;
-      for (const kind of kinds) n += byKind[kind] ?? 0;
-      if (n > 0) rows.push([minute, n]);
-    }
-    return rows.sort((a, b) => a[0] - b[0]);
+    const keyState = keyed(at) ? 'keyed' : 'keyless';
+    const byMinute = new Map();
+    for (const slot of [state.calls, ...state.peers.values()])
+      for (const [minute, byKind] of slot[keyState]) {
+        let n = 0;
+        for (const kind of kinds) n += byKind[kind] ?? 0;
+        if (n > 0) byMinute.set(minute, (byMinute.get(minute) ?? 0) + n);
+      }
+    return [...byMinute].sort((a, b) => a[0] - b[0]);
   }
 
   /** When fewer than `allowed` of these rows are counted again. */
@@ -366,115 +493,149 @@ export function createAdsbLolUpstream({
     return at + WINDOW_MS;
   }
 
+  /** The lock on the key state calls go with now, if any. */
+  const lockNow = (at) => state.locks[keyed(at) ? 'keyed' : 'keyless'];
+
   /** The adsb.lol lock in force for the key state calls go with now, else 0. */
   function lockedUntil(at) {
-    const lock = state.lock;
-    return lock && lock.until > at && lock.keyed === keyed(at) ? lock.until : 0;
+    const lock = lockNow(at);
+    return lock?.until > at ? lock.until : 0;
   }
 
-  function load() {
-    if (state.loaded) return;
-    state.loaded = true;
-    if (!statePath) return;
-    let saved;
-    try {
-      saved = JSON.parse(fs.readFileSync(statePath, 'utf8'));
-    } catch (error) {
-      if (error?.code !== 'ENOENT')
-        warnOnce(
-          'read',
-          '[adsb.lol] the saved daily budget could not be read; counting from zero',
-        );
-      return;
+  /** Take in saved locks, one per key state: the later one is kept. */
+  function adoptLocks(saved, at) {
+    // The formats before slots kept one lock, with the key state it held.
+    const locks =
+      saved.locks && typeof saved.locks === 'object'
+        ? saved.locks
+        : saved.lock
+          ? { [saved.lock.keyed === true ? 'keyed' : 'keyless']: saved.lock }
+          : {};
+    for (const keyState of KEY_STATES) {
+      const lock = locks[keyState];
+      const until = Number.isFinite(lock?.until)
+        ? Math.min(lock.until, at + LOCK_MAX_MS)
+        : 0;
+      if (until > at && !(state.locks[keyState]?.until >= until))
+        state.locks[keyState] = {
+          until,
+          status: Number.isSafeInteger(lock.status) ? lock.status : 429,
+        };
     }
+  }
+
+  /**
+   * Take in the file when it changed since it was last read or written here
+   * (another dev server, or this one before a restart): the other servers'
+   * slots as the file has them, and the later lock of each key state. A file
+   * whose slot for this server is not what it holds (or a write that
+   * failed) is written again. Every check reads it first, and every change.
+   */
+  function refresh() {
+    if (!file) return;
+    takeOverLegacy();
+    adopt(file.read());
+    file.retry(() => {
+      adopt(file.read());
+      persist({ tries: 1 });
+    });
+  }
+
+  /** Take in a file read: the others' slots, the locks, this one's check. */
+  function adopt(saved) {
+    if (saved && typeof saved === 'object') {
+      const at = now();
+      const peers = new Map();
+      if (saved.slots && typeof saved.slots === 'object') {
+        for (const [slot, calls] of Object.entries(saved.slots)) {
+          const read = readCalls(calls, at);
+          if (slot !== state.slot) {
+            if (hasCalls(read)) peers.set(slot, read);
+          } else {
+            prune(at);
+            if (
+              JSON.stringify(writeCalls(read)) !==
+              JSON.stringify(writeCalls(state.calls))
+            )
+              state.file.dirty = true;
+          }
+        }
+        if (hasCalls(state.calls) && !(state.slot in saved.slots))
+          state.file.dirty = true;
+      } else {
+        // A file of a format before slots: one more server's calls.
+        const read = readCalls(saved.calls, at);
+        if (hasCalls(read)) peers.set('saved', read);
+      }
+      state.peers = peers;
+      adoptLocks(saved, at);
+    }
+  }
+
+  /**
+   * The checkout's own file of before is taken over, at this server's first
+   * look, when the machine's file has no slot for it yet: its calls as one
+   * more server's, and its lock. Two checkouts so both keep their day's.
+   */
+  function takeOverLegacy() {
+    if (!legacyPath || state.file.legacyChecked) return;
+    state.file.legacyChecked = true;
+    const saved = readLegacyState(legacyPath);
+    if (!saved) return;
+    const slot = `checkout-${keyFingerprint(legacyPath)}`;
+    file.locked(() => {
+      adopt(file.read());
+      if (state.peers.has(slot)) return;
+      const at = now();
+      const locks = JSON.stringify(state.locks);
+      adoptLocks(saved, at);
+      const read = readCalls(saved.calls, at);
+      if (hasCalls(read)) state.peers.set(slot, read);
+      if (hasCalls(read) || JSON.stringify(state.locks) !== locks) persist();
+    });
+  }
+
+  /** Write every slot and the locks, never the key, after a change. */
+  function persist({ tries } = {}) {
+    if (!file) return;
     const at = now();
-    const add = (keyState, minute, byKind) => {
-      // Counts from a clock more than a window ahead are not believed.
-      if (!Number.isSafeInteger(minute) || minute > minuteOf(at + WINDOW_MS))
-        return;
-      const row = emptyRow();
-      for (const kind of KINDS) {
-        const n = byKind[kind];
-        if (Number.isSafeInteger(n) && n > 0) row[kind] = n;
-      }
-      if (KINDS.some((kind) => row[kind] > 0))
-        state.calls[keyState].set(minute, row);
-    };
-    if (Array.isArray(saved?.calls)) {
-      // The first format kept one count a minute: read it as the flights'.
-      for (const [minute, n] of saved.calls.filter(Array.isArray))
-        add('keyless', minute, { flights: n });
-    } else {
-      for (const keyState of ['keyless', 'keyed']) {
-        const rows = saved?.calls?.[keyState];
-        for (const row of Array.isArray(rows) ? rows : []) {
-          if (!Array.isArray(row)) continue;
-          // The third format counts the outer discs with the flights, so an
-          // earlier build reading it counts every call, and apart in a fifth
-          // column; the second had none.
-          const [minute, calls, gnss, mil, outer] = row;
-          const apart = Number.isSafeInteger(outer) && outer > 0 ? outer : 0;
-          const flights = Number.isSafeInteger(calls)
-            ? Math.max(0, calls - apart)
-            : calls;
-          add(keyState, minute, { flights, gnss, mil, outer: apart });
-        }
-      }
-    }
     prune(at);
-    const lock = saved?.lock;
-    if (Number.isFinite(lock?.until) && lock.until > at)
-      state.lock = {
-        until: Math.min(lock.until, at + LOCK_MAX_MS),
-        status: Number.isSafeInteger(lock.status) ? lock.status : 429,
-        keyed: lock.keyed === true,
-      };
+    const live = (lock) => (lock?.until > at ? lock : null);
+    const slots = Object.fromEntries(
+      [...state.peers].map(([slot, calls]) => [slot, writeCalls(calls)]),
+    );
+    if (hasCalls(state.calls)) slots[state.slot] = writeCalls(state.calls);
+    file.write(
+      {
+        version: 4,
+        // Every slot's calls together, as the formats before slots kept them.
+        calls: writeCalls(allCalls()),
+        locks: {
+          keyless: live(state.locks.keyless),
+          keyed: live(state.locks.keyed),
+        },
+        slots,
+      },
+      { tries },
+    );
   }
 
-  /** Write the counts and the lock, never the key, after a change. */
-  function persist() {
-    if (!statePath) return;
-    state.dirty = true;
-    if (state.writing) return;
-    state.writing = (async () => {
-      while (state.dirty) {
-        state.dirty = false;
-        const at = now();
-        prune(at);
-        const lock = state.lock?.until > at ? state.lock : null;
-        const text = JSON.stringify({
-          version: 3,
-          calls: Object.fromEntries(
-            Object.entries(state.calls).map(([keyState, minutes]) => [
-              keyState,
-              [...minutes]
-                .sort((a, b) => a[0] - b[0])
-                // The outer discs counted with the flights too (see load).
-                .map(([minute, row]) => [
-                  minute,
-                  row.flights + (row.outer ?? 0),
-                  row.gnss,
-                  row.mil,
-                  row.outer ?? 0,
-                ]),
-            ]),
-          ),
-          lock,
-        });
-        const temp = `${statePath}.${process.pid}.tmp`;
-        try {
-          await fs.promises.mkdir(path.dirname(statePath), { recursive: true });
-          await fs.promises.writeFile(temp, text, 'utf8');
-          await fs.promises.rename(temp, statePath);
-        } catch (error) {
-          warnOnce(
-            'write',
-            `[adsb.lol] the daily budget could not be saved (${error?.code || 'error'}); it is kept in memory`,
-          );
-        }
-      }
-    })().finally(() => {
-      state.writing = null;
+  /**
+   * Make a change on the latest file and write it, under the file's lock, so
+   * no other server changes it meanwhile; `changed(result)` says whether
+   * there is anything to write.
+   * @template T
+   * @param {() => T} apply
+   * @param {(result: T) => boolean} [changed]
+   * @returns {T}
+   */
+  function change(apply, changed = () => true) {
+    if (!file) return apply();
+    return file.locked(() => {
+      refresh();
+      const result = apply();
+      if (changed(result)) persist();
+      return result;
     });
   }
 
@@ -486,34 +647,49 @@ export function createAdsbLolUpstream({
     // A row an earlier version kept in this memory may lack a caller.
     row[kind] = (row[kind] ?? 0) + 1;
     minutes.set(minute, row);
-    persist();
     return { minutes, minute, kind };
   }
 
-  /** Take back a call that never reached adsb.lol. */
+  /**
+   * Take back a call that never reached adsb.lol: from this server's own
+   * slot, which no other server writes, so it stays taken back.
+   */
   function uncount({ minutes, minute, kind }) {
-    const row = minutes.get(minute);
-    if (!row?.[kind]) return;
-    row[kind] -= 1;
-    if (!KINDS.some((other) => row[other] > 0)) minutes.delete(minute);
-    persist();
+    change(
+      () => {
+        const row = minutes.get(minute);
+        if (!row?.[kind]) return false;
+        row[kind] -= 1;
+        if (!KINDS.some((other) => row[other] > 0)) minutes.delete(minute);
+        return true;
+      },
+      (taken) => taken,
+    );
   }
 
   /**
    * Lock every path for the key state the refused call was sent with (a key
-   * saved meanwhile has a quota of its own); resolves to the lock's end.
+   * saved meanwhile has a quota and a lock of its own); resolves to the
+   * lock's end.
    */
   function lockFor(ms, status, at, withKey) {
+    const keyState = withKey ? 'keyed' : 'keyless';
     const until = at + clamp(ms, LOCK_MIN_MS, LOCK_MAX_MS);
-    // Overlapping refusals keep the longest lock for one key state.
-    if (state.lock?.keyed === withKey && state.lock.until >= until)
-      return state.lock.until;
-    state.lock = { until, status, keyed: withKey };
-    warn(
-      `[adsb.lol] HTTP ${status}: no adsb.lol call until ${new Date(until).toISOString()}`,
+    let longer = false;
+    return change(
+      () => {
+        // Overlapping refusals keep the longest lock for one key state.
+        const held = state.locks[keyState];
+        if (held?.until >= until) return held.until;
+        state.locks[keyState] = { until, status };
+        longer = true;
+        warn(
+          `[adsb.lol] HTTP ${status}: no adsb.lol call until ${new Date(until).toISOString()}`,
+        );
+        return until;
+      },
+      () => longer,
     );
-    persist();
-    return until;
   }
 
   /**
@@ -542,10 +718,10 @@ export function createAdsbLolUpstream({
    * @param {number} [at]
    */
   function admit(kind, at = now()) {
-    load();
+    refresh();
     const lock = lockedUntil(at);
     if (lock) {
-      const status = state.lock.status;
+      const status = lockNow(at).status;
       return { reason: 'locked', until: lock, status, retryAfterMs: lock - at };
     }
     let until = 0;
@@ -637,14 +813,25 @@ export function createAdsbLolUpstream({
     { read, timeoutMs = 10_000, userAgent, signal } = {},
   ) {
     const at = now();
-    const refused = admit(kind, at);
+    let key = '';
+    let ticket = null;
+    // Admitted and counted as one change, so two servers on the machine
+    // never both spend the last call.
+    const refused = change(
+      () => {
+        const why = admit(kind, at);
+        if (why) return why;
+        // The key state the call goes with is the one it counts, locks and
+        // is refused under, whatever is saved before it answers.
+        key = apiKey(at);
+        // A sent call counts, whatever it answers.
+        ticket = count(kind, at, key !== '');
+        return null;
+      },
+      (why) => !why,
+    );
     if (refused) throw refusalError(refused, at);
-    // The key state the call goes with is the one it counts, locks and is
-    // refused under, whatever is saved before it answers.
-    const key = apiKey(at);
     const sent = { keyed: key !== '', print: key ? state.keyPrint : '' };
-    // A sent call counts, whatever it answers.
-    const ticket = count(kind, at, sent.keyed);
     const deadline = AbortSignal.timeout(timeoutMs);
     const requestSignal = signal
       ? AbortSignal.any([signal, deadline])
@@ -726,7 +913,7 @@ export function createAdsbLolUpstream({
    * @param {number} [at]
    */
   function gapMs(kind, at = now()) {
-    load();
+    refresh();
     const [least, most] = PACING[kind] ?? [];
     return clamp(pace(kind, at).gap, least, most);
   }
@@ -740,7 +927,7 @@ export function createAdsbLolUpstream({
    * @param {number} [at]
    */
   function roomForNew(kind, at = now()) {
-    load();
+    refresh();
     const { gap, even } = pace(kind, at);
     return Number.isFinite(gap) && gap <= even * NEW_PLACE_SLACK;
   }
@@ -801,7 +988,7 @@ export function createAdsbLolUpstream({
    * are epoch ms, or null.
    */
   function status(at = now()) {
-    load();
+    refresh();
     const rows = counted(KINDS, at);
     return {
       keyed: keyed(at),
@@ -821,8 +1008,11 @@ export function createAdsbLolUpstream({
     roomForOuter,
     viewPace,
     status,
-    /** Resolves once the last change is written (tests, shutdown). */
-    flush: () => state.writing ?? Promise.resolve(),
+    /**
+     * Resolves once the last change is written (tests, shutdown); each is
+     * written as it is made.
+     */
+    flush: () => Promise.resolve(),
   };
 }
 

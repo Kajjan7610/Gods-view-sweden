@@ -1,10 +1,13 @@
 // Swedish fork: the one adsb.lol transport flights, GNSS and /v2/mil share.
 import assert from 'node:assert/strict';
-import {
+import fsModule, {
   existsSync,
+  mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
+  utimesSync,
   writeFileSync,
 } from 'node:fs';
 import os from 'node:os';
@@ -28,6 +31,7 @@ function harness({
   env = {},
   answer = () => Response.json({ ac: [] }),
   statePath = null,
+  legacyPath = null,
 } = {}) {
   const clock = { now: START };
   const calls = [];
@@ -40,6 +44,7 @@ function harness({
     now: () => clock.now,
     env,
     statePath,
+    legacyPath,
     warn: (...args) => warnings.push(args.join(' ')),
   });
   const ask = (kind, options = {}) =>
@@ -616,16 +621,16 @@ test('counts and lockout persist across a restart, are written only on change, a
   await first.upstream.flush();
   const saved = JSON.parse(readFileSync(statePath, 'utf8'));
   assert.equal(JSON.stringify(saved).includes('persist-secret'), false);
-  // Swedish fork: a fifth column counts a whole view's outer discs.
-  assert.equal(saved.version, 3);
-  assert.deepEqual(saved.calls, {
-    keyless: [],
-    keyed: [[Math.floor(START / MINUTE), 1, 1, 1, 0]],
-  });
-  assert.deepEqual(saved.lock, {
-    until: START + 2 * HOUR,
-    status: 429,
-    keyed: true,
+  // Swedish fork: a fifth column counts a whole view's outer discs. The
+  // fourth format keeps each server's calls in a slot of its own, every
+  // slot's together as `calls`, and a lock per key state.
+  assert.equal(saved.version, 4);
+  const rows = { keyless: [], keyed: [[Math.floor(START / MINUTE), 1, 1, 1, 0]] };
+  assert.deepEqual(saved.calls, rows);
+  assert.deepEqual(Object.values(saved.slots), [rows]);
+  assert.deepEqual(saved.locks, {
+    keyless: null,
+    keyed: { until: START + 2 * HOUR, status: 429 },
   });
 
   // A new process: fresh memory, the same file.
@@ -691,7 +696,7 @@ test('the shared transport keeps its memory on globalThis across a dev-server re
   await before.flush();
   rmSync(statePath);
   // KOPPLA PÅ re-evaluates the config in-process: a new transport, the same
-  // memory, and the file is not read again.
+  // memory, kept though the file is gone.
   const after = sharedAdsbLolUpstream(options);
   assert.equal(after.status().used, 1);
   const elsewhere = sharedAdsbLolUpstream({
@@ -699,6 +704,264 @@ test('the shared transport keeps its memory on globalThis across a dev-server re
     statePath: `${statePath}.other`,
   });
   assert.equal(elsewhere.status().used, 0, 'one memory per file');
+});
+
+test('two dev servers on one machine share the budget and the lock: together they never spend more than it allows, and a restart keeps the count', async (t) => {
+  // adsb.lol counts per address: a checkout and a worktree, each its own
+  // process with its own memory, read the machine's one file before every
+  // call.
+  const statePath = tempFile(t);
+  const env = { ADSBLOL_DAILY_BUDGET: '10' };
+  const first = harness({ env, statePath });
+  const second = harness({ env, statePath });
+  let sent = 0;
+  for (let round = 0; round < 10; round += 1)
+    for (const server of [first, second])
+      await server.ask('flights').then(
+        () => (sent += 1),
+        refusal('budget'),
+      );
+  // 10 a day, 2 of them GNSS integrity's own: 8 for the flights in all.
+  assert.equal(sent, 8);
+  assert.equal(first.calls.length + second.calls.length, 8);
+  assert.equal(first.upstream.status().used, 8);
+  assert.equal(second.upstream.status().used, 8);
+  // A restart, a new process: the day's count is still there.
+  const restarted = harness({ env, statePath });
+  assert.equal(restarted.upstream.status().used, 8);
+  await assert.rejects(restarted.ask('flights'), refusal('budget'));
+  assert.equal(restarted.calls.length, 0);
+  // A lock adsb.lol puts on one server holds the other back too.
+  await second.ask('gnss');
+  const locking = harness({
+    env,
+    statePath,
+    answer: () =>
+      new Response('', { status: 429, headers: { 'Retry-After': '600' } }),
+  });
+  await assert.rejects(locking.ask('gnss'), refusal('locked'));
+  assert.equal(first.upstream.admit('gnss').reason, 'locked');
+  assert.equal(first.upstream.status().lockedUntil, START + 10 * MINUTE);
+  // A day later every call has left the window: the budget is whole again.
+  for (const server of [first, restarted])
+    server.clock.now = START + DAY + MINUTE;
+  assert.equal(restarted.upstream.status().used, 0);
+  await first.ask('flights');
+  assert.equal(restarted.upstream.status().used, 1);
+  // Written whole and renamed: nothing is left beside the file.
+  assert.deepEqual(readdirSync(path.dirname(statePath)), [
+    'adsblol-budget.json',
+  ]);
+});
+
+test('each key state keeps its own lock: a lock another server earned with a key never lifts this one’s without', async (t) => {
+  const statePath = tempFile(t);
+  const locked = (retryAfter) => () =>
+    new Response('', {
+      status: 429,
+      headers: { 'Retry-After': String(retryAfter) },
+    });
+  // A worktree without a key, and a checkout with one, on one machine.
+  const keyless = harness({ statePath, answer: locked(600) });
+  const keyed = harness({
+    statePath,
+    env: { ADSBLOL_API_KEY: 'fake-key-123' },
+    answer: locked(1200),
+  });
+  await assert.rejects(keyless.ask('flights'), refusal('locked'));
+  keyed.clock.now = keyless.clock.now = START + 1_000;
+  await assert.rejects(keyed.ask('flights'), refusal('locked'));
+  keyed.clock.now = keyless.clock.now = START + 2_000;
+  assert.equal(keyless.upstream.status().lockedUntil, START + 600_000);
+  assert.equal(keyless.upstream.admit('flights').reason, 'locked');
+  await assert.rejects(keyless.ask('flights'), refusal('locked'));
+  assert.equal(keyless.calls.length, 1, 'no call within its Retry-After');
+  assert.equal(keyed.upstream.status().lockedUntil, START + 1_201_000);
+  // A third server sees both, each for its own key state.
+  const env = {};
+  const third = harness({ statePath, env });
+  assert.equal(third.upstream.status().lockedUntil, START + 600_000);
+  env.ADSBLOL_API_KEY = 'fake-key-123';
+  assert.equal(third.upstream.status().lockedUntil, START + 1_201_000);
+});
+
+test('a call taken back stays taken back, whatever another server writes', async (t) => {
+  const statePath = tempFile(t);
+  let release;
+  const first = harness({
+    statePath,
+    answer: () =>
+      new Promise((resolve, reject) => {
+        release = () => {
+          try {
+            unreachable('ECONNREFUSED');
+          } catch (error) {
+            reject(error);
+          }
+        };
+      }),
+  });
+  const second = harness({ statePath });
+  const pending = first.ask('flights').catch((error) => error);
+  await new Promise((resolve) => setImmediate(resolve));
+  // The other server reads the call while it is out…
+  assert.equal(second.upstream.status().used, 1);
+  // …which never reached adsb.lol, and is taken back.
+  release();
+  assert.equal((await pending).reason, 'failed');
+  assert.equal(first.upstream.status().used, 0);
+  // The other server's next call writes what it holds: not the call taken
+  // back.
+  await second.ask('gnss');
+  assert.equal(second.upstream.status().used, 1);
+  assert.equal(first.upstream.status().used, 1);
+  assert.equal(harness({ statePath }).upstream.status().used, 1);
+});
+
+test('a write that failed is made again at the next look, and a stale temporary file is swept', async (t) => {
+  const dir = path.dirname(path.dirname(tempFile(t)));
+  // A file where the folder should be: nothing can be written there.
+  const blocked = path.join(dir, 'state');
+  writeFileSync(blocked, '');
+  const statePath = path.join(blocked, 'adsblol-budget.json');
+  const h = harness({
+    statePath,
+    answer: () =>
+      new Response('', { status: 429, headers: { 'Retry-After': '600' } }),
+  });
+  await assert.rejects(h.ask('flights'), refusal('locked'));
+  assert.equal(h.warnings.filter((line) => /could not be saved/.test(line)).length, 1);
+  rmSync(blocked);
+  // The next look writes what is held: the call and the lock.
+  h.upstream.status();
+  const other = harness({ statePath });
+  assert.equal(other.upstream.status().used, 1);
+  assert.equal(other.upstream.admit('flights').reason, 'locked');
+  // A temporary file a stopped server left a day ago is swept on start.
+  const stale = `${statePath}.99999.tmp`;
+  writeFileSync(stale, '{}');
+  const dayAgo = new Date(Date.now() - DAY - HOUR);
+  utimesSync(stale, dayAgo, dayAgo);
+  const fresh = `${statePath}.99998.tmp`;
+  writeFileSync(fresh, '{}');
+  harness({ statePath }).upstream.status();
+  assert.equal(existsSync(stale), false);
+  assert.equal(existsSync(fresh), true, 'one being written is left');
+});
+
+test('the checkout’s own file of before is taken over while the machine’s has no slot for it', async (t) => {
+  const dir = path.dirname(path.dirname(tempFile(t)));
+  const legacyPath = path.join(dir, 'checkout', '.gev-cache', 'adsblol-budget.json');
+  mkdirSync(path.dirname(legacyPath), { recursive: true });
+  const minute = Math.floor(START / MINUTE);
+  writeFileSync(
+    legacyPath,
+    JSON.stringify({
+      version: 3,
+      calls: { keyless: [[minute - 60, 5, 2, 0, 0]] },
+      lock: { until: START + HOUR, status: 429, keyed: false },
+    }),
+  );
+  const statePath = path.join(dir, 'machine', 'adsblol-budget.json');
+  const h = harness({ statePath, legacyPath });
+  assert.equal(h.upstream.status().used, 7);
+  assert.equal(h.upstream.status().lockedUntil, START + HOUR);
+  // Written to the machine's file for every server.
+  assert.equal(harness({ statePath }).upstream.status().used, 7);
+  // Once only: with its slot in the machine's file, it is not taken again.
+  writeFileSync(
+    legacyPath,
+    JSON.stringify({ version: 3, calls: { keyless: [[minute, 50, 0, 0, 0]] } }),
+  );
+  assert.equal(harness({ statePath, legacyPath }).upstream.status().used, 7);
+  // Another checkout's, met when the machine's file is there already, is
+  // taken over too: both keep their day's calls.
+  const otherPath = path.join(dir, 'worktree', '.gev-cache', 'adsblol-budget.json');
+  mkdirSync(path.dirname(otherPath), { recursive: true });
+  writeFileSync(
+    otherPath,
+    JSON.stringify({ version: 3, calls: { keyless: [[minute - 30, 4, 0, 0, 0]] } }),
+  );
+  assert.equal(
+    harness({ statePath, legacyPath: otherPath }).upstream.status().used,
+    11,
+  );
+  assert.equal(harness({ statePath }).upstream.status().used, 11);
+});
+
+test('a folder that refuses writes keeps every look quick, and is tried again a minute on', async (t) => {
+  const dir = path.dirname(path.dirname(tempFile(t)));
+  const denied = path.join(dir, 'denied');
+  mkdirSync(denied);
+  // As a folder whose permissions refuse new files (an ACL, a read-only
+  // disk): nothing may be made in it.
+  let refusing = true;
+  let opened = 0;
+  const realOpen = fsModule.openSync;
+  t.mock.method(fsModule, 'openSync', (file, ...rest) => {
+    if (String(file).startsWith(denied)) {
+      opened += 1;
+      if (refusing)
+        throw Object.assign(new Error('denied'), { code: 'EACCES' });
+    }
+    return realOpen(file, ...rest);
+  });
+  const statePath = path.join(denied, 'adsblol-budget.json');
+  const h = harness({ statePath });
+  await h.ask('flights');
+  assert.equal(h.warnings.filter((line) => /could not be saved/.test(line)).length, 1);
+  const tried = opened;
+  const started = performance.now();
+  for (let i = 0; i < 10; i += 1) {
+    h.upstream.status();
+    h.upstream.gapMs('flights');
+    h.upstream.roomForOuter();
+  }
+  assert.ok(performance.now() - started < 200, 'no waiting on a lock');
+  assert.equal(opened, tried, 'nothing tried while the folder is let be');
+  assert.equal(h.upstream.status().used, 1, 'counted in memory');
+  // A minute on, the folder takes writes again: the next look saves.
+  refusing = false;
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() });
+  t.mock.timers.tick(61_000);
+  h.upstream.status();
+  assert.equal(harness({ statePath }).upstream.status().used, 1);
+});
+
+test('a write made again after one that failed is a change of its own: it never puts back an older count of another server', async (t) => {
+  const statePath = tempFile(t);
+  const first = harness({ statePath });
+  const second = harness({ statePath });
+  await first.ask('mil');
+  await second.ask('mil');
+  // The first server's next write fails: it is to be made again.
+  let failRenames = 3;
+  const realRename = fsModule.renameSync;
+  t.mock.method(fsModule, 'renameSync', (...args) => {
+    if (failRenames > 0) {
+      failRenames -= 1;
+      throw Object.assign(new Error('busy'), { code: 'EPERM' });
+    }
+    return realRename(...args);
+  });
+  await first.ask('mil');
+  await second.ask('mil');
+  // While the first reads the file at its next look, the second counts one
+  // more call.
+  const realRead = fsModule.readFileSync;
+  let during = () => second.ask('mil');
+  t.mock.method(fsModule, 'readFileSync', function (file, ...rest) {
+    const text = realRead.call(this, file, ...rest);
+    if (String(file) === statePath && during) {
+      const call = during;
+      during = null;
+      void call();
+    }
+    return text;
+  });
+  first.upstream.status();
+  assert.equal(during, null, 'the second counted while the first looked');
+  assert.equal(harness({ statePath }).upstream.status().used, 5);
 });
 
 test('an unreadable or corrupt saved budget starts from zero with one warning; a missing one with none', (t) => {

@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { sameSiteGated } from './common/same-site.js';
 import { readResponseJsonCapped, coalesceProxyRequest } from './common/http.js';
 import { makeRateLimiter, clientKey } from './common/rate-limit.js';
@@ -180,6 +181,10 @@ export function cityTransitProxy({
   queues = async () => null,
   // The road conditions layer's snapshot: () => Promise<{incidents}|null>.
   roads = async () => null,
+  // The machine's state folder (common/sharedState.js), where Swedavia's and
+  // Trafiklab's day's counts are kept for every dev server; in memory
+  // without one.
+  stateDir = null,
 } = {}) {
   let stations = null;
   const departures = new Map();
@@ -286,8 +291,19 @@ export function cityTransitProxy({
 
   // One Swedavia reader for the dossier and the airport board: both read the
   // same day lists, so the board costs no extra calls while the dossier shows.
-  const swedavia = createSwedaviaFlights({ fetchJson, now, env });
-  const localTransit = createLocalDepartures({ fetchJson, now, env });
+  const budgetFile = (name) => (stateDir ? path.join(stateDir, name) : null);
+  const swedavia = createSwedaviaFlights({
+    fetchJson,
+    now,
+    env,
+    budgetFile: budgetFile('swedavia-budget.json'),
+  });
+  const localTransit = createLocalDepartures({
+    fetchJson,
+    now,
+    env,
+    budgetFile: budgetFile('trafiklab-realtime-budget.json'),
+  });
 
   async function handler(req, res) {
     const json = respond(res);

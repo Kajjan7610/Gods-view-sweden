@@ -2,6 +2,9 @@
 // next departures and arrivals, the security queues, the cache and the
 // daily allowance of the free subscriptions.
 import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 import {
   SWEDAVIA_FLIGHTINFO_URL,
@@ -161,7 +164,7 @@ test('security queues: ordinary lanes first, by terminal', () => {
   );
 });
 
-function swedavia(env, { failWith = null, dailyBudget } = {}) {
+function swedavia(env, { failWith = null, dailyBudget, budgetFile } = {}) {
   let clock = NOW;
   const calls = [];
   const fetchJson = async (url, init) => {
@@ -184,6 +187,7 @@ function swedavia(env, { failWith = null, dailyBudget } = {}) {
     now: () => clock,
     env,
     dailyBudget,
+    budgetFile,
   });
   return {
     flights: service.nearby,
@@ -258,6 +262,34 @@ test('the daily allowance stops upstream calls until the Swedish date turns', as
   advance(9 * 3600_000); // past the Swedish midnight
   await flights(gothenburg);
   assert.ok(calls.length > 3, 'a new day, a new allowance');
+});
+
+test("the day's allowance is the machine's: two dev servers share it, a restart keeps it, the file never holds the key", async (t) => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'gev-swedavia-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const budgetFile = path.join(dir, 'state', 'swedavia-budget.json');
+  const env = { SWEDAVIA_FLIGHTINFO_KEY: 'secret-flight-key' };
+  const gothenburg = { latitude: 57.71, longitude: 11.97 };
+  // A checkout and a worktree, each its own process and memory.
+  const first = swedavia(env, { dailyBudget: 3, budgetFile });
+  const second = swedavia(env, { dailyBudget: 3, budgetFile });
+  await first.flights(gothenburg); // departures and arrivals: two calls
+  // One more, then the day's are spent; with no board read before, the
+  // second has nothing to show instead.
+  await assert.rejects(second.flights(gothenburg), /daily Swedavia budget/);
+  assert.equal(second.calls.length, 1);
+  first.advance(6 * 60_000);
+  await first.flights(gothenburg);
+  assert.equal(first.calls.length, 2, 'the second spent the rest');
+  // A restart on the same day goes on counting.
+  const restarted = swedavia(env, { dailyBudget: 3, budgetFile });
+  await restarted.flights(gothenburg).catch(() => null);
+  assert.equal(restarted.calls.length, 0);
+  assert.equal(readFileSync(budgetFile, 'utf8').includes('secret'), false);
+  // The Swedish date turns: a new allowance.
+  restarted.advance(9 * 3600_000);
+  await restarted.flights(gothenburg);
+  assert.ok(restarted.calls.length > 0, 'a new day, a new allowance');
 });
 
 test('a board row carries what the airport screens show', () => {

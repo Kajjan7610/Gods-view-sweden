@@ -1,6 +1,9 @@
 // Trafiklab Realtime departures for the city dossier: the town's stop, the
 // local departures, Swedish local times and the call budgets.
 import assert from 'node:assert/strict';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
 import test from 'node:test';
 import {
   TRAFIKLAB_REALTIME_API,
@@ -161,4 +164,40 @@ test('departures need the key, are cached and keep to the budgets', async () => 
   await assert.rejects(tight.nearby(GAVLE, 'Gävle'), /daily Trafiklab budget/);
   const perMinute = make({ TRAFIKLAB_REALTIME_KEY: 'k' }, { minuteBudget: 1 });
   await assert.rejects(perMinute.nearby(GAVLE, 'Gävle'), /minute budget/);
+});
+
+test("the day's budget is the machine's: two dev servers share it, a restart keeps it, the file never holds the key", async (t) => {
+  const dir = mkdtempSync(path.join(os.tmpdir(), 'gev-trafiklab-'));
+  t.after(() => rmSync(dir, { recursive: true, force: true }));
+  const budgetFile = path.join(dir, 'trafiklab-realtime-budget.json');
+  let at = Date.parse('2026-11-13T13:05:00Z');
+  const calls = [];
+  const fetchJson = async (url) => {
+    calls.push(url);
+    if (url.includes('/stops/name/')) return stopGroups;
+    return { departures: [departure()] };
+  };
+  const env = { TRAFIKLAB_REALTIME_KEY: 'secret-realtime-key' };
+  const make = () =>
+    createLocalDepartures({
+      fetchJson,
+      now: () => at,
+      env,
+      dailyBudget: 3,
+      budgetFile,
+    });
+  // A checkout and a worktree, each its own process and memory: the stop
+  // and the departures, then the stop again and the day's are spent.
+  await make().nearby(GAVLE, 'Gävle');
+  const second = make();
+  await assert.rejects(second.nearby(GAVLE, 'Gävle'), /daily Trafiklab/);
+  assert.equal(calls.length, 3);
+  // A restart on the same day goes on counting.
+  await assert.rejects(make().nearby(GAVLE, 'Gävle'), /daily Trafiklab/);
+  assert.equal(calls.length, 3);
+  assert.equal(readFileSync(budgetFile, 'utf8').includes('secret'), false);
+  // The Swedish date turns: a new budget.
+  at = Date.parse('2026-11-13T23:30:00Z');
+  await make().nearby(GAVLE, 'Gävle');
+  assert.equal(calls.length, 5);
 });
