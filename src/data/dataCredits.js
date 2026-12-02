@@ -55,7 +55,9 @@ export const DATA_CREDITS = [
   {
     key: 'opensky',
     html:
-      'Flights with FLIGHTS_SOURCE=opensky: OpenSky Network — Schäfer et al., ' +
+      // Swedish fork: the list's readers do not run the server, so the
+      // setting is said in words, not as its variable.
+      'Flights (when the server is set to OpenSky): OpenSky Network — Schäfer et al., ' +
       '“Bringing Up OpenSky”, IPSN 2014 · ' +
       '<a href="https://opensky-network.org" target="_blank" rel="noopener">opensky-network.org</a> ' +
       '(non-commercial)',

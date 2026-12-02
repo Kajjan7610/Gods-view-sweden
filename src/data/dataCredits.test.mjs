@@ -36,6 +36,18 @@ test("Canada's retired AQHI has no credit: no layer reads ECCC data", () => {
   );
 });
 
+test('no credit shows a server setting; OpenSky says when it is used', () => {
+  // Readers of the list do not run the server: a variable such as
+  // FLIGHTS_SOURCE=opensky means nothing to them.
+  for (const entry of DATA_CREDITS)
+    assert.doesNotMatch(entry.html, /\b[A-Z][A-Z0-9]*_[A-Z0-9_]+\b/, entry.key);
+  const opensky = DATA_CREDITS.find((entry) => entry.key === 'opensky');
+  assert.match(
+    opensky.html,
+    /^Flights \(when the server is set to OpenSky\): /,
+  );
+});
+
 test('adsbdb is credited and carries its published route-data restriction', () => {
   const credit = DATA_CREDITS.find((entry) => entry.key === 'adsbdb');
   assert.ok(
