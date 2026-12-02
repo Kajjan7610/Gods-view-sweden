@@ -16,7 +16,7 @@ import {
   isTrackingSelectionGesture,
 } from '../data/trackingClickGesture.js';
 import { applicationHooksOf } from '../render/applicationHooks.js';
-import { findCamera, rendererOf } from '../render/rendererOf.js';
+import { canvasOf, findCamera, rendererOf } from '../render/rendererOf.js';
 import { WORLD_FOCUS_FRAMING } from '../worldFocus.js';
 import { useCockpitStore } from './stores/cockpit.js';
 import { isGlobeView, useEntityCardStore } from './stores/entityCard.js';
@@ -41,17 +41,41 @@ const FRAME_RANGE = Object.freeze({
   // pitch: far above the city dossier's 80 km, so no town is stamped or
   // offered on the way.
   'Bidding zone': 900_000,
+  // Swedish fork: an SMHI warning or message area, which can cover
+  // counties, and a power link between zones hundreds of kilometres apart,
+  // each whole.
+  'weather warning': 400_000,
+  'SMHI message': 400_000,
+  'power link': 600_000,
 });
 const DEFAULT_RANGE = 8_000;
+/**
+ * Swedish fork: the kinds framed whole. The camera's field of view spans a
+ * view's longer side, so a portrait phone sees less across than up; there
+ * they stand back by the view's height over its width to stay whole.
+ */
+const WHOLE_KINDS = new Set([
+  'Bidding zone',
+  'weather warning',
+  'SMHI message',
+  'power link',
+]);
 
 /**
  * Swedish fork: the camera distance (m) Context frames an item of `kind` at,
  * or null for a kind framed at the default; voice's fly-to an item uses it
- * too (src/voice/gevActions.js).
+ * too (src/voice/gevActions.js), with no view size.
  * @param {string} kind entityKind's kind ("aircraft", "Bidding zone").
+ * @param {{width?: number, height?: number}} [view] The view's size in CSS
+ *   pixels: a portrait view frames the kinds shown whole from further away.
  * @returns {number|null}
  */
-export const frameRangeFor = (kind) => FRAME_RANGE[kind] ?? null;
+export function frameRangeFor(kind, { width = 0, height = 0 } = {}) {
+  const range = FRAME_RANGE[kind] ?? null;
+  return range !== null && WHOLE_KINDS.has(kind) && width > 0 && height > width
+    ? Math.round((range * height) / width)
+    : range;
+}
 /**
  * Items the camera can follow: their layers follow through the camera port
  * with a key naming the item (src/data/followed.js).
@@ -136,7 +160,15 @@ export function installEntityContext({
     const framing = card.obscured ? WORLD_FOCUS_FRAMING['sighting-area'] : null;
     const pitchDeg =
       framing?.pitchDeg ?? (card.kind === 'satellite' ? -90 : -45);
-    const range = framing?.rangeM ?? frameRangeFor(card.kind) ?? DEFAULT_RANGE;
+    // The globe's canvas: a portrait phone frames the large kinds further out.
+    const canvas = canvasOf(viewer);
+    const range =
+      framing?.rangeM ??
+      frameRangeFor(card.kind, {
+        width: canvas?.clientWidth,
+        height: canvas?.clientHeight,
+      }) ??
+      DEFAULT_RANGE;
     const fly = () =>
       port.flyToBounds(
         {

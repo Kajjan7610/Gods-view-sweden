@@ -3,8 +3,12 @@ import { fromDegrees } from '../../geo/ellipsoid.js';
 import { cssColor } from '../../render/color.js';
 import { drawOf, findFrame } from '../../render/rendererOf.js';
 import { inputFor } from '../../input/dispatcher.js';
+import {
+  isTrackingClickGesture,
+  isTrackingSelectionGesture,
+} from '../../data/trackingClickGesture.js';
 import { createGroundHeights } from '../groundHeights.js';
-import { analystRows, middleOf } from '../analystRows.js';
+import { analystPick, analystRows, middleOf } from '../analystRows.js';
 import { WARNING_LEVELS, levelColor } from './records.js';
 import { CRISIS_KINDS } from './crisis.js';
 import { spreadAroundPlaces } from '../policeEvents/records.js';
@@ -71,6 +75,53 @@ function anchorOf(row) {
 
 const ringDegrees = (ring) => ring.map(([lon, lat]) => ({ lon, lat }));
 
+// i18n-ignore: the source's name
+const KRISINFORMATION_CREDIT = 'Krisinformation.se';
+
+/** SMHI's bilingual text in `language`, else in whichever it has. */
+const inLanguage = (language) => (node) =>
+  node?.[language] || node?.en || node?.sv || null;
+
+/** Where an area's record stands: the middle of its largest outer ring. */
+const areaPlace = (row) =>
+  middleOf(
+    row.polygons.reduce(
+      (best, polygon) =>
+        polygon.outer.length > (best?.length ?? 0) ? polygon.outer : best,
+      null,
+    ),
+  );
+
+/** What its card's title says happens in an area. */
+const areaHeadline = (row, pick) => pick(row.description) || pick(row.event);
+
+/** An area named as its card is: its level, then what happens. */
+function areaName(row, pick) {
+  const headline = areaHeadline(row, pick);
+  const level = t(LEVEL_TITLES[row.level] || LEVEL_TITLES.MESSAGE);
+  return headline ? `${level} · ${headline}` : level;
+}
+
+/** A crisis message named as its card is. */
+const crisisName = (row) =>
+  `${row.kind === 'vma' ? 'VMA' : t('CRISIS INFORMATION')} · ${row.headline}`;
+
+/**
+ * SMHI's own words for an area, whole as its map card carries them: what
+ * happens and what to think about, each after SMHI's heading for it; null
+ * when SMHI gives neither.
+ */
+function areaAdvice(row, pick) {
+  const said = (code) =>
+    row.texts.find((entry) => entry.code === code && pick(entry.text));
+  const parts = [said('HAPPENS') || said('INCIDENT'), said('AFFECT')]
+    .filter(Boolean)
+    .map((entry) =>
+      [pick(entry.title), pick(entry.text)].filter(Boolean).join(' '),
+    );
+  return parts.length ? parts.join(' ') : null;
+}
+
 /**
  * Own one Swedish weather warning display: SMHI's impact-based warnings as
  * areas coloured by level (yellow, orange, red; messages behind a toggle),
@@ -88,6 +139,9 @@ export function createSmhiWarningsLayer({
   now = () => Date.now(),
   // The clicks on the globe: the application's input dispatcher.
   input = (viewer) => inputFor(viewer),
+  // The shared selection store (src/data/contextStore.js): a clicked area
+  // is published there, so Context names it.
+  context = null,
 } = {}) {
   if (typeof source?.getSnapshot !== 'function')
     throw new TypeError('SMHI warnings require a snapshot source');
@@ -114,6 +168,8 @@ export function createSmhiWarningsLayer({
   let _selectedId = null;
   let _offLocale = null;
   let _selectedCardId = null;
+  /** The selected area's record in the shared context store. */
+  let _contextId = null;
   let _areas = [];
   let _crisis = [];
   const _show = { messages: false, upcoming: true, crisis: true };
@@ -138,10 +194,55 @@ export function createSmhiWarningsLayer({
         (!row.upcoming || _show.upcoming),
     );
 
-  function publishSelectedCard() {
+  /**
+   * Publish the selected area to the shared context store, as a clicked
+   * quake is, so Context names it: the areas own no picks. `select` (a
+   * click) also makes it the selection, which opens its Context card; a
+   * refresh or a new language only brings the record up to date.
+   */
+  function publishContext(row, select) {
+    if (!context) return;
+    const id = `${SMHI_WARNINGS_LAYER_ID}:${row.id}`;
+    try {
+      if (_contextId && _contextId !== id)
+        context.getContextStore().entities.delete(_contextId);
+      const [lon, lat] = areaPlace(row) ?? [];
+      const carrier = { show: true };
+      context.registerEntityContext(carrier, {
+        id,
+        layerId: SMHI_WARNINGS_LAYER_ID,
+        // Hidden with the layer: the context store reads its `show`.
+        dataSource: _fills,
+        targetPosition: fromDegrees(lon, lat),
+        label: areaName(row, inLanguage(warningLanguage())),
+        latitude: lat,
+        longitude: lon,
+      });
+      _contextId = id;
+      if (select) context.selectEntityContext(carrier);
+    } catch {
+      // No context store (no window): the map card still shows.
+    }
+  }
+
+  function clearContext() {
+    if (!context || !_contextId) return;
+    try {
+      context.clearSelectedEntityContextForLayer(SMHI_WARNINGS_LAYER_ID);
+      context.getContextStore().entities.delete(_contextId);
+    } catch {
+      // store unavailable: nothing to clean
+    }
+    _contextId = null;
+  }
+
+  /** Show the selected area's or message's card; `user`: a click chose it. */
+  function publishSelectedCard({ user = false } = {}) {
     if (!canSelect()) return;
     const crisis = _selectedId ? _crisisById.get(_selectedId) : null;
     if (crisis) {
+      // A message's dot is its own pick, which Context names itself.
+      clearContext();
       const card = buildCrisisCard(crisis, { linkable: Boolean(openExternal) });
       const at = crisisPosition(crisis);
       card.position = fromDegrees(at.lon, at.lat, at.height);
@@ -164,6 +265,7 @@ export function createSmhiWarningsLayer({
     if (!row || !anchor) {
       _selectedId = null;
       _selectedCardId = null;
+      clearContext();
       overlayHost.setEntries(
         SMHI_WARNINGS_OVERLAY_SOURCE_ID,
         [],
@@ -171,6 +273,7 @@ export function createSmhiWarningsLayer({
       );
       return;
     }
+    publishContext(row, user);
     const card = buildWarningCard(row, { linkable: Boolean(openExternal) });
     card.position = fromDegrees(anchor[0], anchor[1]);
     if (card.accessibilityLabel) {
@@ -204,10 +307,20 @@ export function createSmhiWarningsLayer({
     return _areaById.has(id) ? id : null;
   }
 
+  /** Whether a pick id is one of this layer's crisis dots. */
+  const isOwnPick = (pickId) =>
+    typeof pickId === 'string' && pickId.startsWith(CRISIS_PICK_PREFIX);
+
   function installClickHandler() {
     if (!canSelect() || _clickHandler || !_viewer) return;
-    // Like the road layer, deliberately NOT registered in the pick-ownership
-    // registry: large areas would otherwise make sibling cards inert.
+    // Context names what a phone cannot read on the cut-off map card. The
+    // small crisis dots are owned picks, which Context names by itself. The
+    // areas are deliberately NOT owned: in a storm one covers whole
+    // counties, and an owned area would keep a click anywhere there from
+    // letting go of a tracked flight, and take Context from every other
+    // layer. A clicked area is published to the context store instead
+    // (publishContext), as a clicked quake is.
+    picking.registerPickOwner?.(SMHI_WARNINGS_LAYER_ID, isOwnPick);
     // A viewer with no renderer input bound takes no clicks.
     let clicks = null;
     try {
@@ -218,9 +331,15 @@ export function createSmhiWarningsLayer({
     if (!clicks) return;
     _clickHandler = clicks.onClick((click) => {
       if (pointer && !pointer.isPointerFree()) return;
+      // A pan that ends near where it began still raises a click: as for
+      // the quakes and Context, a press that travelled is a drag, not a
+      // pick. Opening the page and letting go also need a short press.
+      if (!isTrackingSelectionGesture(click.gesture)) return;
+      const clean = isTrackingClickGesture(click.gesture);
       const at = click.screenPosition;
       const cardHit = overlayHost.hitTest?.(at?.x, at?.y);
       if (
+        clean &&
         cardHit?.sourceId === SMHI_WARNINGS_OVERLAY_SOURCE_ID &&
         cardHit.entryId === _selectedCardId
       ) {
@@ -235,13 +354,13 @@ export function createSmhiWarningsLayer({
       const hit = pickedArea(pickId);
       if (hit) {
         _selectedId = hit;
-        publishSelectedCard();
+        publishSelectedCard({ user: true });
         requestRender();
         return;
       }
       if (pickId && picking.isOwnedByOtherLayer(SMHI_WARNINGS_LAYER_ID, pickId))
         return;
-      if (_selectedId) {
+      if (_selectedId && clean) {
         _selectedId = null;
         publishSelectedCard();
         requestRender();
@@ -252,11 +371,13 @@ export function createSmhiWarningsLayer({
   function removeClickHandler() {
     _clickHandler?.();
     _clickHandler = null;
+    picking?.unregisterPickOwner?.(SMHI_WARNINGS_LAYER_ID);
   }
 
   function clearSelection() {
     _selectedId = null;
     _selectedCardId = null;
+    clearContext();
     if (overlayHost) {
       overlayHost.clearSource(SMHI_WARNINGS_OVERLAY_SOURCE_ID);
       overlayHost.setVisible?.(SMHI_WARNINGS_OVERLAY_SOURCE_ID, false);
@@ -577,47 +698,60 @@ export function createSmhiWarningsLayer({
      */
     getAnalystRecords(maxCount = 500) {
       if (!_enabled) return [];
-      const language = warningLanguage();
-      const pick = (node) => node?.[language] || node?.en || node?.sv || null;
+      const pick = inLanguage(warningLanguage());
       const areas = analystRows(visibleAreas(), maxCount, {
-        place: (row) =>
-          middleOf(
-            row.polygons.reduce(
-              (best, polygon) =>
-                polygon.outer.length > (best?.length ?? 0)
-                  ? polygon.outer
-                  : best,
-              null,
-            ),
-          ),
-        name: (row) => {
-          const headline = pick(row.description) || pick(row.event);
-          const level = t(LEVEL_TITLES[row.level] || LEVEL_TITLES.MESSAGE);
-          return headline ? `${level} · ${headline}` : level;
+        place: areaPlace,
+        name: (row) => areaName(row, pick),
+        extra: (row) => {
+          const event = pick(row.event);
+          return {
+            level: row.level,
+            // What SMHI calls the event, unless the name already says it.
+            event: event && event !== areaHeadline(row, pick) ? event : null,
+            area: pick(row.area),
+            upcoming: row.upcoming,
+            starts: Number.isFinite(row.start)
+              ? new Date(row.start).toISOString()
+              : null,
+            ends: Number.isFinite(row.end)
+              ? new Date(row.end).toISOString()
+              : null,
+            description: areaAdvice(row, pick),
+          };
         },
-        extra: (row) => ({
-          level: row.level,
-          area: pick(row.area),
-          upcoming: row.upcoming,
-          starts: Number.isFinite(row.start)
-            ? new Date(row.start).toISOString()
-            : null,
-          ends: Number.isFinite(row.end)
-            ? new Date(row.end).toISOString()
-            : null,
-        }),
       });
       const crisis = analystRows(
         visibleCrisis(),
         Math.max(1, maxCount - areas.length),
         {
           place: crisisPoint,
-          name: (row) =>
-            `${row.kind === 'vma' ? 'VMA' : t('CRISIS INFORMATION')} · ${row.headline}`,
-          extra: (row) => ({ kind: row.kind, place: row.place ?? null }),
+          name: crisisName,
+          extra: (row) => ({
+            kind: row.kind,
+            place: row.place ?? null,
+            description: row.preamble ?? null,
+            // Krisinformation.se's message, not SMHI's: the card's source.
+            source: KRISINFORMATION_CREDIT,
+          }),
         },
       );
       return [...areas, ...crisis].slice(0, Math.max(1, maxCount));
+    },
+
+    /** What a picked area or crisis dot is called, and where its record is. */
+    findByQuery(pickId) {
+      const id = pickedArea(pickId);
+      if (!id) return null;
+      if (pickId.startsWith(CRISIS_PICK_PREFIX))
+        return analystPick(_crisisById.get(id), {
+          place: crisisPoint,
+          name: crisisName,
+        });
+      const pick = inLanguage(warningLanguage());
+      return analystPick(_areaById.get(id), {
+        place: areaPlace,
+        name: (row) => areaName(row, pick),
+      });
     },
 
     getStats() {

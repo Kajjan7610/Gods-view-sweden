@@ -144,6 +144,15 @@ test('flows net the two directions at the newest quarter both publish', () => {
       ['SE3_SE4', 'SE3', 'SE4', 1190, 'internal'],
     ],
   );
+  // Each link says the quarter its own flow is for, not the newest of all.
+  assert.deepEqual(
+    links.map(({ id, at }) => [id, at]),
+    [
+      ['DE_SE4', T0],
+      ['FI_SE1', T0 + Q],
+      ['SE3_SE4', T0 + Q],
+    ],
+  );
   const de = links.find((link) => link.id === 'DE_SE4');
   assert.equal(de.place, 'Lübeck');
   assert.deepEqual(de.toPoint, [13.6, 56.1]);

@@ -143,6 +143,10 @@ const KINDS = Object.freeze({
   // from high up (entityContextBridge.js frameRangeFor), never at a town's
   // height.
   'electricity-prices': { kind: msg('Bidding zone'), icon: 'bolt' },
+  // Swedish fork: SMHI's warning areas (its crisis messages and the power
+  // grid's links are told apart in RECORD_KINDS), and the power grid's zones.
+  'smhi-warnings': { kind: msg('weather warning'), icon: 'warning' },
+  'power-grid': { kind: msg('Bidding zone'), icon: 'bolt' },
 });
 
 /** Fields a record may name itself by, best first. */
@@ -487,6 +491,10 @@ const finite = (value) =>
  */
 const RECORD_KIND_FIELDS = Object.freeze({
   'telegeography-submarine-cables': 'feature',
+  // Swedish fork: a crisis message's kind, and a power link's way to or
+  // from Sweden, which its name's arrow already says.
+  'smhi-warnings': 'kind',
+  'power-grid': 'kind',
 });
 
 /**
@@ -498,6 +506,13 @@ const RECORD_KIND_FIELDS = Object.freeze({
 const LAYER_FACT_LABELS = Object.freeze({
   'river-flow': Object.freeze({ flow: msg('Water flow') }),
   'polisen-events': Object.freeze({ location: msg('Precision') }),
+  // An SMHI warning's event (wind, rain) is its type; its level and area
+  // (its own word: "Area" is the drawing tool's surface area).
+  'smhi-warnings': Object.freeze({
+    event: msg('Type'),
+    level: msg('Level'),
+    area: msg('Warning area'),
+  }),
 });
 /**
  * Swedish fork: a field one layer's card shows elsewhere, not as a fact. A
@@ -509,6 +524,8 @@ const LAYER_HIDDEN_FACTS = Object.freeze({
   transit: new Set(['source']),
   // A zone's price now is its card's paragraph, with its quarter-hour.
   'electricity-prices': new Set(['sekPerKwhNow']),
+  // A crisis message's credit (Krisinformation.se) is its source line.
+  'smhi-warnings': new Set(['source']),
 });
 
 /**
@@ -531,6 +548,21 @@ const RECORD_KINDS = Object.freeze({
   transit: (record) =>
     TRANSIT_ICONS[record?.mode]
       ? { ...KINDS.transit, icon: TRANSIT_ICONS[record.mode] }
+      : null,
+  // Swedish fork: Krisinformation.se's messages beside SMHI's warnings, and
+  // SMHI's messages (fire risk, high flows), which are no warnings.
+  'smhi-warnings': (record) =>
+    record?.kind === 'vma'
+      ? { kind: msg('VMA (important public announcement)'), icon: 'campaign' }
+      : record?.kind === 'news'
+        ? { kind: msg('Crisis information'), icon: 'info' }
+        : record?.level === 'MESSAGE'
+          ? { kind: msg('SMHI message'), icon: 'info' }
+          : null,
+  // Swedish fork: a link between bidding zones, beside the zones.
+  'power-grid': (record) =>
+    record && 'mw' in record
+      ? { kind: msg('power link'), icon: 'timeline' }
       : null,
 });
 
@@ -711,6 +743,13 @@ const CODE_WORDS = Object.freeze({
     passport: msg('Passports and ID cards'),
     desk: msg('Public desk, no passport applications'),
     'no-desk': msg('No desk services listed'),
+  },
+  // Swedish fork: SMHI's warning levels, as the warning's map card names them.
+  level: {
+    MESSAGE: msg('Message'),
+    YELLOW: msg('Yellow warning'),
+    ORANGE: msg('Orange warning'),
+    RED: msg('Red warning'),
   },
 });
 

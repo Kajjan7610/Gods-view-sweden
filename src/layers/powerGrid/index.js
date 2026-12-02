@@ -1,7 +1,7 @@
 import * as Cesium from 'cesium';
 import { msg, onLocaleChange, t } from '../../i18n/index.js';
 import { createGroundHeights } from '../groundHeights.js';
-import { analystRows, middleOf } from '../analystRows.js';
+import { analystPick, analystRows, middleOf } from '../analystRows.js';
 import { createPowerDay } from './dayPanel.js';
 import {
   SWEDISH_AREAS,
@@ -91,6 +91,41 @@ const signatureOf = (snapshot) =>
     snapshot.areas,
     snapshot.production,
   ]);
+
+/**
+ * The picks the layer owns: a zone's dot, and a link's line and the dot
+ * where it lands abroad, named as render() draws them.
+ */
+const OWN_PICK_PREFIXES = Object.freeze([
+  PICK_PREFIX,
+  'power-grid-line:',
+  'power-grid-end:',
+]);
+const isOwnPick = (pickId) =>
+  typeof pickId === 'string' &&
+  OWN_PICK_PREFIXES.some((prefix) => pickId.startsWith(prefix));
+
+/** A zone's record: at its dot, by its code and the city it is named for. */
+const ZONE_ROW = Object.freeze({ name: (area) => `${area.id} ${area.name}` });
+/** A link's record: at its middle, named the way the power flows. */
+const LINK_ROW = Object.freeze({
+  place: (link) => middleOf([link.fromPoint, link.toPoint]),
+  name: (link) => `${zoneName(link.from)} → ${zoneName(link.to)}`,
+});
+/**
+ * A zone's flows, the largest first, each named the way it runs: "SE2 →
+ * SE3 5 699 MW · SE3 → Finland 387 MW". The names stay as they are, so no
+ * language has to decline a country after "from" or "to"; null without one.
+ */
+function zoneFlows(links) {
+  const flows = [...links]
+    .sort((a, b) => b.mw - a.mw)
+    .map(
+      (link) =>
+        `${LINK_ROW.name(link)} ${t('{mw} MW', { mw: formatMw(link.mw) })}`,
+    );
+  return flows.length ? flows.join(' · ') : null;
+}
 
 /** Kilometres between two [lon, lat] points. */
 function kilometres([lon1, lat1], [lon2, lat2]) {
@@ -399,8 +434,32 @@ export function createPowerGridLayer({
     return AREA_BY_ID.has(id) ? id : null;
   }
 
+  /**
+   * What a pick id names: a zone by its dot, a link by its line or by the
+   * dot where it lands abroad ("SE3:7", "SE2_SE3:7": the drawing's number
+   * follows); null for anything else.
+   */
+  function pickedTarget(pickId) {
+    if (!isOwnPick(pickId)) return null;
+    const id = pickId.slice(pickId.indexOf(':') + 1).split(':')[0];
+    if (pickId.startsWith(PICK_PREFIX))
+      return AREA_BY_ID.has(id) ? { zone: AREA_BY_ID.get(id) } : null;
+    const link = _snapshot.links.find((one) => one.id === id);
+    return link ? { link } : null;
+  }
+
+  /**
+   * The quarter a link's flow is for: its own, else the answer's newest
+   * (an answer saved before links carried their own time).
+   */
+  const flowTime = (link) =>
+    Number.isFinite(link.at) ? link.at : _snapshot.updated;
+
   function installClickHandler() {
     if (!canSelect() || _clickHandler || !_viewer) return;
+    // Context names a tapped zone or link: on a phone the map card is cut
+    // off and Context is where it is read.
+    picking.registerPickOwner?.(layer.id, isOwnPick);
     _clickHandler = screenSpaceEventHandlerFactory(_viewer);
     _clickHandler.setInputAction((click) => {
       if (pointer && !pointer.isPointerFree()) return;
@@ -431,6 +490,7 @@ export function createPowerGridLayer({
   function removeClickHandler() {
     _clickHandler?.destroy();
     _clickHandler = null;
+    picking?.unregisterPickOwner?.(layer.id);
   }
 
   function clearOverlays() {
@@ -845,18 +905,31 @@ export function createPowerGridLayer({
     },
 
     /**
-     * The four zones at their dots, with their import and export, and the
-     * links drawn now at their middles, with their flow.
+     * The four zones at their dots, with their import and export and each
+     * flow in and out (the zone's paragraph in Context), and the links drawn
+     * now at their middles, with their flow. Each says when it was
+     * measured, the start of its quarter-hour: a link its own, a zone its
+     * oldest link's, since its sums are no newer than that.
      */
     getAnalystRecords(maxCount = 200) {
-      if (!_enabled) return [];
+      // Without flows (no answer yet, or ENTSO-E unavailable) a zone has
+      // nothing to say, and Context must count nothing near it.
+      if (!_enabled || !_snapshot.links.length) return [];
       const zones = analystRows(SWEDISH_AREAS, maxCount, {
-        name: (area) => `${area.id} ${area.name}`,
+        ...ZONE_ROW,
         extra: (area) => {
           const totals = _snapshot.areas?.find((one) => one.id === area.id);
+          const own = _snapshot.links.filter(
+            (link) => link.from === area.id || link.to === area.id,
+          );
+          const times = own.map(flowTime).filter(Number.isFinite);
           return {
             importMw: totals ? totals.import : null,
             exportMw: totals ? totals.export : null,
+            measured: times.length
+              ? new Date(Math.min(...times)).toISOString()
+              : null,
+            description: zoneFlows(own),
           };
         },
       });
@@ -864,12 +937,24 @@ export function createPowerGridLayer({
         shownLinks().filter((link) => link.mw >= 1),
         maxCount - zones.length,
         {
-          place: (link) => middleOf([link.fromPoint, link.toPoint]),
-          name: (link) => `${zoneName(link.from)} → ${zoneName(link.to)}`,
-          extra: (link) => ({ mw: link.mw, kind: link.kind }),
+          ...LINK_ROW,
+          extra: (link) => ({
+            mw: link.mw,
+            kind: link.kind,
+            measured: Number.isFinite(flowTime(link))
+              ? new Date(flowTime(link)).toISOString()
+              : null,
+          }),
         },
       );
       return [...zones, ...(maxCount > zones.length ? links : [])];
+    },
+
+    /** What a tapped zone, link line or link end is called, and where. */
+    findByQuery(pickId) {
+      const target = pickedTarget(pickId);
+      if (target?.zone) return analystPick(target.zone, ZONE_ROW);
+      return target?.link ? analystPick(target.link, LINK_ROW) : null;
     },
 
     getStats() {

@@ -5,6 +5,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { bindFakeDraw } from '../../testSupport/fakeDrawPort.mjs';
 import * as picking from '../../data/pickRegistry.js';
+import { resolvePickedContext } from '../../data/pickedContext.js';
+import { describeEntity } from '../../data/entityContext.js';
 import { cssColor } from '../../render/color.js';
 import { fromDegrees } from '../../geo/ellipsoid.js';
 import {
@@ -19,6 +21,12 @@ import {
 
 const NOW = Date.parse('2026-11-04T17:00:00Z');
 const MINUTE = 60_000;
+/** A press that stayed put and was short: a click or a tap. */
+const TAP = Object.freeze({ travelPx: 0, durationMs: 120 });
+/** A pan that happened to end where it started its last stretch. */
+const DRAG = Object.freeze({ travelPx: 40, durationMs: 900 });
+/** A long press that did not move. */
+const HOLD = Object.freeze({ travelPx: 0, durationMs: 900 });
 const CRISIS_LINK = 'https://www.krisinformation.se/nyheter/v';
 const SETS = [
   SMHI_WARNING_FILLS_SET_ID,
@@ -123,6 +131,7 @@ function harness(t, areas = [], options = {}) {
     picking,
     openExternal: (url) => state.opened.push(url),
     terrain: options.terrain ?? null,
+    context: options.context ?? null,
     now: () => clock.now,
   });
   layer.init(viewer);
@@ -130,9 +139,11 @@ function harness(t, areas = [], options = {}) {
   const ids = (id) => [...(setOf(id)?.items.keys() ?? [])];
   const drawn = () => SETS.flatMap(ids);
   const item = (setId, id) => setOf(setId)?.items.get(id);
-  const click = (pickId = null) =>
+  // A tap unless told otherwise: the dispatcher measures every press.
+  const click = (pickId = null, gesture = TAP) =>
     state.clicks.at(-1).callback({
       screenPosition: { x: 10, y: 20 },
+      gesture,
       topHit: pickId ? { set: 'some-set', id: pickId, surface: false } : null,
     });
   const chip = (id) =>
@@ -382,8 +393,209 @@ test("another layer's card or dot under a click leaves the selection", async (t)
   click('other:1');
   assert.equal(state.cards.length, 1);
   assert.deepEqual(state.opened, []);
-  // The warnings own no picks: large areas would make others' inert.
+  // The areas own no picks: in a storm one covers whole counties, and an
+  // owned area would keep every click there from letting go of a tracked
+  // flight or reaching another layer's Context card.
   assert.equal(picking.findPickOwner('se-smhiwarn:1:1:fill0'), null);
+  assert.equal(picking.findPickOwner('se-smhiwarn:1:1:edge0'), null);
+  layer.destroy();
+});
+
+test('a clicked area is published for Context, a crisis dot is its own pick: what a phone reads instead of the map card', async (t) => {
+  // The shared selection store, as the earthquake layer's tests drive it.
+  const entities = new Map();
+  const calls = [];
+  const context = {
+    getContextStore: () => ({ entities }),
+    registerEntityContext(carrier, metadata) {
+      entities.set(metadata.id, { ...metadata, entity: carrier });
+    },
+    selectEntityContext: (carrier) => calls.push(['select', carrier]),
+    clearSelectedEntityContextForLayer: (layerId) =>
+      calls.push(['clear', layerId]),
+  };
+  const { layer, click, chip } = harness(
+    t,
+    [
+      area('1:1', {
+        description: { sv: 'Mycket hård vind', en: 'Very strong wind' },
+        texts: [
+          {
+            code: 'HAPPENS',
+            title: { sv: 'Vad händer?', en: 'What happens?' },
+            text: { sv: 'Hård västvind.', en: 'Strong westerly wind.' },
+          },
+          {
+            code: 'AFFECT',
+            title: {
+              sv: 'Vad ska jag tänka på?',
+              en: 'What should I think about?',
+            },
+            text: {
+              sv: 'Ge dig inte ut på fjället.\nRisk för förfrysning.',
+              en: 'Do not go out on the mountain.\nRisk of frostbite.',
+            },
+          },
+        ],
+      }),
+      area('2:1', { level: 'ORANGE' }),
+      area('3:1', { level: 'MESSAGE' }),
+    ],
+    {
+      context,
+      crisis: [
+        crisis('v', 'vma', {
+          place: 'Gävle',
+          preamble: 'Gå inomhus och stäng dörrar och fönster.',
+        }),
+      ],
+    },
+  );
+  layer.enable();
+  await layer.update();
+  const LAYER = 'smhi-warnings';
+  const dataManager = {
+    layers: new Map([[LAYER, { module: layer, enabled: true }]]),
+    isEnabled: (id) => id === LAYER,
+    getAll: () => [{ id: LAYER, name: layer.name, enabled: true }],
+  };
+  /** The card Context opens for a published record, as its bridge does. */
+  const cardOfRecord = (record) =>
+    describeEntity(dataManager, {
+      layerId: record.layerId,
+      id: record.id,
+      label: record.label,
+      lat: record.latitude,
+      lon: record.longitude,
+    });
+  /** The card Context opens for a click on a pick it can name. */
+  const cardOfPick = (id) =>
+    describeEntity(
+      dataManager,
+      resolvePickedContext({ set: 'any', id, surface: false }, { dataManager }),
+    );
+  const factsOf = (card) =>
+    Object.fromEntries(card.facts.map(({ label, value }) => [label, value]));
+  // An area is no pick Context names by itself: the layer's click publishes
+  // it, the fill as the edge.
+  assert.equal(
+    resolvePickedContext(
+      { set: 'any', id: 'se-smhiwarn:1:1:fill0', surface: false },
+      { dataManager },
+    ),
+    null,
+  );
+  for (const id of ['se-smhiwarn:1:1:fill0', 'se-smhiwarn:1:1:edge0']) {
+    click(id);
+    assert.deepEqual([...entities.keys()], ['smhi-warnings:1:1'], id);
+    assert.equal(calls.at(-1)[0], 'select', id);
+  }
+  const record = entities.get('smhi-warnings:1:1');
+  assert.equal(record.layerId, LAYER);
+  assert.equal(record.label, 'Yellow warning · Very strong wind');
+  // Where its record stands: the middle of its ring, as the analyst reads it.
+  assert.equal(record.latitude, (67 + 67 + 68) / 3);
+  assert.equal(record.longitude, (18 + 19 + 19) / 3);
+  assert.equal(record.dataSource.show, true, 'hidden with the areas');
+  const card = cardOfRecord(record);
+  assert.equal(card.title, 'Yellow warning · Very strong wind');
+  assert.equal(card.kind, 'weather warning');
+  assert.equal(card.icon, 'warning');
+  // NOW − 1 h is 17:00 in Stockholm; NOW + 10 h is 04:00 the next day.
+  assert.deepEqual(factsOf(card), {
+    Level: 'Yellow warning',
+    Type: 'Wind',
+    'Warning area': 'The mountain regions',
+    'Valid from': '4 Nov 2026 17:00',
+    'Valid until': '5 Nov 2026 04:00',
+  });
+  // SMHI's own words, whole: what happens, and what to think about.
+  assert.equal(
+    card.description,
+    'What happens? Strong westerly wind. What should I think about? Do not go out on the mountain. Risk of frostbite.',
+  );
+  // Another area takes the one record; an event already in the heading is
+  // not said twice.
+  click('se-smhiwarn:2:1:fill0');
+  assert.deepEqual([...entities.keys()], ['smhi-warnings:2:1']);
+  const orange = cardOfRecord(entities.get('smhi-warnings:2:1'));
+  assert.equal(orange.title, 'Orange warning · Wind');
+  assert.equal(factsOf(orange).Type, undefined);
+  assert.equal(orange.description, null);
+  // An SMHI message (fire risk, high flows) is no warning, and says so.
+  chip('messages');
+  click('se-smhiwarn:3:1:fill0');
+  const message = cardOfRecord(entities.get('smhi-warnings:3:1'));
+  assert.equal(message.kind, 'SMHI message');
+  assert.equal(message.icon, 'info');
+  assert.equal(factsOf(message).Level, 'Message');
+  // A VMA dot is its own pick; choosing it lets go of the area's record. It
+  // is Krisinformation.se's, not SMHI's, and says what to do.
+  click('se-krisinfo:v');
+  assert.equal(entities.size, 0);
+  assert.deepEqual(calls.at(-1), ['clear', LAYER]);
+  assert.equal(picking.findPickOwner('se-krisinfo:v'), LAYER);
+  const vma = cardOfPick('se-krisinfo:v');
+  assert.equal(vma.title, 'VMA · Notice v');
+  assert.equal(vma.kind, 'VMA (important public announcement)');
+  assert.equal(vma.icon, 'campaign');
+  assert.equal(vma.source, 'Krisinformation.se');
+  assert.deepEqual(factsOf(vma), { Place: 'Gävle' });
+  assert.equal(vma.description, 'Gå inomhus och stäng dörrar och fönster.');
+  // The ground lets go of an area, and so does turning the layer off.
+  click('se-smhiwarn:1:1:fill0');
+  assert.equal(entities.size, 1);
+  click();
+  assert.equal(entities.size, 0);
+  click('se-smhiwarn:1:1:fill0');
+  layer.disable();
+  assert.equal(entities.size, 0);
+  assert.deepEqual(calls.at(-1), ['clear', LAYER]);
+  assert.equal(picking.findPickOwner('se-krisinfo:v'), null);
+  layer.destroy();
+});
+
+test('a drag that ends over an area selects nothing; only a clean click lets go or opens the page', async (t) => {
+  const calls = [];
+  const context = {
+    getContextStore: () => ({ entities: new Map() }),
+    registerEntityContext() {},
+    selectEntityContext: () => calls.push('select'),
+    clearSelectedEntityContextForLayer: () => calls.push('clear'),
+  };
+  const { layer, state, click } = harness(t, [area('1:1'), area('2:1')], {
+    context,
+  });
+  layer.enable();
+  await layer.update();
+  // A pan over an area neither opens its card nor its Context card.
+  click('se-smhiwarn:1:1:fill0', DRAG);
+  assert.deepEqual(state.cards, []);
+  assert.deepEqual(calls, []);
+  click('se-smhiwarn:1:1:fill0');
+  assert.deepEqual(calls, ['select']);
+  click('se-smhiwarn:2:1:fill0', DRAG);
+  assert.equal(state.cards[0].id, 'smhi-warning-card:1:1');
+  // A pan or a long press ending on the ground keeps the selection, and a
+  // pan or a long press on the card opens nothing.
+  click(null, DRAG);
+  click(null, HOLD);
+  assert.equal(state.cards.length, 1);
+  state.cardHit = {
+    sourceId: SMHI_WARNINGS_OVERLAY_SOURCE_ID,
+    entryId: state.cards[0].id,
+  };
+  click(null, DRAG);
+  click(null, HOLD);
+  assert.deepEqual(state.opened, []);
+  click();
+  assert.deepEqual(state.opened, [SMHI_WARNINGS_PAGE]);
+  state.cardHit = null;
+  // A long, still press may still choose an area.
+  click('se-smhiwarn:2:1:fill0', HOLD);
+  assert.equal(state.cards[0].id, 'smhi-warning-card:2:1');
+  click();
+  assert.deepEqual(state.cards, []);
   layer.destroy();
 });
 

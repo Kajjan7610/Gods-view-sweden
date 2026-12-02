@@ -1,5 +1,6 @@
 import { createSmhiWarningsLayer } from '../../layers/smhiWarnings/index.js';
 import * as picking from '../../data/pickRegistry.js';
+import * as context from '../../data/contextStore.js';
 import * as overlays from '../../overlays/worldOverlay.js';
 import { isPointerFree } from '../../data/inputOwnership.js';
 
@@ -14,6 +15,8 @@ export function createApplicationSmhiWarnings(options) {
     },
     openExternal: (url) => window.open(url, '_blank', 'noopener,noreferrer'),
     picking,
+    // A clicked area is named in Context through the shared selection.
+    context,
     pointer: { isPointerFree },
     ...options,
   });

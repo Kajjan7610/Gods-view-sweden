@@ -247,6 +247,8 @@ export function flowsFromEntsoe(byLink) {
           : isSwedish(to)
             ? 'import'
             : 'export',
+      // The quarter this link's flow is for: a border can lag the others.
+      at,
     });
     for (const [area, side] of [
       [to, 'import'],

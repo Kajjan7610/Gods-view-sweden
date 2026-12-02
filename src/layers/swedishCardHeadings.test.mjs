@@ -46,6 +46,7 @@ import { createRoadQueuesLayer } from './roadQueues/index.js';
 import { createTrafikverketWeatherLayer } from './roadWeather/index.js';
 import { createSeaWeatherLayer } from './seaWeather/index.js';
 import { createSheltersLayer } from './shelters/index.js';
+import { createSmhiWarningsLayer } from './smhiWarnings/index.js';
 import { createSmhiWeatherLayer } from './smhiWeather/index.js';
 import { createSpeedCamerasLayer } from './speedCameras/index.js';
 import { createSrTrafficLayer } from './srTraffic/index.js';
@@ -71,11 +72,17 @@ const RAW_ID = /^[a-z][a-z0-9.,]*(?:[-_:][a-z0-9.,]+)+$/;
  */
 const NO_CONTEXT_CARD = Object.freeze({
   'trafikverket-roads': 'owns no picks; its own card only',
-  'power-grid': 'owns no picks; its own card only',
-  'smhi-warnings': 'owns no picks; its own card only',
   municipalities: 'owns no picks; its own card only',
   'historical-ortho': 'imagery, nothing to click',
   aurora: 'a forecast oval, nothing to click',
+});
+
+/**
+ * Swedish layers whose Context cards are checked in their own tests: they
+ * draw outside the draw port, so this file's clicks cannot reach them.
+ */
+const CHECKED_ELSEWHERE = Object.freeze({
+  'power-grid': 'Cesium entities: powerGrid/context.test.mjs',
 });
 
 /**
@@ -821,6 +828,61 @@ const CASES = [
     rect: { west: 11, south: 55.5, east: 24, north: 68.5 },
     heading: null,
   },
+  {
+    id: 'smhi-warnings',
+    make: (o) => createSmhiWarningsLayer({ ...o, now: () => NOW }),
+    source: {
+      getSnapshot: async () => ({
+        areas: [
+          {
+            id: '7:1',
+            level: 'YELLOW',
+            event: { sv: 'Vind', en: 'Wind' },
+            eventCode: 'WIND',
+            description: null,
+            area: { sv: 'Fjälltrakterna', en: 'The mountain regions' },
+            counties: [],
+            start: NOW - 60 * MINUTE,
+            end: NOW + 600 * MINUTE,
+            upcoming: false,
+            published: NOW - 120 * MINUTE,
+            texts: [],
+            polygons: [
+              {
+                outer: [
+                  [18, 67],
+                  [19, 67],
+                  [19, 68],
+                ],
+                holes: [],
+              },
+            ],
+          },
+        ],
+        crisis: [
+          {
+            id: 'k1',
+            kind: 'vma',
+            point: [17.14, 60.67],
+            headline: 'Brand i Gävle',
+            scope: 'municipality',
+            place: 'Gävle',
+            updated: NOW,
+            published: NOW,
+            sender: 'Länsstyrelsen',
+            preamble: null,
+            link: null,
+          },
+        ],
+        stale: false,
+        fetchedAt: NOW,
+      }),
+    },
+    at: [18.5, 67.3],
+    // Only the crisis dots are picks Context names; a clicked area is
+    // published to the context store (smhiWarnings/index.test.mjs).
+    heading: 'VMA · Brand i Gävle',
+  },
 ];
 
 /** The view a layer is shown in: a camera over `at` and the ground there. */
@@ -1153,6 +1215,7 @@ test('every Swedish layer is checked here, or says why Context opens no card', (
   const checked = new Set([
     ...CASES.map((fixture) => fixture.id),
     ...Object.keys(NO_CONTEXT_CARD),
+    ...Object.keys(CHECKED_ELSEWHERE),
   ]);
   const own = Object.entries(LAYER_PROVENANCE)
     .filter(([, entry]) => entry.mark === 'se')

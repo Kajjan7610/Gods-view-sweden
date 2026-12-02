@@ -412,6 +412,8 @@ async function harness(spec, options = {}) {
               state.click = (click) =>
                 callback({
                   screenPosition: click.position,
+                  // A tap, as the dispatcher measures every press.
+                  gesture: { travelPx: 0, durationMs: 120 },
                   topHit: viewer.picked
                     ? { set: spec.name, id: viewer.picked.id, surface: false }
                     : null,

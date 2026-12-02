@@ -11,7 +11,7 @@ import { createControls as createWildlifeControls } from '../layers/wildlifeSigh
 import { normalizeInatObservations } from '../layers/wildlifeSightings/records.js';
 import { LocationSearch } from './locationSearch.js';
 import { NavigationController } from './navigationController.js';
-import { installEntityContext } from './entityContextBridge.js';
+import { frameRangeFor, installEntityContext } from './entityContextBridge.js';
 import { createLayerCounts } from './layerCounts.js';
 import { useEntityCardStore } from './stores/entityCard.js';
 import { useLayerCountsStore } from './stores/layerCounts.js';
@@ -592,6 +592,106 @@ test('a bidding zone from Nearby is framed whole from high up, far above any tow
   // The camera's height over the zone's point: about 640 km.
   const heightM = offset.range * Math.sin(-offset.pitch);
   assert.ok(heightM > 300_000, `height ${Math.round(heightM)} m`);
+});
+
+test('an SMHI warning or message area, a power link and a bidding zone from Nearby are framed whole, on a phone too', (t) => {
+  // Swedish fork: a warning can cover counties and a link runs between
+  // zones hundreds of kilometres apart; the default 8 km shows a sliver. A
+  // portrait phone sees less across than up, so it stands back by its
+  // height over its width; a wide window keeps the range as it is.
+  const PHONE = { clientWidth: 375, clientHeight: 812 };
+  const DESK = { clientWidth: 1280, clientHeight: 800 };
+  for (const [layerId, record, range] of [
+    [
+      'smhi-warnings',
+      {
+        id: '7:1',
+        name: 'Yellow warning · Wind',
+        lat: 67.3,
+        lon: 18.6,
+        level: 'YELLOW',
+      },
+      400_000,
+    ],
+    [
+      'smhi-warnings',
+      {
+        id: '8:1',
+        name: 'Message · Fire risk',
+        lat: 57.7,
+        lon: 12,
+        level: 'MESSAGE',
+      },
+      400_000,
+    ],
+    [
+      'power-grid',
+      { id: 'SE2_SE3', name: 'SE2 → SE3', lat: 61, lon: 17.7, mw: 5699 },
+      600_000,
+    ],
+    [
+      'electricity-prices',
+      { id: 'SE3', name: 'Bidding zone SE3', lat: 59.5, lon: 16 },
+      900_000,
+    ],
+  ]) {
+    for (const [canvas, expected] of [
+      [DESK, range],
+      [PHONE, Math.round((range * 812) / 375)],
+    ]) {
+      const viewer = { scene: {}, canvas };
+      const input = fakeInput(viewer);
+      const flights = [];
+      const unbind = bindRenderer(viewer, {
+        camera: {
+          pose: () => ({ heading: 0 }),
+          on: () => () => {},
+          flyToBounds: (bounds, options) => flights.push({ bounds, options }),
+        },
+      });
+      const layer = {
+        id: layerId,
+        enabled: true,
+        module: { getAnalystRecords: () => [record] },
+      };
+      const pinia = createPinia();
+      const disconnect = installEntityContext({
+        viewer,
+        pinia,
+        getDataManager: () => ({
+          layers: new Map([[layer.id, layer]]),
+          getAll: () => [layer],
+          isEnabled: () => true,
+        }),
+      });
+      const store = useEntityCardStore(pinia);
+      t.after(() => {
+        store.clear();
+        disconnect();
+        input.destroy();
+        unbind();
+      });
+      const [list] = store.nearbyLayers(record.lat, record.lon, {
+        radiusKm: 250,
+      });
+      const label = `${record.name} at ${canvas.clientWidth} px`;
+      assert.ok(store.select(list.items[0].identity, { fly: true }), label);
+      assert.equal(flights.length, 1, label);
+      assert.equal(flights[0].options.offset.range, expected, label);
+    }
+  }
+});
+
+test('only the kinds framed whole stand back on a portrait phone', () => {
+  const phone = { width: 375, height: 812 };
+  assert.equal(frameRangeFor('aircraft', phone), 30_000);
+  assert.equal(frameRangeFor('weather warning', phone), 866_133);
+  assert.equal(frameRangeFor('weather warning'), 400_000);
+  assert.equal(
+    frameRangeFor('weather warning', { width: 0, height: 0 }),
+    400_000,
+  );
+  assert.equal(frameRangeFor('a kind of its own', phone), null);
 });
 
 test('an explicit moving row takes over a pending place flight, is selected in its layer and framed at its range', async (t) => {
