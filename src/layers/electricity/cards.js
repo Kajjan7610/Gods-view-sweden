@@ -4,8 +4,8 @@ import { priceAt, priceColor, summarizeDay } from './records.js';
 
 export const ELECTRICITY_OVERLAY_SOURCE_ID = 'electricity-prices';
 
-// Swedish market, Swedish clock.
-const CLOCK = new Intl.DateTimeFormat('sv-SE', {
+// Swedish market, Swedish clock: the card's and Context's "HH:MM".
+export const CLOCK = new Intl.DateTimeFormat('sv-SE', {
   timeZone: 'Europe/Stockholm',
   hour: '2-digit',
   minute: '2-digit',

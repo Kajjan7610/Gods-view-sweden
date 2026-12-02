@@ -6889,6 +6889,92 @@ test('point-and-ask: only accepted, current results become the referent list', a
   assert.equal(tracked, 1);
 });
 
+test('a bidding zone flown to by voice is framed from high up, as Context frames it', async () => {
+  // Swedish fork: 250 m over the zone's point came down near Köping, where
+  // the city dossier stamped the passport and offered the town.
+  globalThis.window = globalThis.window || {
+    clearTimeout,
+    setTimeout,
+    requestIdleCallback: null,
+  };
+  const { viewer, styleManager } = createVoiceNavigationHarness();
+  const runner = createActionRunner({
+    viewer,
+    styleManager,
+    dataManager: {
+      layers: new Map([
+        [
+          'electricity-prices',
+          {
+            module: {
+              findByQuery: (id) =>
+                id === 'SE3'
+                  ? { name: 'Bidding zone SE3', latitude: 59.5, longitude: 16 }
+                  : null,
+            },
+          },
+        ],
+      ]),
+      isEnabled: () => true,
+      getAll: () => [],
+    },
+  });
+  const entity = {
+    layerId: 'electricity-prices',
+    id: 'SE3',
+    label: 'Bidding zone SE3',
+  };
+  const zone = await runner('fly_to_location', { entity });
+  assert.equal(zone.ok, true);
+  assert.equal(zone.latitude, 59.5);
+  assert.equal(zone.rangeM, 900_000);
+  // The camera's height at the voice flight's 35° pitch: about 520 km.
+  assert.ok(zone.rangeM * Math.sin((35 * Math.PI) / 180) > 300_000);
+  // A range asked for still wins.
+  const asked = await runner('fly_to_location', { entity, rangeM: 2000 });
+  assert.equal(asked.rangeM, 2000);
+});
+
+test('an aircraft flown to by voice still goes 250 m over its point, as upstream has it', async () => {
+  globalThis.window = globalThis.window || {
+    clearTimeout,
+    setTimeout,
+    requestIdleCallback: null,
+  };
+  const { viewer, styleManager } = createVoiceNavigationHarness();
+  const runner = createActionRunner({
+    viewer,
+    styleManager,
+    dataManager: {
+      layers: new Map([
+        [
+          'flights',
+          {
+            module: {
+              findByQuery: (id) =>
+                id === 'a1b2c3'
+                  ? {
+                      icao24: 'a1b2c3',
+                      callsign: 'UPS793',
+                      latitude: 30.2,
+                      longitude: -97.7,
+                    }
+                  : null,
+            },
+          },
+        ],
+      ]),
+      isEnabled: () => true,
+      getAll: () => [],
+    },
+  });
+  const plane = await runner('fly_to_location', {
+    entity: { layerId: 'flights', id: 'a1b2c3', label: 'UPS793' },
+  });
+  assert.equal(plane.ok, true);
+  assert.equal(plane.rangeM, 250);
+});
+
 test('numbered analyst records navigate using the current layer accessor', async () => {
   globalThis.window = globalThis.window || {
     clearTimeout,

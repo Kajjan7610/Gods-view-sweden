@@ -12,6 +12,7 @@ import {
   summarizeDay,
 } from './records.js';
 import {
+  CLOCK,
   ELECTRICITY_OVERLAY_SOURCE_ID,
   buildZoneCard,
   formatSek,
@@ -432,20 +433,38 @@ export function createElectricityPricesLayer({
 
     /**
      * The bidding zones, as the analyst reads them: spot prices in kr/kWh
-     * excluding VAT, grid fee and energy tax.
+     * excluding VAT, grid fee and energy tax. No place: the dot stands in a
+     * town well inside the zone, not in the city it is named for, and Context
+     * read "Place Stockholm" near Köping. Its paragraph says the price now
+     * with its quarter-hour and what the price leaves out, as the card does.
      */
     getAnalystRecords(maxCount = 10) {
       if (!_enabled) return [];
       const nowMs = now();
       return analystRows(_zones, maxCount, {
         name: zoneName,
-        extra: (zone) => ({
-          // The city the zone is named for, which its name no longer says.
-          place: zone.name ?? null,
-          sekPerKwhNow: priceAt(zone.today, nowMs)?.sek ?? null,
-          sekPerKwhTodayMean: summarizeDay(zone.today)?.mean ?? null,
-          sekPerKwhTomorrowMean: summarizeDay(zone.tomorrow)?.mean ?? null,
-        }),
+        extra: (zone) => {
+          const current = priceAt(zone.today, nowMs);
+          return {
+            sekPerKwhNow: current?.sek ?? null,
+            sekPerKwhTodayMean: summarizeDay(zone.today)?.mean ?? null,
+            sekPerKwhTomorrowMean: summarizeDay(zone.tomorrow)?.mean ?? null,
+            description: [
+              ...(current
+                ? [
+                    t('Now {price} kr/kWh ({from}–{to})', {
+                      price: formatSek(current.sek),
+                      from: CLOCK.format(current.start),
+                      to: CLOCK.format(current.end),
+                    }),
+                  ]
+                : []),
+              t(
+                'Spot price in kr/kWh, excluding VAT, grid fee and energy tax · elprisetjustnu.se',
+              ),
+            ].join(' · '),
+          };
+        },
       });
     },
 

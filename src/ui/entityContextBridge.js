@@ -37,8 +37,21 @@ const FRAME_RANGE = Object.freeze({
   fire: 20_000,
   'fire perimeter': 40_000,
   'road segment': 3_000,
+  // Swedish fork: a bidding zone whole, from about 640 km up at the usual
+  // pitch: far above the city dossier's 80 km, so no town is stamped or
+  // offered on the way.
+  'Bidding zone': 900_000,
 });
 const DEFAULT_RANGE = 8_000;
+
+/**
+ * Swedish fork: the camera distance (m) Context frames an item of `kind` at,
+ * or null for a kind framed at the default; voice's fly-to an item uses it
+ * too (src/voice/gevActions.js).
+ * @param {string} kind entityKind's kind ("aircraft", "Bidding zone").
+ * @returns {number|null}
+ */
+export const frameRangeFor = (kind) => FRAME_RANGE[kind] ?? null;
 /**
  * Items the camera can follow: their layers follow through the camera port
  * with a key naming the item (src/data/followed.js).
@@ -123,7 +136,7 @@ export function installEntityContext({
     const framing = card.obscured ? WORLD_FOCUS_FRAMING['sighting-area'] : null;
     const pitchDeg =
       framing?.pitchDeg ?? (card.kind === 'satellite' ? -90 : -45);
-    const range = framing?.rangeM ?? FRAME_RANGE[card.kind] ?? DEFAULT_RANGE;
+    const range = framing?.rangeM ?? frameRangeFor(card.kind) ?? DEFAULT_RANGE;
     const fly = () =>
       port.flyToBounds(
         {

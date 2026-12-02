@@ -19,6 +19,9 @@ import { msg } from '../i18n/index.js';
 import { useProviderSettingsStore } from '../ui/stores/providerSettings.js';
 import { layerFinderFor } from '../ui/layerFinderFilter.js';
 import { applicationPinia } from '../ui/vueRuntime.js';
+// Swedish fork: a fork kind flown to by voice is framed as Context frames it.
+import { entityKind } from '../data/entityContext.js';
+import { frameRangeFor } from '../ui/entityContextBridge.js';
 import {
   distance as chordM,
   fromRadians,
@@ -101,6 +104,12 @@ import {
   OSM_PLACES_CREDIT,
   registerDynamicCredit,
 } from '../data/dataCredits.js';
+
+/**
+ * Swedish fork: the fork's own kinds a voice fly-to frames as Context does
+ * (entityContextBridge.js frameRangeFor); upstream's keep 250 m.
+ */
+const VOICE_FRAMED_KINDS = new Set(['Bidding zone']);
 
 const ALLOWED_STYLES = new Set([
   'normal',
@@ -1332,9 +1341,22 @@ export function createGevActionRunner({
           };
         }
         const { entity: _entity, ...rest } = args;
+        // Swedish fork: with no range asked for, a bidding zone goes at the
+        // range Context frames it at, from high up, not 250 m over its point,
+        // where the city dossier stamped the town. Upstream's kinds keep 250 m.
+        const kind = entityKind(args.entity.layerId).kind;
+        const framed =
+          Number(args.rangeM) > 0 || !VOICE_FRAMED_KINDS.has(kind)
+            ? null
+            : frameRangeFor(kind);
         return runGevAction(
           name,
-          { ...rest, latitude: located.lat, longitude: located.lon },
+          {
+            ...rest,
+            latitude: located.lat,
+            longitude: located.lon,
+            ...(framed ? { rangeM: framed } : {}),
+          },
           runOptions,
         );
       }

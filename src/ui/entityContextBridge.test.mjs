@@ -545,6 +545,55 @@ test('Nearby rows give the navigation owner the wildlife cell and locator pin fr
   }
 });
 
+test('a bidding zone from Nearby is framed whole from high up, far above any town', (t) => {
+  // Swedish fork: at the default 8 km the camera came down near Köping, and
+  // the city dossier (below 80 km) stamped the passport and offered the town.
+  const viewer = { scene: {} };
+  const input = fakeInput(viewer);
+  const flights = [];
+  const unbind = bindRenderer(viewer, {
+    camera: {
+      pose: () => ({ heading: 0 }),
+      on: () => () => {},
+      flyToBounds: (bounds, options) => flights.push({ bounds, options }),
+    },
+  });
+  const layer = {
+    id: 'electricity-prices',
+    enabled: true,
+    module: {
+      getAnalystRecords: () => [
+        { id: 'SE3', name: 'Bidding zone SE3', lat: 59.5, lon: 16 },
+      ],
+    },
+  };
+  const pinia = createPinia();
+  const disconnect = installEntityContext({
+    viewer,
+    pinia,
+    getDataManager: () => ({
+      layers: new Map([[layer.id, layer]]),
+      getAll: () => [layer],
+      isEnabled: () => true,
+    }),
+  });
+  const store = useEntityCardStore(pinia);
+  t.after(() => {
+    store.clear();
+    disconnect();
+    input.destroy();
+    unbind();
+  });
+  const [list] = store.nearbyLayers(59.6, 16.1, { radiusKm: 250 });
+  assert.ok(store.select(list.items[0].identity, { fly: true }));
+  assert.equal(flights.length, 1);
+  const { offset } = flights[0].options;
+  assert.equal(offset.range, 900_000);
+  // The camera's height over the zone's point: about 640 km.
+  const heightM = offset.range * Math.sin(-offset.pitch);
+  assert.ok(heightM > 300_000, `height ${Math.round(heightM)} m`);
+});
+
 test('an explicit moving row takes over a pending place flight, is selected in its layer and framed at its range', async (t) => {
   const viewer = { scene: {} };
   const input = fakeInput(viewer);

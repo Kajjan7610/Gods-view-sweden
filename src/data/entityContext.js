@@ -139,6 +139,10 @@ const KINDS = Object.freeze({
   'military-awareness': { kind: msg('contact'), icon: 'radar' },
   news: { kind: msg('news report'), icon: 'newspaper' },
   shipwrecks: { kind: msg('shipwreck'), icon: 'directions_boat' },
+  // Swedish fork: a bidding zone, which Context and voice's fly-to frame
+  // from high up (entityContextBridge.js frameRangeFor), never at a town's
+  // height.
+  'electricity-prices': { kind: msg('Bidding zone'), icon: 'bolt' },
 });
 
 /** Fields a record may name itself by, best first. */
@@ -501,6 +505,8 @@ const LAYER_FACT_LABELS = Object.freeze({
  */
 const LAYER_HIDDEN_FACTS = Object.freeze({
   'population-grid': new Set(['source']),
+  // A zone's price now is its card's paragraph, with its quarter-hour.
+  'electricity-prices': new Set(['sekPerKwhNow']),
 });
 
 /** Items a layer lists beside its main kind, told apart by a record field. */

@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { bindFakeDraw } from '../../testSupport/fakeDrawPort.mjs';
 import * as picking from '../../data/pickRegistry.js';
+import { describeEntity } from '../../data/entityContext.js';
 import {
   ELECTRICITY_OVERLAY_SOURCE_ID,
   createElectricityPricesLayer,
@@ -253,7 +254,6 @@ test('the analyst reads the zones and their prices, and nothing while off', asyn
   const [record, ...rest] = h.layer.getAnalystRecords();
   assert.equal(rest.length, 0);
   assert.equal(record.name, 'Bidding zone SE3');
-  assert.equal(record.place, 'Stockholm');
   assert.equal(record.lat, 59.5);
   assert.equal(record.lon, 16);
   assert.equal(record.sekPerKwhNow, 0.4);
@@ -263,5 +263,47 @@ test('the analyst reads the zones and their prices, and nothing while off', asyn
   assert.equal(h.layer.getAnalystRecords()[0].sekPerKwhNow, 2.5);
   h.layer.disable();
   assert.deepEqual(h.layer.getAnalystRecords(), []);
+  h.layer.destroy();
+});
+
+test('a zone in Context names no place, and says the price’s quarter-hour and what it leaves out', async (t) => {
+  const h = harness(t, [zone('SE3')]);
+  h.layer.enable();
+  await h.layer.update();
+  const manager = {
+    layers: new Map([
+      [
+        SET,
+        { id: SET, name: 'Electricity price', enabled: true, module: h.layer },
+      ],
+    ]),
+    isEnabled: () => true,
+    getAll: () => [],
+  };
+  const card = () =>
+    describeEntity(manager, { layerId: SET, id: 'SE3', lat: 59.5, lon: 16 });
+  const VAT =
+    'Spot price in kr/kWh, excluding VAT, grid fee and energy tax · elprisetjustnu.se';
+  // The dot stands near Köping: the zone is not a place called Stockholm.
+  assert.equal(h.layer.getAnalystRecords()[0].place, undefined);
+  assert.equal(card().title, 'Bidding zone SE3');
+  // A bidding zone, under its own glyph (and framed from high up:
+  // entityContextBridge.js).
+  assert.equal(card().kind, 'Bidding zone');
+  assert.equal(card().icon, 'bolt');
+  // The price now is said once, with its quarter-hour, in the paragraph;
+  // the analyst keeps the figure.
+  assert.deepEqual(
+    card().facts.map((fact) => fact.label),
+    ['Mean price today'],
+  );
+  assert.equal(h.layer.getAnalystRecords()[0].sekPerKwhNow, 0.4);
+  // 10:00 UTC is 11:00 in Stockholm.
+  assert.equal(card().description, `Now 0.40 kr/kWh (11:00–11:15) · ${VAT}`);
+  h.clock.now = NOW + QUARTER;
+  assert.equal(card().description, `Now 2.50 kr/kWh (11:15–11:30) · ${VAT}`);
+  // Past the day's last quarter there is no price now, only what it leaves out.
+  h.clock.now = NOW + 2 * QUARTER;
+  assert.equal(card().description, VAT);
   h.layer.destroy();
 });
