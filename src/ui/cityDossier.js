@@ -342,6 +342,17 @@ const clock = (ms) =>
 /** The Swedish calendar day of a moment, for telling today from tomorrow. */
 const day = (ms) =>
   new Date(ms).toLocaleDateString('sv-SE', { timeZone: 'Europe/Stockholm' });
+/** "08:33" today; another day's time with its date, "4 Nov, 08:33". */
+const clockOrDate = (ms, nowMs) =>
+  day(ms) === day(nowMs)
+    ? clock(ms)
+    : new Intl.DateTimeFormat(getLocale(), {
+        timeZone: 'Europe/Stockholm',
+        day: 'numeric',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      }).format(ms);
 const whole = (value) => formatNumber(Math.round(value));
 /** "sep. 2026" in the page's language. */
 const monthLabel = ({ year, month }) =>
@@ -1485,10 +1496,11 @@ export function createCityDossier({
                   '{count} notices in the last 24 hours',
                 )
               : t('No notices in the last 24 hours'),
+            // The last 24 hours reach into yesterday: its notices say so.
             items: police.slice(0, 3).map((event) => ({
               key: event.id,
               title: event.type,
-              time: clock(event.time),
+              time: clockOrDate(event.time, now()),
               url: event.link,
             })),
           }

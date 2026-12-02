@@ -109,7 +109,7 @@ watch(
           <template v-else>
             <dl class="city-dossier-rows">
               <div v-if="d.now.weather"><dt>{{ t('Weather now') }}</dt><dd>{{ d.now.weather.value }} <small>{{ d.now.weather.detail }}</small><small><a class="city-dossier-credit" :href="d.now.weather.credit.url" target="_blank" rel="noopener noreferrer">{{ d.now.weather.credit.text }}</a></small></dd></div>
-              <div v-if="d.now.air"><dt>{{ t('Air quality') }}</dt><dd><i class="city-dossier-dot" :style="{ background: d.now.air.color }"></i>{{ d.now.air.value }} <small>{{ d.now.air.risk }}</small></dd></div>
+              <div v-if="d.now.air"><dt>{{ t('Air quality') }}</dt><dd><i class="city-dossier-dot" :style="{ background: d.now.air.color }"></i>{{ d.now.air.value }} <small>{{ d.now.air.risk }}</small><small>{{ d.now.air.station }}</small></dd></div>
               <div><dt>{{ t('Sun') }}</dt><dd>{{ d.now.sun }}</dd></div>
             </dl>
             <ul v-if="d.now.alerts.length" class="city-dossier-alerts">
@@ -214,7 +214,6 @@ watch(
               <strong>{{ d.now.police.summary }}</strong>
               <a v-for="item in d.now.police.items" :key="item.key" :href="item.url" target="_blank" rel="noopener noreferrer"><small>{{ item.time }}</small> {{ item.title }}</a>
             </div>
-            <small v-if="d.now.air" class="city-dossier-note">{{ d.now.air.station }}</small>
             <small v-if="d.now.pending" class="city-dossier-note">{{ d.now.pending }}</small>
             <small v-if="d.now.failed" class="city-dossier-note">{{ d.now.failed }}</small>
             <a v-if="d.now.radio" class="city-dossier-radio" :href="d.now.radio.url" target="_blank" rel="noopener noreferrer">

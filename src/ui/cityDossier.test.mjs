@@ -1264,3 +1264,37 @@ test('Krisinformation: news read hours before the alerts is not "no messages" no
     'No messages from Krisinformation.se for the town',
   );
 });
+
+test("the police notices on NOW say the day when it is not today's", async (t) => {
+  // In Swedish, as the panel is read: 15:00 Swedish time on 5 November.
+  const { setLocale } = await import('../i18n/index.js');
+  t.after(() => setLocale('en'));
+  setLocale('sv');
+  const { state, visit } = harness(t);
+  const notice = (id, iso, type) => ({
+    id,
+    type,
+    place: 'Arboga',
+    precision: 'municipality',
+    time: Date.parse(iso),
+    link: `https://polisen.se/${id}`,
+  });
+  state.bodies['/api/polisen-events'] = {
+    events: [
+      notice('p1', '2026-11-05T12:10:00Z', 'Trafikolycka'),
+      // Yesterday evening is inside the last 24 hours, and not today.
+      notice('p2', '2026-11-04T19:33:00Z', 'Stöld/inbrott'),
+    ],
+  };
+  state.panelOpen = true;
+  await visit(TOWNS.arboga);
+  state.actions.setTab('now');
+  await settle();
+  assert.deepEqual(
+    state.view.now.police.items.map((item) => [item.time, item.title]),
+    [
+      ['13:10', 'Trafikolycka'],
+      ['4 nov. 20:33', 'Stöld/inbrott'],
+    ],
+  );
+});
