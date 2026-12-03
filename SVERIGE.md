@@ -513,6 +513,10 @@ git merge origin/main
 - Ett typfilter på Liveflyg (till exempel bara A320) syns alltid på
   lagerraden, också när planen kommer från adsb.lol, och "Bara SAS" visas
   inte när ett typfilter begränsar mer än så.
+- Kraftsystemet laddar sin Cesium-del först när lagret slås på. Appen
+  startar då utan Cesium på originalets stubb-renderare, vilket originalets
+  CI-steg kräver (det kördes aldrig förut, eftersom steget före stoppade).
+  På en annan renderare än Cesium säger lagret att det inte är tillgängligt.
 
 ### 2026-12-03 (synk med originalet: 87 nya ändringar)
 - Originalet är inläst fram till 2026-12-03 (#1603–#2124): Kontext är den
