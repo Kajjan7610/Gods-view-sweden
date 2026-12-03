@@ -1,6 +1,5 @@
 // Swedish fork: Open-Meteo's free allowance, counted for every dev server on
-// the machine, and the short keep of an exact point's answer. Fake fetch and
-// clock; no network.
+// the machine. Fake fetch and clock; no network.
 import assert from 'node:assert/strict';
 import { mkdtempSync, rmSync } from 'node:fs';
 import os from 'node:os';
@@ -9,7 +8,6 @@ import test from 'node:test';
 import {
   OPEN_METEO_DAILY_CAP,
   OPEN_METEO_HOURLY_CAP,
-  OPEN_METEO_POINT_TTL_MS,
   createOpenMeteoGate,
   fetchRegionalWeather,
   setSharedOpenMeteoGate,
@@ -127,29 +125,4 @@ test('the dev servers on one machine share the counts through the state folder',
   assert.equal(second.admit(), true, 'the third call, on the other server');
   assert.equal(first.admit(), false, 'the hour is used on both');
   assert.equal(asked.length, 2);
-});
-
-test("an exact point's answer serves its ~1 km cell for ten minutes; other reads are not kept", async (t) => {
-  let now = NOON;
-  t.mock.method(Date, 'now', () => now);
-  const asked = openMeteo(t);
-  gate(t, { now: () => now });
-  const exact = { exactPoint: true };
-  // Both in the cell 55.60, 13.00; the third in the cell north of it.
-  const here = { latitude: 55.60312, longitude: 13.00071 };
-  const near = { latitude: 55.60488, longitude: 13.00404 };
-  const away = { latitude: 55.61512, longitude: 13.00071 };
-  const first = await fetchRegionalWeather(here, exact);
-  assert.equal(first.timeZone, 'Europe/Stockholm');
-  assert.equal(first.latitude, undefined, 'no coordinates are kept');
-  assert.deepEqual(await fetchRegionalWeather(near, exact), first);
-  assert.deepEqual(asked, ['55.60312,13.00071'], 'the cell answered once');
-  await fetchRegionalWeather(away, exact);
-  assert.equal(asked.length, 2, 'another cell is asked');
-  // Coarse reads keep their own caches in the routes, not here.
-  await fetchRegionalWeather(here);
-  assert.equal(asked.length, 3);
-  now += OPEN_METEO_POINT_TTL_MS;
-  await fetchRegionalWeather(near, exact);
-  assert.equal(asked.at(-1), '55.60488,13.00404', 'asked after ten minutes');
 });

@@ -192,9 +192,7 @@ test('the Inspector weather service separates exact points across a zone border 
     assert.equal(response.weather.timeZone, expected);
     assert.equal(response.coordinates.longitude, lon);
   }
-  // Swedish fork: the repeated point is answered from its cell's kept answer
-  // (server/providers/regional/weather.js), not asked again.
-  assert.deepEqual(longitudes, [-114.735, -114.746]);
+  assert.deepEqual(longitudes, [-114.735, -114.746, -114.746]);
 });
 
 test('exact weather reads are not cached and do not evict coarse weather', async (t) => {

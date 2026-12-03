@@ -13,9 +13,6 @@ const WEATHER_EFFECTS_MAX_RESPONSE_BYTES = 512 * 1024;
  */
 export const OPEN_METEO_DAILY_CAP = 8_000;
 export const OPEN_METEO_HOURLY_CAP = 4_000;
-/** Swedish fork: how long an exact point's answer serves its ~1 km cell. */
-export const OPEN_METEO_POINT_TTL_MS = 10 * 60_000;
-const OPEN_METEO_POINT_CACHE_MAX = 500;
 /** Open-Meteo is keyless: one count for the whole machine. */
 const KEYLESS = 'keyless';
 
@@ -111,25 +108,13 @@ export function setSharedOpenMeteoGate(gate) {
   return sharedGate;
 }
 
-/** Answers kept per ~1 km cell for exact points: `{weather, at}`. */
-const keptAnswers = new Map();
-const pointCell = ({ latitude, longitude }) =>
-  `${latitude.toFixed(2)},${longitude.toFixed(2)}`;
-
 /**
  * Open-Meteo's current conditions at `point`, or null when they cannot be
  * had. Swedish fork: a call over the machine's allowance is not sent (null,
- * which the routes answer as unavailable), and with `exactPoint` an answer
- * serves the points of its ~0.01° cell for OPEN_METEO_POINT_TTL_MS; it
- * carries no coordinates, so a later reader is told only its own point.
+ * which the routes answer as unavailable).
  * @param {{latitude: number, longitude: number}} point
- * @param {{exactPoint?: boolean}} [options]
  */
-async function fetchRegionalWeather(point, { exactPoint = false } = {}) {
-  const cell = exactPoint ? pointCell(point) : null;
-  const kept = cell ? keptAnswers.get(cell) : null;
-  if (kept && Date.now() - kept.at < OPEN_METEO_POINT_TTL_MS)
-    return kept.weather;
+async function fetchRegionalWeather(point) {
   if (!sharedGate.admit()) return null;
   const params = new URLSearchParams({
     latitude: point.latitude.toFixed(5),
@@ -146,15 +131,8 @@ async function fetchRegionalWeather(point, { exactPoint = false } = {}) {
         maxBytes: WEATHER_EFFECTS_MAX_RESPONSE_BYTES,
       },
     );
-    const normalized = normalizeRegionalWeather(payload);
-    const weather = normalized && { ...normalized, source: 'open-meteo' };
-    if (cell && weather) {
-      keptAnswers.delete(cell);
-      keptAnswers.set(cell, { weather, at: Date.now() });
-      if (keptAnswers.size > OPEN_METEO_POINT_CACHE_MAX)
-        keptAnswers.delete(keptAnswers.keys().next().value);
-    }
-    return weather;
+    const weather = normalizeRegionalWeather(payload);
+    return weather && { ...weather, source: 'open-meteo' };
   } catch {
     return null;
   }
