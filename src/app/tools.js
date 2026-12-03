@@ -166,6 +166,10 @@ export function createApplicationTools({
       startLayerIds: styleManager._shareRestoration?._startLayers ?? [],
       hasShareState: hasRealShareState,
       host: smartLayers && typeof smartLayers === 'object' ? smartLayers : {},
+      // Swedish fork: Smart Layers is opt-in. It turns layers on by itself
+      // only once its switch in Data Layers has been turned on (stored '1');
+      // a fresh session starts with it off and the switch reading off.
+      defaultEnabled: false,
     });
     const smartLayersPresenter = createSmartLayersPresenter({
       controller: smartLayersController,

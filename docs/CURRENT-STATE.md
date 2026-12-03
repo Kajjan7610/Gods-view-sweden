@@ -3,6 +3,11 @@
 This is the current runtime/source-of-truth snapshot for the project.
 Which module owns each part of the UI is in [UI ownership](UI-OWNERSHIP.md).
 
+Swedish fork: the app creates Smart Layers with `defaultEnabled: false`
+(`src/app/tools.js`), so it turns nothing on until the user turns its Data
+Layers switch on (stored `'1'`); a fresh session starts with the clean map
+the welcome promises.
+
 Smart Layers (`src/smartLayers/`, `src/ui/smartLayersPresenter.js`,
 `src/ui/views/panels/SmartLayersSwitch.vue`) adapts an allowlisted set of data
 layers across seven altitude bands (`G0` Globe >= 7,000 km down to `G6`

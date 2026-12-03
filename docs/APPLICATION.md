@@ -361,6 +361,8 @@ The Weather layers use the separate frame and snapshot sources above.
 
 `createApplicationTools` accepts `smartLayers`: omit it for Core defaults, pass `false` to disable Smart Layers completely (hiding the Data Layers switch and `AUTO` chips), or pass a host configuration object:
 
+Swedish fork: GEV Sverige passes `defaultEnabled: false` to the Smart Layers controller, so it stays off until the user turns its switch on.
+
 ```ts
 smartLayers?: false | {
   eligible?(layerId: string): boolean;              // false blocks silently

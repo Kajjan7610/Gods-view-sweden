@@ -115,6 +115,9 @@ function orderByPriority(layerIds, bandIndex) {
  * @param {(cb: (ts: number) => void) => number} [ports.requestAnimationFrame]
  * @param {(handle: number) => void} [ports.cancelAnimationFrame]
  * @param {boolean|(() => boolean)} [ports.reducedMotion]
+ * @param {boolean} [ports.defaultEnabled] Whether Smart Layers is on before
+ *   its switch has ever been set (no stored choice). Swedish fork: the
+ *   application passes `false` (src/app/tools.js).
  */
 export function createSmartLayersController({
   manager,
@@ -132,12 +135,15 @@ export function createSmartLayersController({
   requestAnimationFrame = null,
   cancelAnimationFrame = null,
   reducedMotion = null,
+  defaultEnabled = true,
 } = {}) {
   const configuredStartLayers = new Set(startLayerIds || []);
   const startLayerSet = new Set(startLayerIds || []);
   const subscribers = new Set();
 
-  let smartEnabled = readSmartLayersEnabled(storage);
+  let smartEnabled = readSmartLayersEnabled(storage, {
+    fallback: defaultEnabled !== false,
+  });
   let autoActiveIds = new Set();
   let rememberedAutoIds = new Set();
   let pausedAutoIds = new Set();
