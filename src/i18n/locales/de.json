@@ -2100,6 +2100,7 @@
     "one": "adsb.lol · ca. {percent} der Ansicht · nächste {count} von {seen} durchsucht",
     "other": "adsb.lol · ca. {percent} der Ansicht · nächste {count} von {seen} durchsucht"
   },
+  "Of {seen} aircraft read around the view, the filter searches only the {count} nearest the map centre.": "Von {seen} rund um die Ansicht abgefragten Flugzeugen durchsucht der Filter nur die {count}, die der Kartenmitte am nächsten sind.",
   "Of {seen} aircraft read around the view, only the {count} nearest the map centre are searched for the airline.": "Von {seen} rund um die Ansicht abgefragten Flugzeugen wird nur unter den {count}, die der Kartenmitte am nächsten sind, nach der Fluggesellschaft gesucht.",
   "LAST 10 YEARS": "LETZTE 10 JAHRE",
   "LAST 2 YEARS": "LETZTE 2 JAHRE",

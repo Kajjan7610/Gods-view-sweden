@@ -2091,6 +2091,7 @@
     "two": "adsb.lol · כ-{percent} מהתצוגה · חיפוש ב-{count} הקרובים מתוך {seen}",
     "other": "adsb.lol · כ-{percent} מהתצוגה · חיפוש ב-{count} הקרובים מתוך {seen}"
   },
+  "Of {seen} aircraft read around the view, the filter searches only the {count} nearest the map centre.": "מתוך {seen} מטוסים שנקראו סביב התצוגה, המסנן מחפש רק בין {count} הקרובים ביותר למרכז המפה.",
   "Of {seen} aircraft read around the view, only the {count} nearest the map centre are searched for the airline.": "מתוך {seen} מטוסים שנקראו סביב התצוגה, החיפוש אחר חברת התעופה נעשה רק בין {count} הקרובים ביותר למרכז המפה.",
   "LAST 10 YEARS": "10 השנים האחרונות",
   "LAST 2 YEARS": "השנתיים האחרונות",

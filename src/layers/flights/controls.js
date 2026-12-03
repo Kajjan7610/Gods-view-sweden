@@ -136,7 +136,10 @@ function wholeViewLead(view, count, capped, filtered = false) {
  *   after a failed poll what still holds of the disc shown (ingestion.js).
  * @param {boolean} [feed.cockpit] Read around the aircraft flown.
  * @param {boolean} [feed.filtered] Only one airline's aircraft are shown
- *   (airlineFilter.js): of the nearest the server kept, they were searched.
+ *   (airlineFilter.js), or an airline and type filter's (categories.js):
+ *   of the nearest the server kept, they were searched.
+ * @param {boolean} [feed.types] The filter names aircraft types too, so the
+ *   tooltip says the filter, not the airline, searched the nearest.
  * @param {number} [feed.now]
  * @returns {{info: string, infoTitle: string}|null}
  */
@@ -147,6 +150,7 @@ export function flightsQuotaRow({
   quota,
   cockpit = false,
   filtered = false,
+  types = false,
   now = Date.now(),
 }) {
   if (source !== 'adsb.lol' && !quota) return null;
@@ -283,13 +287,21 @@ export function flightsQuotaRow({
       : '',
     capped
       ? filtered
-        ? t(
-            'Of {seen} aircraft read around the view, only the {count} nearest the map centre are searched for the airline.',
-            {
-              seen: formatNumber(capped.of),
-              count: formatNumber(capped.count),
-            },
-          )
+        ? types
+          ? t(
+              'Of {seen} aircraft read around the view, the filter searches only the {count} nearest the map centre.',
+              {
+                seen: formatNumber(capped.of),
+                count: formatNumber(capped.count),
+              },
+            )
+          : t(
+              'Of {seen} aircraft read around the view, only the {count} nearest the map centre are searched for the airline.',
+              {
+                seen: formatNumber(capped.of),
+                count: formatNumber(capped.count),
+              },
+            )
         : t(
             'Of {seen} aircraft read around the view, the {count} nearest the map centre are shown.',
             {
@@ -384,20 +396,24 @@ export function airlineFilterChips(filter) {
  * The flights layer's Layers row: the adsb.lol line above, while on, and
  * with an airline filter its chips, the aircraft it left out counted among
  * those read; none once every aircraft was dropped (no answer is shown: the
- * clock outside the source's coverage, an adsb.lol disc past its age).
+ * clock outside the source's coverage, an adsb.lol disc past its age). A
+ * type filter (categories.js) narrows what is shown as an airline filter
+ * does, so the line says the nearest were searched for it too.
  */
 export function createControls({ flightState, parts }) {
   const methods = {
     getRowControls() {
       const feed = flightState.feed;
       const filter = parts?.airlineFilter?.current() ?? null;
+      const types = flightState._flightFilter?.types?.length > 0;
       const row = flightsQuotaRow({
         source: feed._lastSource,
         count: feed._count,
         observedAtMs: feed._lastUpdate,
         quota: feed._lastQuota,
         cockpit: flightState._cockpitContactMode === true,
-        filtered: Boolean(filter),
+        filtered: Boolean(filter) || types,
+        types,
         now: Date.now(),
       });
       const shown = Number.isFinite(feed._count) ? feed._count : 0;

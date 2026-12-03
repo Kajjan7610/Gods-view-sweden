@@ -50,22 +50,29 @@ export function createAirlineFilter({ flightState, parts }) {
     /**
      * The Layers row: the category chips and the airline and type filter's
      * own chip and line (categories.js), with the adsb.lol line and, while
-     * the filter names airlines, the airline's chips (controls.js). Those
-     * name the airline and clear it, so the filter's own chip and line stay
-     * only while it names types too; the adsb.lol line, when there is one,
-     * takes the line.
+     * the filter names airlines only, the airline's chips (controls.js).
+     * Those name the airline and clear it, in place of the filter's own
+     * chip and line. With a type filter they would say all the airline's
+     * flights, so they give way, and the filter's own line, which names
+     * airlines and types alike, leads the adsb.lol line: a filter kept from
+     * an earlier visit is always said.
      */
     getRowControls: () => {
       const own = parts.queries.methods.getRowControls();
       const fork = parts.controls.methods.getRowControls();
       if (!fork) return own;
-      const named =
-        fork.chips.length > 0 && !flightState._flightFilter.types.length;
-      const chips = named
+      const airlineChips = flightState._flightFilter.types.length
+        ? []
+        : fork.chips;
+      const chips = airlineChips.length
         ? own.chips.filter((chip) => chip.id !== 'flights-filter-clear')
         : own.chips;
-      const row = { ...own, ...fork, chips: [...chips, ...fork.chips] };
-      if (named && !fork.info) delete row.info;
+      const info = [airlineChips.length ? null : own.info, fork.info]
+        .filter(Boolean)
+        .join(' · ');
+      const row = { ...own, ...fork, chips: [...chips, ...airlineChips] };
+      if (info) row.info = info;
+      else delete row.info;
       return row;
     },
   };

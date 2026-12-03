@@ -844,3 +844,56 @@ test('en: the filtered lines in English', () => {
     /Of 2,513 aircraft read around the view, only the 2,000 nearest the map centre are searched for the airline\./,
   );
 });
+
+// A type filter (categories.js) narrows what is shown as an airline filter
+// does: of the nearest kept, those of its types are searched, not all shown.
+test('en: a type filter in a capped whole view says the nearest were searched, for the filter', () => {
+  setLocale('en');
+  const capped = { count: 300, of: 2000 };
+  const typed = row({
+    count: 12,
+    filtered: true,
+    types: true,
+    quota: view({ capped }),
+  });
+  assert.equal(
+    typed.info,
+    'adsb.lol · whole view · nearest 300 of 2,000 searched',
+  );
+  assert.match(
+    typed.infoTitle,
+    /Of 2,000 aircraft read around the view, the filter searches only the 300 nearest the map centre\./,
+  );
+  assert.doesNotMatch(typed.infoTitle, /are shown|for the airline/);
+  // The layer's row reads the filter from the layer: types alone, or with
+  // an airline, count as filtered.
+  const flightState = {
+    _cockpitContactMode: false,
+    _flightFilter: { airlines: [], types: ['A320'] },
+    feed: {
+      _lastSource: 'adsb.lol',
+      _count: 12,
+      _lastUpdate: Date.now(),
+      _lastQuota: view({ capped }),
+    },
+  };
+  let filter = null;
+  const parts = { airlineFilter: { current: () => filter } };
+  const { getRowControls } = createControls({ flightState, parts }).methods;
+  assert.equal(
+    getRowControls().info,
+    'adsb.lol · whole view · nearest 300 of 2,000 searched',
+  );
+  assert.match(getRowControls().infoTitle, /the filter searches only/);
+  filter = { airlines: 'SAS-SZS-SVS', airline: 'SAS', hidden: 288 };
+  assert.match(getRowControls().infoTitle, /the filter searches only/);
+  // The airline alone: its own words, as before.
+  flightState._flightFilter.types = [];
+  assert.match(getRowControls().infoTitle, /searched for the airline/);
+  // No filter: the nearest kept are the ones shown.
+  filter = null;
+  assert.match(
+    getRowControls().infoTitle,
+    /the 300 nearest the map centre are shown/,
+  );
+});

@@ -2085,6 +2085,7 @@
   "adsb.lol · about {percent} of the view · nearest {count} of {seen} searched": {
     "other": "adsb.lol · 视图约 {percent} · 在 {seen} 架中最近的 {count} 架中查找"
   },
+  "Of {seen} aircraft read around the view, the filter searches only the {count} nearest the map centre.": "在视图周围读取的 {seen} 架飞机中，仅在离地图中心最近的 {count} 架中筛选。",
   "Of {seen} aircraft read around the view, only the {count} nearest the map centre are searched for the airline.": "在视图周围读取的 {seen} 架飞机中，仅在离地图中心最近的 {count} 架中查找该航空公司。",
   "LAST 10 YEARS": "最近 10 年",
   "LAST 2 YEARS": "最近 2 年",

@@ -2116,6 +2116,7 @@
     "many": "adsb.lol · ~{percent} de la vista · {count} más cercanas de {seen} filtradas",
     "other": "adsb.lol · ~{percent} de la vista · {count} más cercanas de {seen} filtradas"
   },
+  "Of {seen} aircraft read around the view, the filter searches only the {count} nearest the map centre.": "De {seen} aeronaves leídas alrededor de la vista, el filtro solo busca entre las {count} más cercanas al centro del mapa.",
   "Of {seen} aircraft read around the view, only the {count} nearest the map centre are searched for the airline.": "De {seen} aeronaves leídas alrededor de la vista, la aerolínea solo se busca entre las {count} más cercanas al centro del mapa.",
   "LAST 10 YEARS": "ÚLTIMOS 10 AÑOS",
   "LAST 2 YEARS": "ÚLTIMOS 2 AÑOS",

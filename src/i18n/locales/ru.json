@@ -2131,6 +2131,7 @@
     "many": "adsb.lol · ок. {percent} вида · поиск среди ближайших {count} из {seen}",
     "other": "adsb.lol · ок. {percent} вида · поиск среди ближайших {count} из {seen}"
   },
+  "Of {seen} aircraft read around the view, the filter searches only the {count} nearest the map centre.": "Из {seen} самолётов, полученных вокруг вида, фильтр ищет только среди {count} ближайших к центру карты.",
   "Of {seen} aircraft read around the view, only the {count} nearest the map centre are searched for the airline.": "Из {seen} самолётов, полученных вокруг вида, авиакомпания ищется только среди {count} ближайших к центру карты.",
   "LAST 10 YEARS": "ЗА 10 ЛЕТ",
   "LAST 2 YEARS": "ЗА 2 ГОДА",

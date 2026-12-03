@@ -2160,6 +2160,7 @@
     "many": "adsb.lol · نحو {percent} من العرض · البحث في أقرب {count} من {seen}",
     "other": "adsb.lol · نحو {percent} من العرض · البحث في أقرب {count} من {seen}"
   },
+  "Of {seen} aircraft read around the view, the filter searches only the {count} nearest the map centre.": "من بين {seen} طائرة قُرئت حول العرض، يبحث المرشح في أقرب {count} إلى وسط الخريطة فقط.",
   "Of {seen} aircraft read around the view, only the {count} nearest the map centre are searched for the airline.": "من بين {seen} طائرة قُرئت حول العرض، يُبحث عن شركة الطيران في أقرب {count} إلى وسط الخريطة فقط.",
   "LAST 10 YEARS": "آخر 10 سنوات",
   "LAST 2 YEARS": "آخر سنتين",

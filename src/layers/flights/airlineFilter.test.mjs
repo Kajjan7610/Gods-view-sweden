@@ -483,15 +483,11 @@ test('Live Flights takes `airlines` beside its own params, and its row names the
   ]);
   assert.equal(row.chips.at(-2).label, 'SAS only · 0 of 0');
   assert.equal(row.info, undefined);
-  // With a type as well, the filter's own chip and line stay.
+  // With a type as well, the filter's own chip and line tell both, and the
+  // airline's chips, which would say all its flights, give way.
   layer.setParams({ types: ['A320'] }, { origin: 'user' });
-  assert.deepEqual(ids(), [
-    ...categories,
-    'flights-filter-clear',
-    'airline-filter',
-    'airline-filter-clear',
-  ]);
-  assert.match(layer.getRowControls().info, /A320/);
+  assert.deepEqual(ids(), [...categories, 'flights-filter-clear']);
+  assert.equal(layer.getRowControls().info, 'Only SAS, SZS, SVS, A320');
   // null is every airline; the type stays.
   layer.setParams({ airlines: null }, { origin: 'user' });
   assert.deepEqual(layer.getParams().airlines, []);
@@ -505,6 +501,38 @@ test('Live Flights takes `airlines` beside its own params, and its row names the
     layer.setParams({ airlines: bad }, { origin: 'user' });
     assert.deepEqual(layer.getParams().airlines, ['SAS'], String(bad));
   }
+});
+
+test('from adsb.lol the row keeps its line, and a type filter is said ahead of it', () => {
+  setLocale('en');
+  const layer = createCivilFlightLayer({
+    source: { label: 'adsb.lol', getSnapshot() {} },
+    services: services(),
+  });
+  const row = () => layer.getRowControls();
+  const ids = () => row().chips.map((chip) => chip.id);
+  const categories = ids();
+  const line = row().info;
+  assert.match(line, /^adsb\.lol · /);
+  // An airline alone: its chips name it, and the line is adsb.lol's.
+  layer.setParams({ airlines: 'SAS-SZS-SVS' }, { origin: 'user' });
+  assert.deepEqual(ids(), [
+    ...categories,
+    'airline-filter',
+    'airline-filter-clear',
+  ]);
+  assert.equal(row().info, line);
+  // A type, kept from an earlier visit or asked by voice, is always said.
+  layer.setParams({ airlines: [], types: ['A320'] }, { origin: 'user' });
+  assert.deepEqual(ids(), [...categories, 'flights-filter-clear']);
+  assert.equal(row().info, `Only A320 · ${line}`);
+  layer.setParams({ airlines: 'SAS-SZS-SVS' }, { origin: 'user' });
+  assert.deepEqual(ids(), [...categories, 'flights-filter-clear']);
+  assert.equal(row().info, `Only SAS, SZS, SVS, A320 · ${line}`);
+  // No filter: the line alone again.
+  layer.setParams({ airlines: [], types: [] }, { origin: 'user' });
+  assert.deepEqual(ids(), categories);
+  assert.equal(row().info, line);
 });
 
 test('Military Flights, handed the same options, takes no `airlines`', () => {

@@ -2100,6 +2100,7 @@
     "one": "adsb.lol · ca {percent} av vyn · sökt bland {count} närmaste av {seen}",
     "other": "adsb.lol · ca {percent} av vyn · sökt bland {count} närmaste av {seen}"
   },
+  "Of {seen} aircraft read around the view, the filter searches only the {count} nearest the map centre.": "Av {seen} plan som lästs runt vyn söker filtret bara bland de {count} som är närmast kartans mitt.",
   "Of {seen} aircraft read around the view, only the {count} nearest the map centre are searched for the airline.": "Av {seen} plan som lästs runt vyn söks flygbolaget bara bland de {count} som är närmast kartans mitt.",
   "LAST 10 YEARS": "SENASTE 10 ÅREN",
   "LAST 2 YEARS": "SENASTE 2 ÅREN",

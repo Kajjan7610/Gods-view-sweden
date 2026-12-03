@@ -2085,6 +2085,7 @@
   "adsb.lol · about {percent} of the view · nearest {count} of {seen} searched": {
     "other": "adsb.lol · 表示範囲の約{percent} · {seen}機中、近い{count}機を検索"
   },
+  "Of {seen} aircraft read around the view, the filter searches only the {count} nearest the map centre.": "表示範囲の周りで取得した{seen}機のうち、地図の中心に近い{count}機の中だけで絞り込んでいます。",
   "Of {seen} aircraft read around the view, only the {count} nearest the map centre are searched for the airline.": "表示範囲の周りで取得した{seen}機のうち、地図の中心に近い{count}機の中だけで航空会社を探しています。",
   "LAST 10 YEARS": "過去10年",
   "LAST 2 YEARS": "過去2年",
