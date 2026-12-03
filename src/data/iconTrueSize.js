@@ -11,6 +11,8 @@
  * drawing and third-party renderers agree to the pixel.
  */
 
+import { smoothstep } from '../geo/vector.js';
+
 /** Smoothing band (CSS px) of the finite-support quadratic smooth-max. */
 export const ICON_SMOOTH_MAX_K_PX = 8;
 
@@ -51,13 +53,6 @@ const WALL_EPOCH_MS = Date.now();
 /** Wall-clock seconds since the shared wall epoch. */
 export function wallClockSeconds(nowMs = Date.now()) {
   return (nowMs - WALL_EPOCH_MS) / 1000;
-}
-
-/** Hermite smoothstep clamped to [0, 1]. */
-function smoothstep(edge0, edge1, x) {
-  if (!(edge1 > edge0)) return x >= edge1 ? 1 : 0;
-  const t = Math.max(0, Math.min(1, (x - edge0) / (edge1 - edge0)));
-  return t * t * (3 - 2 * t);
 }
 
 /**
@@ -259,6 +254,57 @@ export function cssMetersPerPixel(pose, position, viewportHeightCssPx) {
     dx * pose.direction.x + dy * pose.direction.y + dz * pose.direction.z;
   if (!(depth > 0)) return Number.NaN;
   return (2 * depth * Math.tan(pose.fovy / 2)) / viewportHeightCssPx;
+}
+
+/** Screen half-extent, in CSS pixels, of a posed model about its anchor.
+ * The placed frame columns are across, along and up. Project each physical
+ * half-axis onto camera right or up; the fitted bracket has a 2 px margin.
+ */
+function modelBracketHalfExtent(
+  axis,
+  frame,
+  beam,
+  length,
+  verticalHalfExtent,
+  mpp,
+) {
+  const component = (i) =>
+    Math.abs(axis.x * frame[i] + axis.y * frame[i + 1] + axis.z * frame[i + 2]);
+  const halfSpan =
+    (component(0) * beam) / 2 +
+    (component(4) * length) / 2 +
+    component(8) * verticalHalfExtent;
+  return Math.ceil(halfSpan / mpp) + 2;
+}
+
+/** Fit a two-pixel bracket around the across, along and vertical dimensions
+ * of the visual, expressed in the same units as unitsPerPixel.
+ */
+export function sizeOrientedBracket(
+  out,
+  pose,
+  frame,
+  beam,
+  length,
+  verticalHalfExtent,
+  unitsPerPixel,
+) {
+  out.bracketHalfWidth = modelBracketHalfExtent(
+    pose.right,
+    frame,
+    beam,
+    length,
+    verticalHalfExtent,
+    unitsPerPixel,
+  );
+  out.bracketHalfHeight = modelBracketHalfExtent(
+    pose.up,
+    frame,
+    beam,
+    length,
+    verticalHalfExtent,
+    unitsPerPixel,
+  );
 }
 
 /**

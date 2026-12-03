@@ -437,14 +437,11 @@ export function createOrbits({ state: layerState, services, parts, source }) {
   return {
     parseGp,
     propagatePosition,
-    orbitalPeriodSeconds,
     computeOrbitPath,
     getNextIssPass,
     getNextSatellitePass,
     resolveSatelliteForPass,
     scoreSatelliteNameMatch,
-    lookupGpEntries,
-    orbitTrackFromRecord,
     findSatelliteOrbitTrackInTle,
     getSatelliteOrbitTrack,
   };

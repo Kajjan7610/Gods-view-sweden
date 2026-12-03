@@ -22,6 +22,10 @@ const TEXT_ASSIGNMENT = /(?:textContent|innerText)\s*=\s*([^;]{0,400})/gs;
 const STRING_LITERAL = /['"`]([a-z0-9_]{2,})['"`]/g;
 /** A rail or menu item's glyph: `{ icon: 'layers' }`, rendered by `UiIcon`. */
 const ICON_PROPERTY = /\bicon:\s*['"]([a-z0-9_]+)['"]/g;
+/** A view's glyph: `<UiIcon name="flight" />`. */
+const UI_ICON_NAME = /<UiIcon\b[^>]*?\sname="([a-z0-9_]+)"/g;
+/** A view's chosen glyph: `<UiIcon :name="docked ? 'close_fullscreen' : 'open_in_full'" />`. */
+const UI_ICON_BOUND = /<UiIcon\b[^>]*?\s:name="([^"]{0,400})"/g;
 
 /**
  * Files that SHIP markup. Tests assert on markup, they do not render it.
@@ -33,6 +37,7 @@ function sourceFiles(directory = SRC_ROOT) {
   const files = [];
   for (const entry of readdirSync(directory, { withFileTypes: true })) {
     const absolute = path.join(directory, entry.name);
+    if (absolute === path.join(SRC_ROOT, 'testSupport')) continue;
     if (entry.isDirectory()) files.push(...sourceFiles(absolute));
     else if (
       entry.isFile() &&
@@ -72,6 +77,7 @@ function referencedGlyphs() {
     };
     for (const match of source.matchAll(SPAN_TEXT)) add(match[1]);
     for (const match of source.matchAll(ICON_PROPERTY)) add(match[1]);
+    for (const match of source.matchAll(UI_ICON_NAME)) add(match[1]);
     // A template glyph bound to a computed (`{{ entryIcon }}`) is whatever
     // that computed returns.
     for (const [, expression] of source.matchAll(SPAN_MUSTACHE)) {
@@ -88,6 +94,7 @@ function referencedGlyphs() {
     const expressions = [
       ...source.matchAll(TEXT_ASSIGNMENT),
       ...source.matchAll(SPAN_MUSTACHE),
+      ...source.matchAll(UI_ICON_BOUND),
     ];
     for (const match of expressions) {
       const statement = match[1].replaceAll('?.', '.');

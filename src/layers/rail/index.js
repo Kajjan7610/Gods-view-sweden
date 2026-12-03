@@ -20,23 +20,19 @@ import {
 } from './policy.js';
 
 /** One Rail layer's mutable scene state; nothing is module-global. */
-function createState({ services }) {
-  const { setOverlayEntries, setOverlaySourceVisible, clearOverlaySource } =
-    services.overlays;
+function createState() {
   return {
-    _overlayHost: Object.freeze({
-      setEntries: setOverlayEntries,
-      setVisible: setOverlaySourceVisible,
-      clearSource: clearOverlaySource,
-    }),
     _historyBudget: createHistoryBudget(),
     /** The viewer the layer draws on, or null. */
     _viewer: null,
     /** The train icons' draw set, or null. */
     _icons: null,
+    /** Whether the icon set draws views of the trains' cars. */
+    _views: false,
+    /** Whether the icons grow to their trains' true size zoomed in. */
+    _trueSize: false,
     _enabled: false,
     _generation: 0,
-    _cameraChangedAttached: false,
     /** Removes the camera port listener; null when not listening. */
     _cameraChangedOff: null,
     /** Removes the one-shot look after the camera listener's first tick. */
@@ -171,7 +167,7 @@ export function createRailLayer({
     typeof stops?.stopsFor !== 'function'
   )
     throw new TypeError('A rail stops provider needs a stopsFor operation');
-  const state = createState({ services });
+  const state = createState();
   const parts = {};
   const timetable = createRailSchedules({
     source,
@@ -219,7 +215,7 @@ export function createRailLayer({
     };
   };
 
-  return Object.assign(
+  const layer = Object.assign(
     { updateInterval: RAIL_POLL_MS },
     parts.lifecycle.methods,
     parts.controls.methods,
@@ -242,7 +238,7 @@ export function createRailLayer({
           state._selectedAtMs = Date.now();
           parts.selection.selectTrain(key);
         }
-        services.render.governorRequestRender?.('rail-selection');
+        services.render.governorRequestRender('rail-selection');
         return state._selectedKey === key;
       },
       /** Whether the train a card names is the one selected. */
@@ -252,19 +248,17 @@ export function createRailLayer({
       /** Deselect the selected train, as a click on the map does. */
       clearSelection() {
         parts.selection.clearSelection();
-        services.render.governorRequestRender?.('rail-selection');
+        services.render.governorRequestRender('rail-selection');
         return true;
       },
-      /** Test seams: this instance's own state and parts. */
+    },
+  );
+  /** Test seams: this instance's own state and parts. */
+  Object.defineProperty(layer, 'testing', {
+    value: {
       _railStateForTest: () => state,
       _railPartsForTest: () => parts,
     },
-  );
+  });
+  return layer;
 }
-
-export {
-  RAIL_CATEGORY_COLORS,
-  RAIL_POLL_MS,
-  buildRailSelectionCopy,
-  railTrainKey,
-} from './policy.js';

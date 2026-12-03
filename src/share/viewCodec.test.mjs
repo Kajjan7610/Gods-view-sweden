@@ -9,7 +9,7 @@ import {
   optionSpecs,
 } from '../data/layerState.js';
 import { VIEW_FOLLOW_KINDS, VIEW_MAPS, VIEW_STYLES } from '../view/index.js';
-import { HUD_LAYOUTS } from '../hudLayoutPolicy.js';
+import { HUD_LAYOUTS } from '../hudLayouts.js';
 import { ALLOCATION_STRATEGIES } from '../data/detectionPolicy.js';
 import { BLOOM_INTENSITY_DEFAULT, BLOOM_SCALE_VERSION } from '../bloom.js';
 import {
@@ -582,24 +582,24 @@ test('the field registry is well formed and permanent', () => {
     normal: { ...common, styleParams: null },
     retro: {
       ...common,
-      styleParams: { pixelation: 1, distortion: 0, instability: 0.42 },
+      styleParams: { pixelation: 3.5, distortion: 0, instability: 0.42 },
     },
     surveillance: {
       ...common,
       styleParams: {
-        gain: 0.18,
-        bloom: 0.22,
-        scanlineStr: 0.96,
-        pixelation: 1,
+        gain: 0.24,
+        bloom: 0.16,
+        scanlineStr: 0.65,
+        pixelation: 1.5,
       },
     },
     thermal: {
       ...common,
       styleParams: {
-        sensitivity: 0.85,
-        bloom: 0.2,
+        sensitivity: 0.78,
+        bloom: 0.18,
         mode: 0.33,
-        pixelation: 1,
+        pixelation: 1.25,
         palette: 0,
       },
     },
@@ -701,6 +701,28 @@ test('layer sets: absent, explicitly empty and populated stay distinct', () => {
   const all = createDefaultLayerState();
   all.enabledLayerIds = [...REGISTERED_LAYER_IDS];
   assertRoundTrip({ layerState: all });
+});
+
+test('the Flights airline and type filter travels in a link; one without it filters nothing', () => {
+  const filtered = createDefaultLayerState();
+  filtered.enabledLayerIds = ['flights'];
+  filtered.options.flights = {
+    ...filtered.options.flights,
+    airlines: 'DAL-UAL',
+    types: 'A320',
+  };
+  const decoded = decodeOk(encodeShareView({ layerState: filtered })).state
+    .layerState;
+  assert.equal(decoded.options.flights.airlines, 'DAL-UAL');
+  assert.equal(decoded.options.flights.types, 'A320');
+  // A link written before the filter (or with none) carries neither key:
+  // it reads as no filter, whatever was set before it was opened.
+  const plain = createDefaultLayerState();
+  plain.enabledLayerIds = ['flights'];
+  const older = decodeOk(encodeShareView({ layerState: plain })).state
+    .layerState;
+  assert.equal(older.options.flights.airlines, '');
+  assert.equal(older.options.flights.types, '');
 });
 
 test('panels: only differences from the frozen layout are written', () => {
@@ -1445,45 +1467,44 @@ test('air-quality compact links retain the view and open on the US AQI by defaul
   }
 });
 
-// Swedish fork: the Live Flights airline filter is text under its owner,
-// and a link without it, every older one too, shows every airline.
-test('the Live Flights airline filter round-trips in a compact link; absent it is every airline', () => {
-  assert.equal(SHARE_VIEW_LAYER_OPTION_ABSENT.flights.airlines, null);
-  const layerState = createDefaultLayerState();
-  layerState.enabledLayerIds = ['flights'];
-  const without = payloadBytes(assertRoundTrip({ layerState }));
-  layerState.options.flights.airlines = 'SAS-SZS-SVS';
-  const hash = assertRoundTrip({ layerState });
-  assert.equal(
-    decodeOk(hash).state.layerState.options.flights.airlines,
-    'SAS-SZS-SVS',
-  );
-  const bytes = payloadBytes(hash);
-  const text = [...'SAS-SZS-SVS'].map((char) => char.charCodeAt(0));
-  assert.ok(
-    bytes.some((_, at) => text.every((code, k) => bytes[at + k] === code)),
-    'written as its designators',
-  );
-  assert.ok(bytes.length > without.length);
-  // A value that is no filter is an unknown option, and no filter.
-  const writer = new WireWriter();
-  writer.bytes.push(1);
+// Swedish fork: the search box's airline filter is the Flights layer's own
+// `airlines` (token c). A compact link from before the category toggles kept
+// it as text under token a, which `airliners` holds now as a number; such a
+// link still opens with that filter (legacyAirlineFilter in layerState.js).
+test('an older compact link’s airline filter under token a opens with that filter', () => {
+  assert.equal(SHARE_VIEW_LAYER_OPTION_ABSENT.flights.airlines, '');
   const flights = layerTokenNumber('f');
-  const enabled = new Array(Math.floor(flights / 8) + 1).fill(0);
-  enabled[Math.floor(flights / 8)] = 1 << (flights % 8);
-  writer.bytesField(10, enabled);
-  const option = LAYER_STATE_TOKEN_ALPHABET.indexOf('a');
-  const bad = [...'sas-szs'].map((char) => char.charCodeAt(0));
-  const blob = new WireWriter()
-    .varint(flights)
-    .varint(option * 2 + 1)
-    .varint(bad.length);
-  blob.bytes.push(...bad);
-  writer.bytesField(11, blob.finish());
-  const result = decodeOk(hashOf(writer.finish()));
-  assert.deepEqual(result.state.layerState.enabledLayerIds, ['flights']);
-  assert.equal(result.state.layerState.options.flights.airlines, null);
-  assert.deepEqual(result.unknownFields, [
+  /** A compact link with Flights on and one text option of its own. */
+  const linkWith = (token, text) => {
+    const writer = new WireWriter();
+    writer.bytes.push(1);
+    const enabled = new Array(Math.floor(flights / 8) + 1).fill(0);
+    enabled[Math.floor(flights / 8)] = 1 << (flights % 8);
+    writer.bytesField(10, enabled);
+    const option = LAYER_STATE_TOKEN_ALPHABET.indexOf(token);
+    const bytes = [...text].map((char) => char.charCodeAt(0));
+    const blob = new WireWriter()
+      .varint(flights)
+      .varint(option * 2 + 1)
+      .varint(bytes.length);
+    blob.bytes.push(...bytes);
+    writer.bytesField(11, blob.finish());
+    return { result: decodeOk(hashOf(writer.finish())), option };
+  };
+  const { result: legacy } = linkWith('a', 'SAS-SZS-SVS');
+  assert.deepEqual(legacy.state.layerState.enabledLayerIds, ['flights']);
+  assert.equal(legacy.state.layerState.options.flights.airlines, 'SAS-SZS-SVS');
+  assert.equal(legacy.state.layerState.options.flights.airliners, true);
+  assert.equal('unknownFields' in legacy, false, 'nothing read as unknown');
+  // Written again, it is the filter's own option.
+  const again = decodeOk(
+    assertRoundTrip({ layerState: legacy.state.layerState }),
+  );
+  assert.equal(again.state.layerState.options.flights.airlines, 'SAS-SZS-SVS');
+  // A value that is no filter is an unknown option, and no filter.
+  const { result: bad, option } = linkWith('a', 'sas-szs');
+  assert.equal(bad.state.layerState.options.flights.airlines, '');
+  assert.deepEqual(bad.unknownFields, [
     { scope: 'layer-option', code: `${flights}.${option}` },
   ]);
 });

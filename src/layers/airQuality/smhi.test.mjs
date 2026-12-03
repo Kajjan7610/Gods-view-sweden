@@ -451,7 +451,7 @@ test('the app’s air quality needs no key for Sweden; only OpenAQ asks for one'
     controls.summary.lines.map((line) => line.text),
     ['OpenAQ: add a key in Provider Settings'],
   );
-  assert.match(controls.summary.detail, /^SMHI · updated /);
+  assert.match(controls.summary.detail, /^SMHI · Updated /);
   assert.equal(controls.summary.coverage, 'Sweden · SMHI');
   // OpenAQ answered that it has no key: the row names the network that did.
   assert.equal(stats.source, 'SMHI · Sweden');

@@ -1,4 +1,5 @@
 import { ensureGeoidReady, geoidHeight } from '../data/geoid.js';
+import { FIXED_INDEX_LIMIT_DEG, fixedIndex } from './fixedIndex.js';
 
 /** Default live-entry ceiling for the in-memory cache (see CACHE_MAX_ENTRIES). */
 export const DEFAULT_MAX_CACHE_ENTRIES = 20_000;
@@ -73,38 +74,23 @@ export function createTerrainHeights({
   if (typeof source?.getHeights !== 'function')
     throw new TypeError('Terrain heights require a source');
   signal?.throwIfAborted();
-  // src/data/terrainHeights.js — batched, cached client terrain-height resolver
-  // (docs/plans/2026-07-05-entity-height-datum-fix.md Task 3).
-  //
   // Resolves ELLIPSOIDAL ground height per (lat, lon) via the server-side
-  // `/api/terrain/heights` proxy (Task 2 — Re:Earth `heights.json`, disk-cached,
+  // `/api/terrain/heights` proxy (Re:Earth `heights.json`, disk-cached,
   // serve-stale). When the proxy is unreachable (or errors) AND the point isn't
   // already warm in this module's in-memory cache, falls back to bundled-geoid
-  // math (Task 1, `src/data/geoid.js`):
+  // math (`src/data/geoid.js`):
   //
   //   sourceOrthometricM (if finite) + geoidHeight(lat, lon)  → source:'geoid-fallback'
   //   else geoidHeight(lat, lon) alone (H≈0 "at the geoid/coast" prior) → source:'geoid-fallback'
   //
-  // Two things learned building the Task 2 proxy (see its report, and the
-  // ledger's T2 entry) that this module builds in:
-  //
-  //   1. The proxy's GET has a Node http header-size ceiling — empirically a
-  //      single request much past ~700-1500 points (depending on coordinate
-  //      precision) risks a raw socket-level 431 *before* the proxy's own
-  //      request handler runs. So every network request this module issues is
-  //      chunked at CHUNK_SIZE (64 points), well under that ceiling, and
-  //      chunks are sent SEQUENTIALLY (not in parallel) to keep this client
-  //      well-behaved against a single dev-server proxy. (Swedish fork: across
-  //      every caller of the service, paced; see REQUEST_GAP_MS.)
-  //   2. The proxy's disk cache is keyed by the raw `points` query string, with
-  //      no eviction — so a client that varies coordinate precision or point
-  //      order defeats the warm cache and grows the cache file unbounded. This
-  //      module rounds every coordinate to 5 decimal places (~1.1 m of
-  //      precision at the equator — comfortably tighter than any of this app's
-  //      placement needs) BOTH for its own in-memory cache key AND for the
-  //      points string sent to the proxy, so repeated calls (including calls
-  //      from a fresh page load, a different camera batch, etc.) consistently
-  //      hit the same warm proxy cache entry.
+  // Two constraints of the proxy shape these requests:
+  // 1. A long GET can exceed Node's header-size ceiling before the request
+  //    handler runs. Send chunks of CHUNK_SIZE (64 points) sequentially
+  //    (Swedish fork: across every caller of the service, paced; see
+  //    REQUEST_GAP_MS).
+  // 2. The disk cache keys on the raw points query string and has no
+  //    eviction. Round coordinates to five decimal places (~1.1 m) for both
+  //    the in-memory key and the query so repeat requests share entries.
 
   /** Max points per outgoing request to `/api/terrain/heights` (see file header, point 1). */
   // Match the server's upstream batch so sequential upstream work also fits
@@ -135,15 +121,35 @@ export function createTerrainHeights({
       : DEFAULT_MAX_CACHE_ENTRIES;
 
   /**
-   * In-memory cache: `"lat.toFixed(5),lon.toFixed(5)"` -> `{ellipsoid, source}`.
-   * Module-scoped (not exported) — the only reads are through
-   * `cachedEllipsoidalGround` and the internal lookup in
-   * `resolveEllipsoidalGround`. Bounded at CACHE_MAX_ENTRIES; write through
-   * `cacheStore` and read a consumer-facing hit through `cacheTouch` so the
-   * eviction order stays least-recently-used.
-   * @type {Map<string, {ellipsoid: number, source: 'reearth'|'geoid-fallback', retryAt?: number}>}
+   * Rounded coordinate -> entry, keyed by `readKey(lat, lon)`. Write through
+   * `cacheStore` and read hits through `cacheTouch` to keep eviction
+   * least-recently-used.
+   * @type {Map<number|string, {ellipsoid: number, source: 'reearth'|'geoid-fallback', retryAt?: number}>}
    */
   const cache = new Map();
+
+  /** 5-decimal indices at or past this do not pack into one integer. */
+  const CELL_INDEX_LIMIT = FIXED_INDEX_LIMIT_DEG * 1e5;
+
+  /**
+   * The `cache` key of a coordinate: the two 5-decimal indices of its
+   * `cacheKey` text packed into one integer (below 2^53), or that text where
+   * an index is out of range. The Map treats an index of -0 as 0, so
+   * "-0.00000" and "0.00000", the same point, share an entry.
+   * @param {number} lat
+   * @param {number} lon
+   * @returns {number|string}
+   */
+  function readKey(lat, lon) {
+    const latIndex = fixedIndex(lat, 5);
+    const lonIndex = fixedIndex(lon, 5);
+    if (
+      !(Math.abs(latIndex) < CELL_INDEX_LIMIT) ||
+      !(Math.abs(lonIndex) < CELL_INDEX_LIMIT)
+    )
+      return cacheKey(lat, lon);
+    return latIndex * 1e8 + lonIndex;
+  }
 
   /**
    * Store an entry and drop the coldest ones once past the cap. `Map` iterates
@@ -154,7 +160,7 @@ export function createTerrainHeights({
    * spatial: a session comes back to cells near where it already was, so the
    * cell it is parked on must not be evicted merely for having been resolved
    * early.
-   * @param {string} key
+   * @param {number|string} key
    * @param {{ellipsoid: number, source: 'reearth'|'geoid-fallback', retryAt?: number}} entry
    */
   function cacheStore(key, entry) {
@@ -170,7 +176,7 @@ export function createTerrainHeights({
   /**
    * Read an entry and promote it to newest, so a coordinate a consumer keeps
    * asking about survives eviction. Returns undefined on a miss.
-   * @param {string} key
+   * @param {number|string} key
    * @returns {{ellipsoid: number, source: 'reearth'|'geoid-fallback', retryAt?: number}|undefined}
    */
   function cacheTouch(key) {
@@ -182,8 +188,8 @@ export function createTerrainHeights({
   }
 
   /**
-   * Builds the rounded cache key shared between the in-memory cache and the
-   * `points` string sent to the proxy (see file header, point 2).
+   * The 5-decimal text sent to the proxy in `points` (see file header,
+   * point 2); `readKey` turns the same rounding into the `cache` key.
    * @param {number} lat
    * @param {number} lon
    * @returns {string}
@@ -201,24 +207,20 @@ export function createTerrainHeights({
    * @returns {number|null}
    */
   function cachedEllipsoidalGround(lat, lon) {
-    const entry = cacheTouch(cacheKey(lat, lon));
+    const entry = cacheTouch(readKey(lat, lon));
     return entry ? entry.ellipsoid : null;
   }
 
   /**
-   * Field-test round 5 (2026-07-06, the "sea-level poison"): like
-   * cachedEllipsoidalGround but returns null for geoid-FALLBACK entries —
-   * only a real Re:Earth value counts. A fallback (cached when the proxy
-   * failed mid-burst) is the geoid surface, which at Austin sits ~165 m below
-   * the airport: floors built on it sank every sprite/trail, and the mesh
-   * sampler's sanity gate rejected REAL surface samples against it. Floor
-   * consumers read THIS; the plain read stays for display-only consumers.
+   * Like cachedEllipsoidalGround, but only a real Re:Earth value counts. A geoid fallback
+   * can sit far below the ground, sinking floors and making the mesh gate reject real
+   * samples. Display-only consumers can use the plain read.
    * @param {number} lat
    * @param {number} lon
    * @returns {number|null}
    */
   function cachedRealEllipsoidalGround(lat, lon) {
-    const entry = cacheTouch(cacheKey(lat, lon));
+    const entry = cacheTouch(readKey(lat, lon));
     return entry && entry.source === 'reearth' ? entry.ellipsoid : null;
   }
 
@@ -232,25 +234,21 @@ export function createTerrainHeights({
    * @returns {Promise<Map<string, number>>} key -> ellipsoid height (m)
    */
   async function fetchChunk(chunk, requestSignal) {
-    // lon,lat order (matches the proxy's documented `points=lon,lat;…` contract
-    // and Task 2's implementation). Swedish fork: `requestSignal` carries the
-    // 30-second request timeout, on the queue's own timers (see `pump`).
+    // The proxy expects points in lon,lat order. Swedish fork:
+    // `requestSignal` carries the 30-second request timeout, on the queue's
+    // own timers (see `pump`).
     const results = await source.getHeights(chunk, { signal: requestSignal });
-    const body = { results };
-    if (!Array.isArray(body?.results))
+    if (!Array.isArray(results))
       throw new Error('malformed terrain heights response (no results array)');
-    if (body.results.length !== chunk.length) {
+    if (results.length !== chunk.length) {
       throw new Error(
-        `terrain heights response length mismatch (expected ${chunk.length}, got ${body.results.length})`,
+        `terrain heights response length mismatch (expected ${chunk.length}, got ${results.length})`,
       );
     }
     const out = new Map();
-    // The proxy is documented to preserve input order (Task 2 report verifies
-    // this against the live upstream), so map positionally rather than trust
-    // the response's own lon/lat fields to re-match — those are also present
-    // for callers who want them, but this module doesn't need them.
+    // The proxy preserves input order, so map positionally.
     for (let i = 0; i < chunk.length; i += 1) {
-      const ellipsoid = body.results[i]?.ellipsoid;
+      const ellipsoid = results[i]?.ellipsoid;
       if (!Number.isFinite(ellipsoid))
         throw new Error(`non-finite ellipsoid height at index ${i}`);
       out.set(chunk[i].key, ellipsoid);
@@ -259,8 +257,8 @@ export function createTerrainHeights({
   }
 
   /**
-   * Computes the geoid-fallback ellipsoidal height for one point per the
-   * brief's fallback chain: `sourceOrthometricM + geoidHeight` when a finite
+   * Computes the geoid-fallback ellipsoidal height by the fallback chain:
+   * `sourceOrthometricM + geoidHeight` when a finite
    * orthometric source height is available, else `geoidHeight` alone (treats
    * the point as if it were at the geoid, i.e. H≈0 — a coast-level prior).
    * Assumes `ensureGeoidReady()` has already resolved.
@@ -276,11 +274,13 @@ export function createTerrainHeights({
 
   // Swedish fork: the request queue (see REQUEST_GAP_MS at the top).
   /**
-   * Points asked for and not answered yet, by cache key. `holds` counts the
-   * callers still waiting for the point, `sent`/`sentAt` mark it in a request,
-   * and `answer` settles `promise` with the real height, null for none (a
-   * stand-in is due), or undefined when a successful answer left it out.
-   * @type {Map<string, {key: string, lat: number, lon: number, holds: number,
+   * Points asked for and not answered yet, by cache slot (`readKey`); `key`
+   * is the text sent for the point. `holds` counts the callers still waiting
+   * for the point, `sent`/`sentAt` mark it in a request, and `answer`
+   * settles `promise` with the real height, null for none (a stand-in is
+   * due), or undefined when a successful answer left it out.
+   * @type {Map<number|string, {key: string, slot: number|string, lat: number,
+   *   lon: number, holds: number,
    *   sent: boolean, sentAt?: number,
    *   answer: (height: number|null|undefined) => void,
    *   promise: Promise<number|null|undefined>}>}
@@ -304,7 +304,7 @@ export function createTerrainHeights({
   let pumpTimer = null;
 
   /** Whether a point still waits to be put in a request. */
-  const unsent = (point) => !point.sent && waiting.get(point.key) === point;
+  const unsent = (point) => !point.sent && waiting.get(point.slot) === point;
 
   /**
    * Whether the route takes the coordinate as sent (5 decimals): finite, and
@@ -315,16 +315,22 @@ export function createTerrainHeights({
     Math.abs(Number(item.lat?.toFixed?.(5))) <= 90 &&
     Math.abs(Number(item.lon?.toFixed?.(5))) <= 180;
 
-  /** The waiting point for a cache key, made when nobody asked for it yet. */
+  /** The waiting point for a cache slot, made when nobody asked for it yet. */
   function want(item) {
-    let point = waiting.get(item.key);
+    let point = waiting.get(item.slot);
     if (!point) {
-      point = { key: item.key, lat: item.lat, lon: item.lon, holds: 0 };
+      point = {
+        key: item.key,
+        slot: item.slot,
+        lat: item.lat,
+        lon: item.lon,
+        holds: 0,
+      };
       point.sent = false;
       point.promise = new Promise((resolve) => {
         point.answer = resolve;
       });
-      waiting.set(item.key, point);
+      waiting.set(item.slot, point);
       unsentCount += 1;
     }
     point.holds += 1;
@@ -333,8 +339,8 @@ export function createTerrainHeights({
 
   /** Settle a point for everyone waiting for it, unless it was dropped. */
   function settle(point, height) {
-    if (waiting.get(point.key) !== point) return;
-    waiting.delete(point.key);
+    if (waiting.get(point.slot) !== point) return;
+    waiting.delete(point.slot);
     point.answer(height);
   }
 
@@ -444,9 +450,9 @@ export function createTerrainHeights({
       const ellipsoid = resolved
         ? resolved.get(point.key)
         : partial[index]?.ellipsoid;
-      // Round 6 (below): only a FINITE value is cached as 'reearth'.
+      // Only a finite value is cached as 'reearth'.
       if (Number.isFinite(ellipsoid)) {
-        cacheStore(point.key, { ellipsoid, source: 'reearth' });
+        cacheStore(point.slot, { ellipsoid, source: 'reearth' });
         settle(point, ellipsoid);
       } else settle(point, resolved ? undefined : null);
     });
@@ -486,7 +492,7 @@ export function createTerrainHeights({
     for (const point of points) {
       point.holds -= 1;
       if (point.holds <= 0 && unsent(point)) {
-        waiting.delete(point.key);
+        waiting.delete(point.slot);
         unsentCount -= 1;
       }
     }
@@ -496,7 +502,7 @@ export function createTerrainHeights({
       flight.points.every((point) => point.holds <= 0)
     ) {
       for (const point of flight.points)
-        if (waiting.get(point.key) === point) waiting.delete(point.key);
+        if (waiting.get(point.slot) === point) waiting.delete(point.slot);
       flight.controller.abort();
     }
     if (unsentCount <= 0 && pumpTimer !== null) {
@@ -597,48 +603,50 @@ export function createTerrainHeights({
     requestSignal?.throwIfAborted();
     if (!Array.isArray(coords) || coords.length === 0) return [];
 
-    // Build the per-input work list (key + original index) up front so the
-    // final assembly can map back positionally regardless of how many inputs
-    // shared a cache key or a chunk.
-    const work = coords.map((c, index) => ({
-      index,
-      lat: c.lat,
-      lon: c.lon,
-      sourceOrthometricM: c.sourceOrthometricM,
-      key: cacheKey(c.lat, c.lon),
-    }));
+    // Build the per-input work list up front so the final assembly can map
+    // back positionally regardless of how many inputs shared a cache key or a
+    // chunk. `slot` keys `cache` and dedupes requests; `key` is the proxy text,
+    // sent for the first point of a slot.
+    const work = coords.map((c, index) => {
+      const key = cacheKey(c.lat, c.lon);
+      return {
+        index,
+        lat: c.lat,
+        lon: c.lon,
+        sourceOrthometricM: c.sourceOrthometricM,
+        key,
+        slot: readKey(c.lat, c.lon),
+      };
+    });
 
-    // Points not yet warm in the cache, deduplicated by key (multiple inputs —
+    // Points not yet warm in the cache, deduplicated by slot (multiple inputs —
     // even within the same call — naming the same rounded coordinate should
-    // only ever hit the network once). Round 5: a geoid-FALLBACK entry does
-    // NOT count as permanently warm — it was cached when the proxy failed
-    // mid-burst and (at elevated terrain) is a sea-level poison that sank every
-    // floor built on it. Give failed keys a short cooldown before re-requesting
-    // so warm consumers do not hammer a failing proxy; after it expires, a
-    // successful response replaces the fallback entry and clears the path.
+    // only ever hit the network once). A geoid fallback waits
+    // GEOID_FALLBACK_COOLDOWN_MS before retrying, so warm reads do not hammer a
+    // failing proxy. A successful response replaces it.
     const uncached = [];
-    const seenKeys = new Set();
+    const seenSlots = new Set();
     const now = Date.now();
     // What this call resolved or found warm, so the assembly below can report a
     // point even if a later chunk's writes pushed it past CACHE_MAX_ENTRIES.
-    // Without it a batch big enough to evict its own entries would report
-    // points as unresolved that it had in fact resolved.
+    // Without it a batch big enough to evict its own entries would lose points
+    // it had resolved.
     const resolvedThisCall = new Map();
     for (const item of work) {
-      const entry = cacheTouch(item.key);
+      const entry = cacheTouch(item.slot);
       const fallbackCooling =
         entry?.source === 'geoid-fallback' &&
         Number.isFinite(entry.retryAt) &&
         now < entry.retryAt;
       if ((entry && entry.source === 'reearth') || fallbackCooling) {
-        resolvedThisCall.set(item.key, entry);
+        resolvedThisCall.set(item.slot, entry);
         continue;
       }
       // Swedish fork: one coordinate the route refuses would fail the request
       // it shares with others' points; it stays unresolved instead.
       if (!routeTakes(item)) continue;
-      if (seenKeys.has(item.key)) continue;
-      seenKeys.add(item.key);
+      if (seenSlots.has(item.slot)) continue;
+      seenSlots.add(item.slot);
       uncached.push(item);
     }
 
@@ -659,15 +667,11 @@ export function createTerrainHeights({
     const fallback = [];
     uncached.forEach((item, index) => {
       const ellipsoid = heights[index];
-      // Round 6: only a FINITE value may be cached as 'reearth'. A point
-      // the upstream response omitted used to cache {ellipsoid: undefined,
-      // source: 'reearth'} — permanently "warm" yet empty, so its floor
-      // read null forever and every later warm skipped it (ATL verify:
-      // one contact frozen at the geoid while its neighbors resolved).
-      // An omitted point (undefined) now caches nothing and retries on the
+      // Only a finite value counts as 'reearth': a point a successful
+      // answer left out (undefined) caches nothing and is asked again on the
       // next warm.
       if (Number.isFinite(ellipsoid))
-        resolvedThisCall.set(item.key, { ellipsoid, source: 'reearth' });
+        resolvedThisCall.set(item.slot, { ellipsoid, source: 'reearth' });
       else if (ellipsoid === null) fallback.push(item);
     });
     if (fallback.length) {
@@ -683,9 +687,9 @@ export function createTerrainHeights({
       requestSignal?.throwIfAborted();
       for (const item of fallback) {
         // Swedish fork: a real height that landed meanwhile is kept.
-        const landed = cache.get(item.key);
+        const landed = cache.get(item.slot);
         if (landed?.source === 'reearth') {
-          resolvedThisCall.set(item.key, landed);
+          resolvedThisCall.set(item.slot, landed);
           continue;
         }
         const ellipsoid = geoidFallback(
@@ -698,16 +702,17 @@ export function createTerrainHeights({
           source: 'geoid-fallback',
           retryAt: Date.now() + GEOID_FALLBACK_COOLDOWN_MS,
         };
-        resolvedThisCall.set(item.key, entry);
-        cacheStore(item.key, entry);
+        resolvedThisCall.set(item.slot, entry);
+        cacheStore(item.slot, entry);
       }
     }
 
-    // Assemble the output in the original input order from the cache. A point
-    // the upstream omitted has NO entry (round 6 — deliberately uncached so it
-    // retries later): report it unresolved instead of throwing.
+    // Every point is in `resolvedThisCall`: warm, fetched, partial or geoid
+    // fallback. One non-finite height in a 200 response sends the whole chunk
+    // (up to 64 points) to the geoid fallback. Swedish fork: a coordinate the
+    // route refuses is never asked, and reads unresolved.
     return work.map((item) => {
-      const entry = cache.get(item.key) || resolvedThisCall.get(item.key);
+      const entry = cache.get(item.slot) || resolvedThisCall.get(item.slot);
       return entry
         ? { ellipsoid: entry.ellipsoid, source: entry.source }
         : { ellipsoid: null, source: 'unresolved' };

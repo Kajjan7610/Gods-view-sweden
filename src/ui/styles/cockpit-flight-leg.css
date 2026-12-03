@@ -1,6 +1,8 @@
 /* ── The cockpit's Swedavia card (Swedish fork) ─────────────────────────
-   Under the flight plan in the briefing window, in the cockpit's own card
-   style; on phones (where that window is hidden) a strip under VIEW/RADIO. */
+   At the top of the briefing window, in the cockpit's own card style: under
+   the flight plan while that stays there (it moves to the Contact card
+   while that shows); on phones (where that window is hidden) a strip under
+   VIEW/RADIO. */
 .cockpit-flight-leg {
   display: grid;
   gap: 6px;

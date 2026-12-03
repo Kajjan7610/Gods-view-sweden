@@ -1,8 +1,10 @@
 <script setup>
-import { reactive } from 'vue';
+import { onBeforeUpdate, reactive } from 'vue';
 import { t } from '../../i18n/index.js';
+import { retainedRowPanelId } from './rowPanelPlacement.js';
 import RailChips from '../rail/RailChips.vue';
 import RailRowList from '../rail/RailRowList.vue';
+import RowPanel from './RowPanel.vue';
 import RowRange from './RowRange.vue';
 import RowSlider from './RowSlider.vue';
 import RowSwitch from './RowSwitch.vue';
@@ -14,10 +16,11 @@ import { vClassToggle } from '../rail/classToggle.js';
 // The data layer rows under their group headings. LayerPanel presents every
 // value; clicks reach it with the layer id, and it re-reads the live
 // descriptor before acting.
-defineProps({
+const props = defineProps({
   items: { type: Array, required: true },
   filtered: Set,
   onToggle: { type: Function, default: () => {} },
+  onPin: { type: Function, default: () => {} },
   onChip: { type: Function, default: () => {} },
   onListItem: { type: Function, default: () => {} },
   onSlider: { type: Function, default: () => {} },
@@ -27,6 +30,30 @@ defineProps({
 // Which rows show their sources; kept here, so a repaint leaves them open.
 const open = reactive(new Set());
 const toggleSources = (id) => (open.has(id) ? open.delete(id) : open.add(id));
+
+function rowPanel(item) {
+  return (
+    retainedRowPanelId(item.id) ||
+    (item.controls?.hidden ? null : item.controls?.panel)
+  );
+}
+
+// Turning off a layer or losing a provider key can remove the focused control.
+onBeforeUpdate(() => {
+  const focused = globalThis.document?.activeElement;
+  const row = focused?.closest('.data-toggle-controls')?.parentElement;
+  if (!row) return;
+  const item = props.items.find((entry) => entry.id === row.dataset.layerId);
+  const sliderId = focused.dataset.sliderId;
+  if (
+    item &&
+    !props.filtered?.has(item.key) &&
+    (!item.controls ||
+      item.controls.hidden ||
+      (sliderId && sliderId !== item.controls.slider?.id))
+  )
+    row.querySelector('.data-toggle-btn')?.focus({ preventScroll: true });
+});
 </script>
 
 <template>
@@ -54,6 +81,13 @@ const toggleSources = (id) => (open.has(id) ? open.delete(id) : open.add(id));
           ><span class="data-icon" aria-hidden="true">{{ item.icon }}</span
           ><RowText class="data-name" :text="item.name" /></div
         ><div class="data-toggle-right"
+          ><UiButton
+            v-if="item.auto"
+            class="data-auto-chip"
+            :title="item.auto.title"
+            :aria-label="item.auto.title"
+            @click="onPin(item.id)"
+            >{{ item.auto.text }}</UiButton
           ><RowText
             v-if="item.count"
             :class="['data-count', { 'data-count-empty': item.count.empty }]"
@@ -109,6 +143,7 @@ const toggleSources = (id) => (open.has(id) ? open.delete(id) : open.add(id));
             :on-select="(optionId) => onChip(item.id, optionId)"
           /><RowSlider
             v-if="item.controls.slider"
+            :key="item.controls.slider.id"
             :slider="item.controls.slider"
             :on-input="
               (value) => onSlider(item.id, item.controls.slider.id, value)
@@ -136,11 +171,19 @@ const toggleSources = (id) => (open.has(id) ? open.delete(id) : open.add(id));
             :title="item.controls.info.title"
             :hidden="!item.controls.info.text"
             >{{ item.controls.info.text }}</div
+          ><div
+            v-if="item.controls.alert != null"
+            class="data-toggle-controls-info data-toggle-controls-alert"
+            role="status"
+            >{{ item.controls.alert }}</div
           ></div
-        ><RailRowList
-          :list="item.controls.list"
-          :on-select="
-            (entry) => onListItem(item.id, entry.id)
-          " /></template></div
+        ></template
+      ><RowPanel
+        v-if="rowPanel(item)"
+        :key="`${item.id}:${rowPanel(item)}`"
+        :element-id="rowPanel(item)" /><RailRowList
+        v-if="item.controls"
+        :list="item.controls.list"
+        :on-select="(entry) => onListItem(item.id, entry.id)" /></div
   ></template>
 </template>

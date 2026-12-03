@@ -71,6 +71,36 @@ test('a link around some of the words keeps those words as the linked ones', () 
   ]);
 });
 
+// Swedish fork: a no-break space keeps the words either side of it on one
+// line on screen (Esri's "Powered by Esri · Source: …", maps/attribution.js).
+test('a no-break space is kept, other white space still reads as one space', () => {
+  const NO_BREAK = '\u00a0';
+  const credit = creditFromMarkup(
+    `<a href="https://www.esri.com">Powered by Esri</a>${NO_BREAK}· Source:\n  Esri,\tVantor`,
+  );
+  assert.deepEqual(credit, {
+    text: `Powered by Esri${NO_BREAK}· Source: Esri, Vantor`,
+    href: 'https://www.esri.com',
+    linkText: 'Powered by Esri',
+  });
+  assert.deepEqual(splitLink(credit), [
+    '',
+    'Powered by Esri',
+    `${NO_BREAK}· Source: Esri, Vantor`,
+  ]);
+  // As a number reference too; linked words keep it, so they are still found.
+  assert.deepEqual(
+    creditFromMarkup(
+      '© <a href="https://example.com/">Example&#160;Maps</a>  contributors',
+    ),
+    {
+      text: `© Example${NO_BREAK}Maps contributors`,
+      href: 'https://example.com/',
+      linkText: `Example${NO_BREAK}Maps`,
+    },
+  );
+});
+
 test('a link around all of the words needs no linked words', () => {
   const credit = creditFromMarkup('<a href="https://example.com/">Example</a>');
   assert.equal(credit.linkText, undefined);

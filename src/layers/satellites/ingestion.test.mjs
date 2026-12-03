@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createGpSatrecCache, parseGpCsv } from '../../sources/gp.js';
+import {
+  createGpSatrecCache,
+  gpCosparId,
+  parseGpCsv,
+} from '../../sources/gp.js';
 import { gpCsv } from '../../testSupport/gpFixtures.mjs';
 import {
   CELESTRAK_READS_AT_ONCE,
@@ -724,4 +728,52 @@ test('a failed imaging-sensor pack is warned about, as the UCS pack is', async (
     'the failure is not swallowed',
   );
   assert.equal(state._catalog.get(40115).sensor, null, 'base zoom steps');
+});
+
+test('treats an already-active Satellite catalog mode as idempotent', () => {
+  const { satelliteCatalogModeChanged } = createControls({
+    state: {},
+    services: { layerState: {} },
+    parts: {},
+  });
+  assert.equal(satelliteCatalogModeChanged('dense', 'dense'), false);
+  assert.equal(satelliteCatalogModeChanged('core', 'core'), false);
+  assert.equal(satelliteCatalogModeChanged('core', 'dense'), true);
+  assert.equal(satelliteCatalogModeChanged('dense', 'core'), true);
+  assert.equal(satelliteCatalogModeChanged('core', undefined), false);
+});
+
+// The ISS's elements as a CelesTrak GP row, with name, catalog number and
+// designator swapped per satellite. Swedish fork: upstream's OMM JSON test,
+// on the CSV the proxy fetches.
+const designated = (name, norad, objectId) => ({
+  ...satellite(name, norad),
+  OBJECT_ID: objectId,
+});
+
+test('GP rows keep their own groups, launch year and COSPAR ID', async (t) => {
+  t.mock.method(console, 'log', () => {});
+  t.mock.method(console, 'warn', () => {});
+  // Names no pattern knows, no UCS record and no SATCAT: only the groups
+  // each object came in decide its class.
+  const imager = designated('ZZ TESTSAT', 100001, '2026-233A');
+  const navsat = designated('QQ TESTSAT', 50002, '2019-011B');
+  const { state, update } = ingestionFor((path) =>
+    path === 'visual' || path === 'resource'
+      ? gpCsv(imager)
+      : path === 'gps-ops'
+        ? gpCsv(navsat)
+        : gpCsv(),
+  );
+  await update();
+  const first = state._catalog.get(100001);
+  assert.deepEqual(first.groups, ['visual', 'resource']);
+  assert.equal(first.satelliteClass, 'imaging');
+  assert.equal(first.launchYear, 2026);
+  // Read from its row when asked (records.js, cockpitSubject.js).
+  assert.equal(gpCosparId(first.gp), '2026-233A');
+  const second = state._catalog.get(50002);
+  assert.deepEqual(second.groups, ['gps-ops']);
+  assert.equal(second.satelliteClass, 'telecom');
+  assert.equal(second.launchYear, 2019);
 });

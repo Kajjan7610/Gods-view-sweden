@@ -8,7 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createPinia } from 'pinia';
 import { createApp, defineComponent, h, nextTick } from 'vue';
-import { DataLayerManager } from '../data/manager.js';
+import { DataLayerManager } from '../testSupport/dataLayerManager.mjs';
 import { withEntityRecord } from '../data/entityRecords.js';
 import {
   bindFakeCesiumCamera,
@@ -21,7 +21,6 @@ import { CockpitCoordinator } from './cockpitCoordinator.js';
 import { ContextControls } from './contextControls.js';
 import { _handleContextLayerChange } from './contextLayerChanges.js';
 import { useCockpitStore } from './stores/cockpit.js';
-import ContextView from './views/ContextView.vue';
 import IntelHudView from './views/IntelHudView.vue';
 // Swedish fork: the map's entry (#cockpit-quick-entry) is CockpitView's.
 import CockpitView from './views/CockpitView.vue';
@@ -72,11 +71,7 @@ function fixture(
   const host = document.body.appendChild(document.createElement('div'));
   const pinia = createPinia();
   const app = createApp(
-    defineComponent(() => () => [
-      h(ContextView),
-      h(IntelHudView),
-      h(CockpitView),
-    ]),
+    defineComponent(() => () => [h(IntelHudView), h(CockpitView)]),
   ).use(pinia);
   app.mount(host);
   const store = useCockpitStore(pinia);
@@ -117,6 +112,7 @@ function fixture(
   const context = { mode: contextMode, changing };
   const coordinator = new CockpitCoordinator({
     viewer,
+    cockpitStore: store,
     services: {
       flightsLayer: { getTrackedInfo: trackedFrom('flights') },
       militaryFlightsLayer: { getTrackedInfo: trackedFrom('military') },
@@ -216,6 +212,25 @@ function fixture(
     pinia,
   };
 }
+
+test('direct coordinator destruction revokes card actions before controller disposal', (t) => {
+  const { coordinator, cockpit, store } = fixture(t);
+  const enter = t.mock.method(cockpit, 'enter', () => true);
+  const toggle = t.mock.method(cockpit, 'toggleTrackedTr3b', () => true);
+  const identity = { layerId: 'flights', id: CIVIL.icao24 };
+  assert.equal(store.act('enter', identity), true);
+  assert.equal(store.act('toggleTr3b'), true);
+  const dispose = cockpit.dispose.bind(cockpit);
+  t.mock.method(cockpit, 'dispose', () => {
+    assert.equal(store.act('enter', identity), undefined);
+    assert.equal(store.act('toggleTr3b'), undefined);
+    dispose();
+  });
+
+  coordinator.destroy();
+  assert.equal(enter.mock.callCount(), 1);
+  assert.equal(toggle.mock.callCount(), 1);
+});
 
 /** A selected vessel as the AIS layer gives it to the bridge view. */
 const VESSEL = Object.freeze({
@@ -350,8 +365,29 @@ test('other layers may be turned off during a session; the ridden layer ends it'
   assert.equal(cockpit.active, false, 'the ridden layer going off ends it');
 });
 
-// Swedish fork: the map's entry beside the globe, not one under the Intel HUD
-// readout, which shows only while the HUD does.
+test("a tracked aircraft offers the entry, and the card's request enters it", async (t) => {
+  const { $, cockpit, store } = fixture(t, {
+    enabled: ['flights'],
+    tracked: { layerId: 'flights', info: CIVIL },
+  });
+  assert.ok(!store.presence?.entryAvailable, 'no entry until it is available');
+  cockpit.syncEntry();
+  await nextTick();
+  assert.equal(store.presence.entryAvailable, true);
+  assert.equal(store.presence.entryKind, 'aircraft');
+  assert.equal($('#intel-hud button'), null, 'the HUD has no entry of its own');
+  store.act('enter', { layerId: 'flights', id: CIVIL.icao24 });
+  await nextTick();
+  assert.equal(cockpit.active, true);
+  assert.equal(
+    store.presence.entryAvailable,
+    false,
+    'inside, there is nothing to enter',
+  );
+});
+
+// Swedish fork: the map's entry beside the globe offers the same ride; the
+// Intel HUD readout has none.
 test('the map offers the same entry, labelled by kind, and enters on click', async (t) => {
   const { $, cockpit } = fixture(t, {
     enabled: ['flights'],
@@ -365,11 +401,6 @@ test('the map offers the same entry, labelled by kind, and enters on click', asy
   assert.equal(mapEntry.hidden, false);
   assert.match(mapEntry.textContent, /flight/);
   assert.match(mapEntry.textContent, /COCKPIT/);
-  assert.equal(
-    $('#cockpit-entry').hidden,
-    false,
-    'the Contacts entry follows the same presence',
-  );
   mapEntry.click();
   await nextTick();
   assert.equal(cockpit.active, true);
@@ -417,8 +448,7 @@ function contactsCoordinator() {
   const dependencies = createDependencies({
     state,
     services: {},
-    parts: { subject: {}, focus: {} },
-    source: null,
+    parts: { subject: { currentSelectedVesselSubject: () => null }, focus: {} },
   });
   return {
     id: 'military-awareness',
@@ -608,7 +638,7 @@ test('without a Cockpit, ending Contacts restores the layers it found', async (t
   assert.deepEqual(on(manager), [], 'Live Flights goes back off');
 });
 
-// Swedish fork: the map's entry; the readout has none.
+// Swedish fork: the map's entry beside the globe; the readout has none.
 test('the map entry reads BRIDGE for a selected vessel', async (t) => {
   const { $, store } = fixture(t);
   store.publishPresence({
@@ -625,7 +655,7 @@ test('the map entry reads BRIDGE for a selected vessel', async (t) => {
   assert.match(mapEntry.textContent, /BRIDGE/);
 });
 
-test('without providers the built-in order decides: a vessel selected after an aircraft still reads COCKPIT', async (t) => {
+test('without providers the built-in order decides: a vessel selected after an aircraft still offers the aircraft', async (t) => {
   const { $, cockpit, store, selectVessel } = fixture(t, {
     enabled: ['flights', 'ais-live-vessels'],
     tracked: { layerId: 'flights', info: CIVIL },
@@ -637,7 +667,7 @@ test('without providers the built-in order decides: a vessel selected after an a
   cockpit.syncEntry();
   await nextTick();
   assert.equal(store.presence.entryKind, 'aircraft');
-  // Swedish fork: the map's entry; the readout has none.
+  // Swedish fork: the map's entry reads it too.
   assert.match($('#cockpit-quick-entry').textContent, /COCKPIT/);
   // And the other way round: an aircraft tracked after the vessel.
   const later = fixture(t, {
@@ -652,32 +682,37 @@ test('without providers the built-in order decides: a vessel selected after an a
   assert.equal(later.store.presence.entryKind, 'aircraft');
 });
 
-test('a tracked satellite needs Satellites on for the ORBIT entry', async (t) => {
-  const { $, cockpit } = fixture(t, { satellite: SATELLITE });
+test('a tracked satellite needs Satellites on for the orbital entry', async (t) => {
+  const { cockpit, store } = fixture(t, { satellite: SATELLITE });
   cockpit.syncEntry();
   await nextTick();
-  assert.equal($('#cockpit-entry').hidden, true, 'Satellites off: no entry');
+  assert.equal(
+    store.presence.entryAvailable,
+    false,
+    'Satellites off: no entry',
+  );
   assert.equal(cockpit.enter(), false);
 });
 
-test('with Satellites on, the tracked satellite offers ORBIT and reports itself', async (t) => {
-  const { $, cockpit, coordinator } = fixture(t, {
+test('with Satellites on, the tracked satellite offers the orbital view and reports itself', async (t) => {
+  const { $, cockpit, coordinator, store } = fixture(t, {
     enabled: ['satellites'],
     satellite: SATELLITE,
   });
   cockpit.syncEntry();
   await nextTick();
-  // Swedish fork: Contacts' entry and the map's; the readout has none.
-  for (const selector of ['#cockpit-entry', '#cockpit-quick-entry']) {
-    assert.equal($(selector).hidden, false, selector);
-    assert.match($(selector).textContent, /satellite_alt/);
-    assert.match($(selector).textContent, /ORBIT/);
-  }
+  assert.equal(store.presence.entryAvailable, true);
+  assert.equal(store.presence.entryKind, 'satellite');
+  // Swedish fork: the map's entry beside the globe names the orbit.
+  const mapEntry = $('#cockpit-quick-entry');
+  assert.equal(mapEntry.hidden, false);
+  assert.match(mapEntry.textContent, /satellite_alt/);
+  assert.match(mapEntry.textContent, /ORBIT/);
   // Voice stays aircraft-only: it neither offers nor takes the satellite.
   assert.equal(coordinator.getCockpitState().entryAllowed, false);
   assert.equal(coordinator.controlCockpit('enter').ok, false);
   assert.equal(cockpit.active, false);
-  $('#cockpit-quick-entry').click();
+  store.act('enter', { layerId: 'satellites', id: SATELLITE.id });
   await nextTick();
   assert.equal(cockpit.active, true);
   assert.equal(cockpit.subjectKind, 'satellite');
@@ -692,8 +727,8 @@ test('with Satellites on, the tracked satellite offers ORBIT and reports itself'
   });
 });
 
-test('tracked debris offers no ORBIT entry and refuses to be entered', async (t) => {
-  const { $, cockpit } = fixture(t, {
+test('tracked debris offers no orbital entry and refuses to be entered', async (t) => {
+  const { $, cockpit, store } = fixture(t, {
     enabled: ['satellites'],
     satellite: {
       ...SATELLITE,
@@ -706,9 +741,9 @@ test('tracked debris offers no ORBIT entry and refuses to be entered', async (t)
   });
   cockpit.syncEntry();
   await nextTick();
-  // Swedish fork: Contacts' entry and the map's; the readout has none.
-  for (const selector of ['#cockpit-entry', '#cockpit-quick-entry'])
-    assert.equal($(selector).hidden, true, selector);
+  assert.equal(store.presence.entryAvailable, false);
+  // Swedish fork: nor does the map's entry.
+  assert.equal($('#cockpit-quick-entry').hidden, true);
   assert.equal(cockpit.enter(), false);
   assert.equal(cockpit.enter({ kind: 'satellite' }), false);
   assert.equal(cockpit.active, false);
@@ -768,7 +803,11 @@ test("a provider's subject needs only its own layer, and never a Context change 
   const off = fixture(t, { subjects: [provider] });
   off.cockpit.syncEntry();
   await nextTick();
-  assert.equal(off.$('#cockpit-entry').hidden, true, 'its layer is off');
+  assert.equal(
+    off.store.presence.entryAvailable,
+    false,
+    'its layer is off',
+  );
   assert.equal(off.cockpit.enter(), false);
   const on = fixture(t, {
     enabled: ['example-layer'],
@@ -778,12 +817,19 @@ test("a provider's subject needs only its own layer, and never a Context change 
   changing = true;
   on.cockpit.syncEntry();
   await nextTick();
-  assert.equal(on.$('#cockpit-entry').hidden, true, 'Context is changing');
+  assert.equal(
+    on.store.presence.entryAvailable,
+    false,
+    'Context is changing',
+  );
   changing = false;
   on.cockpit.syncEntry();
   await nextTick();
-  assert.equal(on.$('#cockpit-entry').hidden, false);
-  assert.match(on.$('#cockpit-entry').textContent, /RIDE/);
+  assert.equal(on.store.presence.entryAvailable, true);
+  assert.deepEqual(on.store.presence.entryFace, {
+    icon: 'commute',
+    label: 'RIDE',
+  });
   // Swedish fork: the map's entry shows the provider's face too.
   assert.match(on.$('#cockpit-quick-entry').textContent, /commute/);
   assert.match(on.$('#cockpit-quick-entry').textContent, /RIDE/);

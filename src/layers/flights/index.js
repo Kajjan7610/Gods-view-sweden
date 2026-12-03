@@ -4,14 +4,15 @@ import { createRendering } from './rendering.js';
 import { createIcons } from './icons.js';
 import { createMotion } from './motion.js';
 import { createTracking } from './tracking.js';
-import { createController } from './controller.js';
 import { createEnrichment } from './enrichment.js';
 import { createIngestion } from './ingestion.js';
 import { createLifecycle } from './lifecycle.js';
 import { createEvidence } from './evidence.js';
 import { createTesting } from './testing.js';
-import { createQueries } from './queries.js';
+import { createQueries, flightQuery } from './queries.js';
 import { createClockFollow } from './clockFollow.js';
+import { createCategories } from './categories.js';
+import { createThinning } from './thinning.js';
 import { createControls } from './controls.js';
 import { createAirlineFilter } from './airlineFilter.js';
 import {
@@ -19,6 +20,9 @@ import {
   snapshotAnswer,
 } from '../../time/snapshotTimeline.js';
 import { worldClock } from '../../time/worldClock.js';
+import { createTimelineRecords } from '../../data/timelineRecord.js';
+import { followsClock, noteGrounded, writeTimelineState } from './policy.js';
+
 /** Compose one civil-flight layer with application-owned scene services. */
 export function createCivilFlightLayer({
   source,
@@ -33,13 +37,23 @@ export function createCivilFlightLayer({
   parts.icons = createIcons(context);
   parts.motion = createMotion(context);
   parts.tracking = createTracking(context);
-  parts.controller = createController(context);
   parts.enrichment = createEnrichment(context);
   parts.lifecycle = createLifecycle(context);
   parts.evidence = createEvidence(context);
   parts.testing = createTesting(context);
   parts.queries = createQueries(context);
   parts.clockFollow = createClockFollow(context);
+  parts.categories = createCategories(context);
+  parts.timelineRecords = createTimelineRecords({
+    state: flightState,
+    parts,
+    followsClock: () => followsClock(flightState),
+    write: writeTimelineState,
+    ground: services.groundFloor,
+    noteGrounded: (icao24, onGround) =>
+      noteGrounded(flightState, parts.motion, icao24, onGround),
+  });
+  parts.thinning = createThinning(context);
   parts.controls = createControls(context);
   parts.airlineFilter = createAirlineFilter(context);
   const applySnapshot = createFlightSnapshotRenderer({
@@ -54,15 +68,18 @@ export function createCivilFlightLayer({
     icons: parts.icons,
     enrichment: parts.enrichment,
     queries: parts.queries,
+    categories: parts.categories,
+    timelineRecords: parts.timelineRecords,
   });
   parts.ingestion = createIngestion({
     feed: flightState.feed,
+    // Swedish fork: around the look-at point, or in Cockpit around the
+    // aircraft flown (flightQuery).
     getQuery: (viewer) =>
-      parts.controller._flightQuery(viewer || flightState._viewer),
+      flightQuery(viewer || flightState._viewer, {
+        cockpit: flightState._cockpitContactMode === true,
+      }),
     applySnapshot: (snapshot, viewer, options) => {
-      // Swedish fork: with an airline filter, only that airline's aircraft
-      // and the tracked one come in (airlineFilter.js).
-      snapshot = parts.airlineFilter.narrow(snapshot);
       // At another time the snapshot takes the place of every contact: how
       // each moved belongs to the time the clock left. Back at live too, but
       // the contacts it lacks are kept as they were for it to judge.
@@ -103,8 +120,9 @@ export function createCivilFlightLayer({
     parts.queries.methods,
     parts.lifecycle.methods,
     parts.ingestion.methods,
-    parts.controls.methods,
-    // Swedish fork: the airline filter's `airlines` beside the layer's params.
+    // Swedish fork: the Layers row with the adsb.lol line and the airline's
+    // own chips (controls.js), and `airlines: null` read as every airline
+    // (airlineFilter.js).
     parts.airlineFilter.methods,
   );
   Object.defineProperty(layer, 'testing', { value: parts.testing });

@@ -55,10 +55,11 @@ test('adsbdb routes are left out by default, and those on disk are deleted', asy
   const { request, cacheFile } = route(t, undefined);
   assert.deepEqual((await request('/route/SAS123')).json, { found: false });
   assert.equal(calls.length, 0, 'adsbdb is not asked for a route');
+  // Saved as the proxy saves its stores: ordered [key, entry] pairs.
   const kept = JSON.parse(readFileSync(cacheFile, 'utf8'));
-  assert.deepEqual(kept.routes, {});
+  assert.deepEqual(kept.routes, []);
   // Aircraft type and registration carry no such restriction.
-  assert.equal(kept.aircraft.abc123.data.typeCode, 'A20N');
+  assert.equal(new Map(kept.aircraft).get('abc123').data.typeCode, 'A20N');
   assert.equal((await request('/type/abc123')).json.typeCode, 'A20N');
   // Validation still answers first.
   assert.equal((await request('/route/!')).status, 400);

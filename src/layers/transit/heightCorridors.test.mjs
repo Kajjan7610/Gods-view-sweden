@@ -15,7 +15,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createTrails } from './trails.js';
-import { initializePlayback, recordFix, updatePlayback } from './movement.js';
+import {
+  initializePlayback,
+  recordFix,
+  updatePlayback,
+} from '../../data/transitMovement.js';
 import { readFix, seek } from '../../data/contactPlayback.js';
 import { encodeRouteShape } from '../../data/transitRouteShapes.js';
 import { FLOOR_WARM_PER_POLL } from './policy.js';

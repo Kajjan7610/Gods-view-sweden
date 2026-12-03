@@ -7,6 +7,7 @@ import {
   ESRI_ATTRIBUTION_HTML,
   OSM_ATTRIBUTION_HTML,
   arcgisApiKey as configuredArcgisKey,
+  esriCardImagery,
 } from './attribution.js';
 
 /**
@@ -39,6 +40,10 @@ export function createDefaultMapSources({
     unknownId: 'photoreal',
     recoveryId: googleTileset ? 'photoreal' : null,
     state: { hasCesiumIonToken: hasIon },
+    // Swedish fork: the card maps' Esri World Imagery through the same key
+    // guard: keyed tiles with the ArcGIS key; without it null, so hazard
+    // cards draw the OpenFreeMap vector map and nothing asks Esri.
+    cardImagery: esriCardImagery(esriToken),
     sources: MAP_STACKS.map((descriptor) => {
       const common = {
         descriptor,

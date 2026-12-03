@@ -5,6 +5,7 @@ import test from 'node:test';
 import { setLocale } from '../i18n/index.js';
 import { CARD_FIT_MARGIN_PX, fitOverlayCard } from './cardFit.js';
 import { measureOverlayEntry } from './worldOverlayDraw.js';
+import { NATIVE_CARD_STYLE } from './worldOverlayTokens.js';
 import { buildPoliceCard } from '../layers/policeEvents/cards.js';
 import { buildWeatherCard } from '../layers/smhiWeather/cards.js';
 
@@ -54,23 +55,32 @@ test('a card that fits is left as it is', () => {
   const { changed } = fitted(entry, 375);
   assert.equal(changed, false);
   assert.equal(entry.details, own);
-  // Nor is anything wrapped on a desktop.
-  const wide = card([`${'ord '.repeat(40)}slut`]);
-  assert.equal(fitted(wide, 1920).changed, false);
+  // On a desktop a line the card holds is left whole. A selected card is
+  // capped at NATIVE_CARD_STYLE.maxWidth there too (upstream #2089), so a
+  // longer line is wrapped rather than cut off with "…".
+  const holds = card([`${'ord '.repeat(8)}slut`]);
+  assert.equal(fitted(holds, 1920).changed, false);
+  const own2 = [`${'ord '.repeat(40)}slut`];
+  const wide = card(own2);
+  assert.equal(fitted(wide, 1920).changed, true);
+  assert.equal(words(wide.details), words(own2));
 });
 
 test('a fitted card costs nothing more at the same width, and gets its own lines back on a wider one', () => {
-  const own = [`${'Lång rad med ord '.repeat(6)}slut`];
+  // A line the card holds at its cap (186px) but a 200px screen does not:
+  // above about 250px every screen gives the card the same room.
+  const own = ['Lång rad med ord, lång rad slut'];
   const entry = card(own);
-  fitted(entry, 375);
+  fitted(entry, 200);
   const wrapped = entry.details;
-  assert.equal(fitted(entry, 375).changed, false, 'same width: no change');
+  assert.notEqual(wrapped, own, 'narrow: wrapped');
+  assert.equal(fitted(entry, 200).changed, false, 'same width: no change');
   assert.equal(entry.details, wrapped);
   assert.equal(fitted(entry, 1280).changed, true, 'wider: its own lines');
   assert.deepEqual(entry.details, own);
-  const again = fitted(entry, 320);
+  const again = fitted(entry, 200);
   assert.equal(again.changed, true, 'narrower again: wrapped again');
-  assert.ok(again.layout.w <= 320 - CARD_FIT_MARGIN_PX * 2);
+  assert.ok(again.layout.w <= 200 - CARD_FIT_MARGIN_PX * 2);
 });
 
 test('lines given after a fit are the card’s own', () => {
@@ -82,8 +92,11 @@ test('lines given after a fit are the card’s own', () => {
   assert.equal(entry.details, fresh);
 });
 
-/** A fitted card's room for text, at a screen `width` wide (12px padding). */
-const textRoom = (width) => width - CARD_FIT_MARGIN_PX * 2 - 24;
+/** A fitted card's room for text, at a screen `width` wide: the screen less
+    its margins, no more than the card's cap, less the card's padding. */
+const textRoom = (width) =>
+  Math.min(width - CARD_FIT_MARGIN_PX * 2, NATIVE_CARD_STYLE.maxWidth) -
+  NATIVE_CARD_STYLE.padX * 2;
 /** No line may start or end with the " · " separator. */
 const assertNoLoneSeparator = (lines) => {
   for (const line of lines)
@@ -201,12 +214,19 @@ test('the police and SMHI weather cards fit a 375px phone', () => {
     },
   );
   setLocale('en');
+  // The card is capped below a phone's width (upstream #2089): a line wider
+  // than its room would be cut off with "…", so it must be wrapped instead.
   const room = 375 - CARD_FIT_MARGIN_PX * 2;
+  const widest = (entry) =>
+    Math.max(...entry.details.map((line) => ctx.measureText(line).width));
   for (const entry of [police, weather]) {
-    const natural = measureOverlayEntry(ctx, entry, {}).w;
-    assert.ok(natural > room, `${entry.id} needs fitting (${natural}px)`);
+    assert.ok(
+      widest(entry) > textRoom(375),
+      `${entry.id} needs fitting (${widest(entry)}px)`,
+    );
     const { layout } = fitted(entry, 375);
     assert.ok(layout.w <= room, `${entry.id}: ${layout.w}px`);
+    assert.ok(widest(entry) <= textRoom(375), `${entry.id}: nothing cut off`);
   }
 });
 

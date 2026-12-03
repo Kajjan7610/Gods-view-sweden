@@ -28,7 +28,10 @@ function trimWeatherEffectsCache() {
 
 function weatherEffectsProxy() {
   async function refresh(point, key, store) {
-    const weather = await fetchRegionalWeather(point);
+    // Swedish fork: an exact point's answer is kept for its ~1 km cell for
+    // ten minutes (regional/weather.js), so open cards do not each ask
+    // Open-Meteo every five minutes.
+    const weather = await fetchRegionalWeather(point, { exactPoint: !store });
     if (!weather) throw new Error('Weather observation unavailable');
     const payload = {
       status: 'ready',
@@ -77,6 +80,8 @@ function weatherEffectsProxy() {
         : `${(Math.round(point.latitude * 10) / 10).toFixed(1)},${(Math.round(point.longitude * 10) / 10).toFixed(1)}`;
       const now = Date.now();
       // Caching exact points would reveal which points other clients requested.
+      // Swedish fork: only their weather is kept, per ~1 km cell and without
+      // coordinates; each answer names the point it was asked for.
       const cached = exactPoint ? null : _weatherEffectsCache.get(key);
       if (cached && now - cached.cachedAt <= WEATHER_EFFECTS_CACHE_MS) {
         res.writeHead(200, {

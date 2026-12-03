@@ -39,6 +39,53 @@ test('a Contacts row names its provider as the Layers panel does, with its feed 
   state.offPanelLocale?.();
 });
 
+test('a Contacts row presents a capped cohort as a lower bound and an unknown one as ?', () => {
+  const cohort = (id, counts) => ({
+    id,
+    label: id,
+    summary: {
+      relationship: 'OBSERVED',
+      nearest: [],
+      reason: 'observed',
+      ...counts,
+    },
+  });
+  const counts = (cohorts) => {
+    const state = {
+      enabled: true,
+      results: { subject: { label: 'AFR38JF' }, cohorts },
+      cohortPages: new Map(),
+      panelListeners: new Set(),
+      panelSignature: '',
+      navigationIndex: 0,
+    };
+    const parts = {
+      navigation: { canNavigateNext: () => false },
+      rendering: { hideDirectionOverlay() {} },
+    };
+    createPanel({ state, parts }).renderResults();
+    state.offPanelLocale?.();
+    return state.panelView.rows.map((row) => row.count);
+  };
+  // Swedish fork: military aircraft get no row (see above), so the exact
+  // count is the vessels' and the unknown one is read on its own.
+  assert.deepEqual(
+    counts([
+      cohort('flights', { count: 20_000, complete: false, truncated: true }),
+      cohort('military', { count: 1, complete: true, truncated: false }),
+      cohort('ais-live-vessels', {
+        count: 19_999,
+        complete: true,
+        truncated: false,
+      }),
+    ]),
+    ['At least 20,000', '19,999'],
+  );
+  assert.deepEqual(counts([cohort('ais-live-vessels', { count: null })]), [
+    '?',
+  ]);
+});
+
 const PHOTO = Object.freeze({
   src: 'https://t.plnspttrs.net/1/abc123_280.jpg',
   width: 280,
@@ -129,7 +176,7 @@ test('the selected vessel shows its own photo, by its id', () => {
       },
       installations: {},
     },
-    parts: { navigation: { isFlightLayer: () => false } },
+    parts: {},
   });
   assert.deepEqual(
     resolveSubjectPhoto({ layerId: 'ais-live-vessels', id: 'uuid-1' }),
@@ -179,12 +226,13 @@ test('only the tracked flight has a flight photo: not an installation, a militar
   };
   const { resolveSubjectPhoto } = createSubject({
     state: {},
-    services: { flights, military, vessels: {}, installations: {} },
-    parts: {
-      navigation: {
-        isFlightLayer: (id) => id === 'flights' || id === 'military',
-      },
+    services: {
+      flights,
+      military,
+      vessels: { getVesselPhoto: () => null },
+      installations: {},
     },
+    parts: {},
   });
   assert.deepEqual(
     resolveSubjectPhoto({ layerId: 'flights', id: 'abc123' }),

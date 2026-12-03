@@ -90,6 +90,8 @@ export function launchLibraryAppBody(parsed) {
     slug: leaf,
     name: leaf,
     net: leaf,
+    // How precise `net` is: the launch card names a coarse one (a month).
+    net_precision: named,
     window_start: leaf,
     status: named,
     launch_service_provider: named,

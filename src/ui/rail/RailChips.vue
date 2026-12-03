@@ -3,11 +3,12 @@ import UiButton from '../kit/UiButton.vue';
 import UiIcon from '../kit/UiIcon.vue';
 
 // Keyed chips shared by rail cards; the owner decides what a click does.
-// An `icon` chip shows a Material Symbol (named in index.html's `icon_names`
-// subset) with its label as the accessible name and tip; an `action` chip
-// (Zoom, Remove) is a plain button, not an on/off toggle. A `swatch` chip
-// (a CSS colour) keys what it turns on: the colour before its label and, with
-// `countText`, how many after it; the owner leaves both off a chip that is off.
+// An `icon` chip shows a Material Symbol (named in the `icon_names` subset in
+// public/fonts/sources.txt) with its label as the accessible name and tip; an
+// `action` chip (Zoom, Remove) is a plain button, not an on/off toggle. A
+// `swatch` chip (a CSS colour) keys what it turns on: the colour before its
+// label and, with `countText`, how many after it; the owner leaves both off a
+// chip that is off.
 defineProps({
   chips: { type: Array, default: () => [] },
   onSelect: { type: Function, default: () => {} },
@@ -22,6 +23,7 @@ const chipClass = (chip) =>
     v-for="chip in chips"
     :key="chip.id"
     :data-chip-id="chip.id"
+    :data-chip-icon="chip.icon || undefined"
     :class="chipClass(chip)"
     :pressed="chip.action ? undefined : Boolean(chip.active)"
     pressed-class="active"

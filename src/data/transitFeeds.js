@@ -183,6 +183,30 @@ function hslRouteMode(routeId) {
 }
 
 /**
+ * Decode HSL's internal JORE route codes (`1004`, `1011`, `4300`, `31M1`,
+ * `3001I`) into the public line numbers riders actually see (`4`, `11`, `300`,
+ * `M1`, `I`). Unknown formats survive unchanged.
+ * @param {string|null} routeId
+ * @returns {string|null}
+ */
+function hslRouteLabel(routeId) {
+  if (!routeId) return null;
+  const raw = String(routeId).trim();
+  const metro = /^31(M\d+[A-Z]?)$/.exec(raw);
+  if (metro) return metro[1];
+  const commuter = /^300\d([A-Z]\d?)$/.exec(raw);
+  if (commuter) return commuter[1];
+  const letterLine = /^100([A-Z]\d?)$/.exec(raw);
+  if (letterLine) return letterLine[1];
+  const jore = /^[12456789](\d{3})([A-Z]{0,2})$/.exec(raw);
+  if (jore) {
+    const num = Number(jore[1]);
+    if (num > 0) return `${num}${jore[2]}`;
+  }
+  return raw;
+}
+
+/**
  * Metro Transit (Minneapolis–St Paul): light rail is the Blue/Green line
  * (route ids 901/902), Northstar commuter rail is 888.
  * @param {string|null} routeId
@@ -989,6 +1013,7 @@ export const TRANSIT_FEED_REGISTRY = Object.freeze([
     }),
     defaultMode: 'bus',
     routeMode: hslRouteMode,
+    routeLabel: hslRouteLabel,
   }),
   Object.freeze({
     id: 'ovapi-nl',
@@ -2123,19 +2148,6 @@ export function getRegisteredTransitFeed(id) {
 }
 
 /**
- * Great-circle distance in km. Retained for compatibility with existing
- * transit consumers; new shared spatial code should use `greatCircleKm`.
- * @param {number} aLat
- * @param {number} aLon
- * @param {number} bLat
- * @param {number} bLon
- * @returns {number}
- */
-export function haversineKm(aLat, aLon, bLat, bLon) {
-  return greatCircleKm({ lat: aLat, lon: aLon }, { lat: bLat, lon: bLon });
-}
-
-/**
  * Feeds whose coverage circle contains the point, nearest first.
  * @param {number} lat
  * @param {number} lon
@@ -2170,7 +2182,7 @@ function feedRange(feed, lat, lon, slackKm) {
   let km = Infinity;
   let inside = false;
   for (const circle of circles) {
-    const distance = haversineKm(lat, lon, circle.lat, circle.lon);
+    const distance = greatCircleKm({ lat, lon }, circle);
     km = Math.min(km, distance);
     if (distance <= circle.radiusKm + slackKm) inside = true;
   }

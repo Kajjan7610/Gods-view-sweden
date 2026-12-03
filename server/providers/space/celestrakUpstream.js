@@ -8,7 +8,8 @@ import {
 
 // Swedish fork: one transport for every CelesTrak call, the GP (CSV) and
 // SATCAT routes of celestrak.js, which the satellites layer, Space Missions
-// and the voice tools read through. CelesTrak's usage policy
+// and the voice tools read through, and the layer count's warm-up of the GP
+// cache. CelesTrak's usage policy
 // (https://celestrak.org/usage-policy.php, last updated 2026-11-16) asks a
 // machine-to-machine client to stop at once on any answer but HTTP 200 and
 // leave it to a human, to stop at least 15 min after a 500 or 503, and warns

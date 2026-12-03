@@ -1,6 +1,6 @@
 // Swedish fork: Trafiklab vehicles follow their trip's route shape between
 // two position reports (routeShapes.js), through the layer's own trails.js
-// and movement.js, over a stub surface and a scripted shapes route.
+// and transitMovement.js, over a stub surface and a scripted shapes route.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import inspector from 'node:inspector/promises';
@@ -10,7 +10,11 @@ import { createTransitCockpitSubject } from './cockpitSubject.js';
 import { createState } from './state.js';
 import { createSelection } from './selection.js';
 import { createLifecycle } from './lifecycle.js';
-import { initializePlayback, recordFix, updatePlayback } from './movement.js';
+import {
+  initializePlayback,
+  recordFix,
+  updatePlayback,
+} from '../../data/transitMovement.js';
 import { seek, setRate } from '../../data/contactPlayback.js';
 import { encodeRouteShape } from '../../data/transitRouteShapes.js';
 import { fromDegrees } from '../../geo/ellipsoid.js';
@@ -82,6 +86,8 @@ function layer({ enabled = true, cameraHeightM = 800 } = {}) {
   const renders = [];
   const services = {
     render: { governorRequestRender: (reason) => renders.push(reason) },
+    // The application always supplies the ground floor; no lift on this one.
+    ground: { GROUND_FLOOR_LIFT_M: 0 },
   };
   const camera = { heightM: cameraHeightM };
   const parts = {

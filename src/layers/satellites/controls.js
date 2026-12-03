@@ -10,7 +10,12 @@ import {
   mergeClassVisibility,
 } from './classes.js';
 import { celestrakPausedError } from './ingestion.js';
-import { ISS_NORAD, POINT_STYLES, classPointStyle } from './policy.js';
+import {
+  ISS_NORAD,
+  ISS_OVERLAY_SOURCE_ID,
+  POINT_STYLES,
+  classPointStyle,
+} from './policy.js';
 import { modelFor, trackedStation } from './stationModels.js';
 
 /** satelliteClassText's options, made once rather than per satellite per paint. */
@@ -64,7 +69,7 @@ export function createControls({ state: layerState, services, parts, source }) {
       if (layerState._cockpitHiddenPoints?.has(noradId)) continue;
       parts.rendering._setPointShown(noradId, _classVisible(noradId));
     }
-    parts.labels?._syncIssOverlay?.();
+    parts.labels._syncIssOverlay();
     layerState._detectionObjects.clear();
   }
 
@@ -183,7 +188,11 @@ export function createControls({ state: layerState, services, parts, source }) {
       requestedCatalog !== currentCatalog
     );
   }
-  /** The STARLINK chip: the dense catalog, with its load state. */
+  /**
+   * The STARLINK chip: the dense catalog, with its load state. A failed load
+   * has already turned Starlink off, so the chip keeps the off look and only
+   * marks the failure, with the reason on hover; a click tries again.
+   */
   function _starlinkChip() {
     const loading = layerState._denseStatus === 'loading';
     const failed = layerState._denseStatus === 'failed';
@@ -195,7 +204,7 @@ export function createControls({ state: layerState, services, parts, source }) {
     );
     if (loading) title = t('Loading the Starlink shell…');
     else if (failed)
-      title = t('Starlink {detail} — click to retry', {
+      title = t("Starlink didn't load: {detail}. Click to try again", {
         detail: layerState._denseError || t('load failed'),
       });
     else if (active)
@@ -207,18 +216,12 @@ export function createControls({ state: layerState, services, parts, source }) {
       label: loading
         ? t('STARLINK ···')
         : failed
-          ? t('STARLINK ✕')
+          ? t('STARLINK ⚠')
           : t('STARLINK'),
       active,
       busy: loading,
       disabled: loading,
-      state: loading
-        ? 'loading'
-        : failed
-          ? 'error'
-          : active
-            ? 'active'
-            : 'idle',
+      state: loading ? 'loading' : active ? 'active' : 'idle',
       title,
       params: { catalog: active ? 'core' : 'dense' },
     };
@@ -233,9 +236,9 @@ export function createControls({ state: layerState, services, parts, source }) {
 
     source: 'CelesTrak',
 
-    updateInterval: 0,
-    // We use preRender for real-time updates, not interval polling
-    refreshInterval: 5 * 60 * 1000,
+    // Positions move every frame in preRender; this interval only refetches
+    // the catalog.
+    updateInterval: 5 * 60 * 1000,
 
     getDetectableObjects(options = {}) {
       // Read on every detection paint: one result array and each satellite's
@@ -281,7 +284,7 @@ export function createControls({ state: layerState, services, parts, source }) {
         if (modelFor(parts, noradId)?._visualPosition?.()) continue;
         // The Cockpit camera rides a held subject; a bracket on it would sit
         // on the lens.
-        if (isTracked && parts.cockpit?._cockpitHeld()) continue;
+        if (isTracked && parts.cockpit._cockpitHeld()) continue;
         const cat = layerState._catalog.get(noradId);
         let object = layerState._detectionObjects.get(noradId);
         if (!object) {
@@ -301,6 +304,16 @@ export function createControls({ state: layerState, services, parts, source }) {
           cat?.group,
           noradId === ISS_NORAD ? ISS_CLASS_TEXT : OTHER_CLASS_TEXT,
         );
+        object.salience =
+          noradId === ISS_NORAD
+            ? 3
+            : cat?.satelliteClass === 'stations'
+              ? 2
+              : 0;
+        if (noradId === ISS_NORAD) {
+          object.cardSourceId = ISS_OVERLAY_SOURCE_ID;
+          object.cardEntryId = String(ISS_NORAD);
+        }
         object.position = position;
         object.skipLabel = isTracked;
         result.push(object);
@@ -712,7 +725,7 @@ export function createControls({ state: layerState, services, parts, source }) {
         // Any explicit request for core clears the error, even when the mode did
         // NOT change: a failed dense load already reverted the param to core, so
         // a Space Missions restore of an already-core snapshot would otherwise
-        // leave the user staring at a DENSE ✕ they never caused.
+        // leave the user with a failure warning they never caused.
         layerState._denseStatus = 'idle';
         layerState._denseError = null;
       }
@@ -845,7 +858,6 @@ export function createControls({ state: layerState, services, parts, source }) {
   return {
     _pointStyleFor,
     _notifyRowControls,
-    _classTally,
     _classVisible,
     _applyClassVisibility,
     satelliteVisualsVisible,

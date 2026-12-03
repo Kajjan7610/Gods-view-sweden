@@ -1,8 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { fromDegrees } from '../../geo/ellipsoid.js';
 import { setLocale } from '../../i18n/index.js';
+import { bindRenderer } from '../../render/rendererOf.js';
+import { fakeCameraPort } from '../../testSupport/fakeCameraPort.mjs';
 import { flightsQuotaRow } from './controls.js';
-import { createIngestion } from './ingestion.js';
+import { createFlightFeed, createIngestion } from './ingestion.js';
+import { flightQuery } from './queries.js';
 
 function setup(
   source,
@@ -31,7 +35,14 @@ function setup(
     ...(clearContacts ? { clearContacts } : {}),
     ...(dropOlderThan ? { dropOlderThan } : {}),
   });
-  return { feed, accepted, labels, restores, update: methods.update };
+  return {
+    feed,
+    accepted,
+    labels,
+    restores,
+    update: methods.update,
+    refill: methods.refill,
+  };
 }
 
 const MINUTE = 60_000;
@@ -402,4 +413,192 @@ test('a whole view’s aircraft go each on its own once past 30 minutes: after a
   answer = { ...whole(), quota: said() };
   await probe.update(null);
   assert.equal(cutoffs.length, 3);
+});
+
+test('the feed is asked for the flights around the camera port’s ground point', () => {
+  let pose = { lon: -97.04, lat: 32.9, height: 9000 };
+  const viewer = {};
+  const unbind = bindRenderer(viewer, { camera: { pose: () => pose } });
+  try {
+    assert.deepEqual(flightQuery(viewer), {
+      latitude: 32.9,
+      longitude: -97.04,
+    });
+    pose = { lon: NaN, lat: NaN, height: NaN };
+    assert.deepEqual(flightQuery(viewer), {}, 'no ground point: no area');
+    pose = { lon: -97.04, lat: NaN, height: 9000 };
+    assert.deepEqual(flightQuery(viewer), {}, 'half a ground point: none');
+  } finally {
+    unbind();
+  }
+});
+
+test('with no viewer or camera the query names no area', () => {
+  assert.deepEqual(flightQuery(null), {});
+  assert.deepEqual(flightQuery(undefined), {});
+  assert.deepEqual(flightQuery({}), {}, 'a viewer with no camera');
+  assert.deepEqual(
+    flightQuery({ isDestroyed: () => true, camera: {} }),
+    {},
+    'a destroyed viewer',
+  );
+});
+
+test('an older live poll that fails after a newer one applied leaves the feed healthy', async (t) => {
+  const pending = [];
+  const source = {
+    label: 'Fixture',
+    getSnapshot: () =>
+      new Promise((resolve, reject) => pending.push({ resolve, reject })),
+  };
+  const feed = createFlightFeed(source);
+  const accepted = [];
+  const { methods } = createIngestion({
+    feed,
+    getQuery: () => ({}),
+    applySnapshot: (snapshot) => {
+      accepted.push(snapshot);
+      return { count: 3, ids: new Set() };
+    },
+    setSourceLabel: () => {},
+    applyPendingTrackingRestore: () => {},
+  });
+  const warn = t.mock.method(console, 'warn', () => {});
+  t.mock.method(console, 'log', () => {});
+  const older = methods.update(null);
+  const newer = methods.update(null);
+  pending[1].resolve({ records: [], observedAtMs: 2000, freshness: 'fresh' });
+  await newer;
+  const failure = Object.assign(new Error('upstream 503'), {
+    status: 503,
+    retryAfterMs: 60_000,
+  });
+  pending[0].reject(failure);
+  await older;
+  assert.equal(accepted.length, 1);
+  assert.equal(feed._count, 3);
+  assert.equal(feed._lastUpdate, 2000);
+  assert.equal(feed._backoff, false);
+  assert.equal(feed._retryAt, 0);
+  assert.equal(feed._lastError, null);
+  assert.equal(feed._lastStatus, 200);
+  assert.equal(warn.mock.callCount(), 0);
+  assert.equal(feed._activeUpdateControllers.size, 0);
+});
+
+test('a refill says whether a poll drew the layer, not just that none was made', async () => {
+  let fail = false;
+  const probe = setup({
+    getSnapshot: async () => {
+      if (fail) throw new Error('down');
+      return { records: [], observedAtMs: Date.now() };
+    },
+  });
+  assert.equal(await probe.refill(null), true);
+  fail = true;
+  assert.equal(await probe.refill(null), false, 'the poll failed');
+  // Backing off after the failure: no poll is made, and none drew the layer.
+  fail = false;
+  assert.ok(probe.feed._retryAt > Date.now());
+  const accepted = probe.accepted.length;
+  assert.equal(await probe.refill(null), false);
+  assert.equal(probe.accepted.length, accepted, 'nothing was polled');
+});
+
+/** A camera at `eye` (lon, lat, height) whose line of sight meets `ground`. */
+function looking(eye, ground) {
+  const position = fromDegrees(...eye);
+  const target = fromDegrees(ground[0], ground[1], 0);
+  const d = {
+    x: target.x - position.x,
+    y: target.y - position.y,
+    z: target.z - position.z,
+  };
+  const length = Math.hypot(d.x, d.y, d.z);
+  return fakeCameraPort({
+    pose: {
+      lon: eye[0],
+      lat: eye[1],
+      height: eye[2],
+      position,
+      direction: { x: d.x / length, y: d.y / length, z: d.z / length },
+    },
+  });
+}
+
+// Swedish fork: the flights are read around the look-at point, the map's
+// centre, as the GNSS layer reads; before, around the point under the eye.
+test('the feed is asked for the flights around the look-at point, the map’s centre', () => {
+  const viewer = {};
+  // The eye 80 km over Uppsala, looking at Stockholm.
+  const camera = looking([17.64, 59.86, 80_000], [18.07, 59.33]);
+  const unbind = bindRenderer(viewer, { camera: camera.port });
+  try {
+    const query = flightQuery(viewer);
+    assert.ok(Math.abs(query.latitude - 59.33) < 1e-8, String(query.latitude));
+    assert.ok(Math.abs(query.longitude - 18.07) < 1e-8);
+    // Looking past the globe, the ground under the line of sight's closest
+    // approach to the earth's centre (looking up and away, under the eye),
+    // never the middle of a view rectangle that may be the whole globe.
+    camera.setPose({ direction: { x: 0, y: 0, z: 1 } });
+    camera.setViewRectangle({ west: -180, south: -90, east: 180, north: 90 });
+    const under = flightQuery(viewer);
+    assert.ok(Math.abs(under.latitude - 59.86) < 1e-8);
+    assert.ok(Math.abs(under.longitude - 17.64) < 1e-8);
+    // With no ground point under the eye, no area.
+    camera.setPose({ lon: NaN, lat: NaN });
+    assert.deepEqual(flightQuery(viewer), {}, 'no ground point');
+  } finally {
+    unbind();
+  }
+});
+
+test('in Cockpit the flights are read around the camera’s ground point, the aircraft flown', () => {
+  const viewer = {};
+  // From the cockpit the line of sight runs to the horizon, far ahead.
+  const camera = looking([18.07, 59.33, 11_000], [21, 60]);
+  const unbind = bindRenderer(viewer, { camera: camera.port });
+  try {
+    const cockpit = { cockpit: true };
+    assert.deepEqual(flightQuery(viewer, cockpit), {
+      latitude: 59.33,
+      longitude: 18.07,
+    });
+    camera.setPose({ lon: 18.07, lat: NaN });
+    assert.deepEqual(
+      flightQuery(viewer, cockpit),
+      {},
+      'half a ground point: none',
+    );
+    assert.deepEqual(flightQuery({}, cockpit), {}, 'no camera: none');
+    // Leaving the cockpit, the look-at point again.
+    camera.setPose({ lat: 59.33 });
+    assert.ok(Math.abs(flightQuery(viewer).longitude - 21) < 1e-8);
+  } finally {
+    unbind();
+  }
+});
+
+// Swedish fork: a wider view is asked for too, around the look-at point.
+test('with a view rectangle the query names the ground in view around the look-at point; in Cockpit it never does', () => {
+  const viewer = {};
+  // High over Sweden, looking straight down at it.
+  const camera = looking([16, 62, 2_000_000], [16, 62]);
+  camera.setViewRectangle({ west: 4, south: 54, east: 30, north: 70 });
+  const unbind = bindRenderer(viewer, { camera: camera.port });
+  try {
+    const query = flightQuery(viewer);
+    assert.ok(Math.abs(query.latitude - 62) < 1e-6);
+    assert.deepEqual(query.bbox, { west: 4, south: 54, east: 30, north: 70 });
+    // A view of the whole globe says nothing of where it is: no box.
+    camera.setViewRectangle({ west: -180, south: -90, east: 180, north: 90 });
+    assert.equal('bbox' in flightQuery(viewer), false);
+    camera.setViewRectangle({ west: 4, south: 54, east: 30, north: 70 });
+    assert.deepEqual(flightQuery(viewer, { cockpit: true }), {
+      latitude: 62,
+      longitude: 16,
+    });
+  } finally {
+    unbind();
+  }
 });

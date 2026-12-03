@@ -4,6 +4,7 @@ import {
   DATA_CREDITS,
   LIVEUAMAP_CREDIT,
   NYC_DOT_DISCLAIMER,
+  OURAIRPORTS_CREDIT,
   transitFeedCredit,
 } from './dataCredits.js';
 import { getTransitFeed } from './transitFeeds.js';
@@ -46,6 +47,14 @@ test('no credit shows a server setting; OpenSky says when it is used', () => {
     opensky.html,
     /^Flights \(when the server is set to OpenSky\): /,
   );
+});
+
+test('main attribution credits Open-Meteo for Context and Cockpit weather', () => {
+  const credit = DATA_CREDITS.find((entry) => entry.key === 'open-meteo');
+  // Swedish fork: the city panel's "Weather now" falls back on it too.
+  assert.match(credit.html, /Cockpit, Context and the city panel/);
+  assert.match(credit.html, /href="https:\/\/open-meteo\.com\/en\/licence"/);
+  assert.match(credit.html, /CC BY 4\.0/);
 });
 
 test('adsbdb is credited and carries its published route-data restriction', () => {
@@ -197,7 +206,13 @@ test('every source of the city panel and the airport board is in the attribution
     text('noaa-aviation-weather'),
     /NOAA Aviation Weather Center \(aviationweather\.gov\) \(US Government work, open\)/,
   );
-  assert.match(text('ourairports'), /OurAirports \(public domain\)/);
+  // Its own key, apart from the bundled airports' OURAIRPORTS_CREDIT: a shared
+  // key would let one shadow the other.
+  assert.match(
+    text('ourairports-routes'),
+    /^Destinations of the airport board’s routes on the map: OurAirports \(public domain\)$/,
+  );
+  assert.notEqual(OURAIRPORTS_CREDIT.key, 'ourairports-routes');
   assert.match(text('kolada'), /Kolada \(RKA\)/);
   assert.match(text('kolada'), /“Källa: Kolada”/);
   // The list shows one row per link: each of these is one whole line.

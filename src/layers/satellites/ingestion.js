@@ -1,6 +1,6 @@
 import { msg } from '../../i18n/index.js';
 import { fromDegrees } from '../../geo/ellipsoid.js';
-import { CATALOG_GROUPS, ISS_NORAD, POINT_STYLES } from './policy.js';
+import { CATALOG_GROUPS, ISS_NORAD } from './policy.js';
 import { classifySatellite, parseSatcatCsv } from './classes.js';
 import { matchImagingSensor } from './sensors.js';
 
@@ -366,10 +366,11 @@ export function createIngestion({
         const groupsStatus = celestrakGroupsStatus(results, Date.now());
         layerState._pausedUntil = groupsStatus.pausedUntil;
 
-        // CelesTrak outage guard (H3): if EVERY group failed, bail BEFORE clearing.
-        // Wiping the collection + catalog here would blank every satellite while
-        // the chip still read "just now". Keep the existing (stale) catalog on
-        // screen and surface the outage instead — do NOT stamp _lastUpdate.
+        // CelesTrak outage guard: if EVERY group failed, bail BEFORE clearing.
+        // Wiping the collection + catalog here would blank every satellite
+        // while the chip still read "just now". Keep the existing (stale)
+        // catalog on screen and surface the outage instead — do NOT stamp
+        // _lastUpdate.
         if (results.every((r) => !r.ok)) {
           // English data (stats reach the voice tools); the panel translates it.
           layerState._lastError = groupsStatus.error;
@@ -406,15 +407,15 @@ export function createIngestion({
 
         const now = new Date(layerState.now());
 
-        // Process all GP entries in CATALOG_GROUPS order
+        // Process all element sets (GP rows) in CATALOG_GROUPS order
         const allEntries = [];
         for (const r of results) {
           for (const gp of r.entries)
             allEntries.push({ gp, group: r.tag, stale: r.stale });
         }
 
-        // Every group each object came in, keyed by its catalog number: the
-        // shown tag is the first, but classification reads them all.
+        // Every group each element set came in, keyed by its catalog number:
+        // the shown tag is the first, but classification reads them all.
         const groupsByNumber = new Map();
         for (const entry of allEntries) {
           const groups = groupsByNumber.get(entry.gp.noradId);
@@ -450,8 +451,8 @@ export function createIngestion({
             groups,
             // satellite.js does not keep the designator the year match reads.
             launchYear,
-            // The CelesTrak row: the Cockpit reads its COSPAR id and TLE
-            // lines from it (cockpitSubject.js).
+            // The CelesTrak row: its COSPAR id (records.js, cockpitSubject.js)
+            // and TLE lines (cockpitSubject.js) are read from it when asked.
             gp: entry.gp,
             satelliteClass: classifySatellite({
               noradId,

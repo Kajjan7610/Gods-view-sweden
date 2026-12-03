@@ -74,12 +74,13 @@ function contextWithFlights(t, fetch, { photo = null } = {}) {
       getTrackedSubject: () => (photo ? { id: AIRLINER.icao24, photo } : null),
     },
   };
+  const dataManager = {
+    layers: new Map([['flights', flights]]),
+    isEnabled: (id) => id === 'flights',
+    getAll: () => [flights],
+  };
   cards.connect({
-    dataManager: () => ({
-      layers: new Map([['flights', flights]]),
-      isEnabled: (id) => id === 'flights',
-      getAll: () => [flights],
-    }),
+    dataManager: () => dataManager,
     regionalBrief: async () => null,
     previews: () => previews,
     canFollow: () => false,
@@ -161,8 +162,9 @@ test('a card opened before the fleet set is loaded asks for it, then shows its m
   assert.equal(catalog(), 1, 'the set was fetched once');
 });
 
-// Swedish fork: a card keeps its model view mounted behind the photo it shows
-// first, and that view asks for the fleet set only once it is shown.
+// Swedish fork: a card that shows its photo first makes its model view only
+// once that is chosen (EntityPreview makes a view as it first shows), and the
+// view asks for the fleet set only then.
 test('a model view behind the card’s photo asks for nothing until it is chosen', async (t) => {
   const { fetch, catalog } = fleetFilesOnly(t);
   const { asked, open } = contextWithFlights(t, fetch, {
@@ -176,9 +178,10 @@ test('a model view behind the card’s photo asks for nothing until it is chosen
   await nextTick();
   await nextTick();
   assert.ok(document.querySelector('.entity-hero__photo'), 'the photo shows');
-  assert.ok(
+  assert.equal(
     document.querySelector('.aircraft-hero'),
-    'its model view is mounted behind it',
+    null,
+    'its model view is not made behind it',
   );
   await new Promise((resolve) => setImmediate(resolve));
   assert.equal(catalog(), 0, 'a model view not shown asks for nothing');
@@ -186,6 +189,8 @@ test('a model view behind the card’s photo asks for nothing until it is chosen
     .querySelector('.entity-card__preview-switch button[title="3D model"]')
     .click();
   await nextTick();
+  await nextTick();
+  assert.ok(document.querySelector('.aircraft-hero'), 'chosen, it shows');
   assert.equal(catalog(), 1, 'shown, it asks for the set');
   await fleetModelSetLoading();
   await new Promise((resolve) => setImmediate(resolve));

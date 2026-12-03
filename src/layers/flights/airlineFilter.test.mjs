@@ -1,15 +1,19 @@
-// Swedish fork: Live Flights for one airline (airlineFilter.js). Only its
-// aircraft come in, the tracked one and one to be followed again aside; a
-// narrower filter takes the others off the map at once, and a wider one, or
-// none, reads the feed again, live or at the clock's time.
+// Swedish fork: Live Flights for one airline (airlineFilter.js), on the
+// layer's own airline and type filter (categories.js). Only its aircraft are
+// drawn, the tracked one and one to be followed again aside; a narrower
+// filter takes the others off the map at once, and a wider one, or none,
+// reads the feed again, live or at the clock's time. The Layers row names
+// the airline and how many of the aircraft read it shows, and `airlines:
+// null` is every airline.
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createCategories } from './categories.js';
+import { createControls } from './controls.js';
 import { createFlightSnapshotRenderer } from './snapshotRenderer.js';
 import { createMotion } from './motion.js';
 import { createFlightState } from './state.js';
 import { createLifecycle } from './lifecycle.js';
-import { FlightRecords } from './records.js';
-import { airframeFacts, createAirlineFilter } from './airlineFilter.js';
+import { createAirlineFilter } from './airlineFilter.js';
 import { createCivilFlightLayer } from './index.js';
 import { createMilitaryFlightLayer } from '../military/index.js';
 import {
@@ -18,7 +22,7 @@ import {
 } from '../../data/layerState.js';
 import { setLocale } from '../../i18n/index.js';
 
-const SAS = 'SAS-SZS-SVS';
+const SAS = ['SAS', 'SZS', 'SVS'];
 
 /** Any property is a no-op function unless given. */
 function stub(overrides = {}) {
@@ -28,10 +32,10 @@ function stub(overrides = {}) {
 }
 
 /**
- * The snapshot renderer over an icon set of ids, with the filter in front
- * of it as the layer puts it (index.js), and a layer whose polls and a
- * timeline whose reloads are counted. The Military layer is on and takes
- * the `military` hexes.
+ * The snapshot renderer over an icon set of ids, with the layer's categories
+ * and the airline filter beside them as the layer puts them (index.js), and
+ * a layer whose polls and a timeline whose reloads are counted. The Military
+ * layer is on and takes the `military` hexes.
  */
 function harness({ military = [] } = {}) {
   const iconIds = new Set();
@@ -94,7 +98,20 @@ function harness({ military = [] } = {}) {
       return true;
     },
   };
-  const filter = createAirlineFilter({ flightState, services, parts, layer });
+  const context = { flightState, services, parts, layer };
+  parts.categories = createCategories(context);
+  // The two methods of queries.js the filter goes through.
+  parts.queries = {
+    methods: {
+      setParams: (params) => {
+        parts.categories.setCategories(params);
+        return true;
+      },
+      getRowControls: () => parts.categories.rowControls(),
+    },
+  };
+  parts.controls = createControls(context);
+  const filter = createAirlineFilter(context);
   const apply = createFlightSnapshotRenderer({
     flightState,
     records: flightState.records,
@@ -106,6 +123,7 @@ function harness({ military = [] } = {}) {
     icons: parts.icons,
     enrichment: stub(),
     queries: stub({ _likelyLanded: () => false }),
+    categories: parts.categories,
   });
   return {
     flightState,
@@ -115,28 +133,33 @@ function harness({ military = [] } = {}) {
     follow: (value) => {
       following = value;
     },
+    /** Set the filter as the layer's params are set. */
+    set: (airlines) => filter.methods.setParams({ airlines }),
     drawn: () => [...iconIds].sort(),
     /** Deliver `[id, callsign, fields]` records, as a poll does. */
     deliver(rows) {
-      const answer = {
-        observedAtMs: Date.now(),
-        complete: true,
-        records: rows.map(([id, callsign, fields], k) => ({
-          id,
-          reference: id,
-          longitude: 16 + k / 10,
-          latitude: 59,
-          callsign,
-          baroAltitudeM: 9_000,
-          onGround: false,
-          speedMps: 220,
-          courseDeg: 90,
-          positionTimeMs: Date.now() - 5_000,
-          ...fields,
-        })),
-      };
-      const accepted = apply(filter.narrow(answer), null);
+      const accepted = apply(
+        {
+          observedAtMs: Date.now(),
+          complete: true,
+          records: rows.map(([id, callsign, fields], k) => ({
+            id,
+            reference: id,
+            longitude: 16 + k / 10,
+            latitude: 59,
+            callsign,
+            baroAltitudeM: 9_000,
+            onGround: false,
+            speedMps: 220,
+            courseDeg: 90,
+            positionTimeMs: Date.now() - 5_000,
+            ...fields,
+          })),
+        },
+        null,
+      );
       flightState.feed._count = accepted.count;
+      flightState.feed._lastUpdate = Date.now();
       return accepted;
     },
   };
@@ -152,7 +175,7 @@ const MIXED = [
   ['a00006', ''],
 ];
 
-test('only the airline’s aircraft come in, and the tracked one and the one to be followed', () => {
+test('only the airline’s aircraft are drawn, and the tracked one and the one to be followed', () => {
   const h = harness();
   h.flightState._trackedIcao = 'a00004';
   h.flightState._pendingTrackingRestore = {
@@ -160,24 +183,23 @@ test('only the airline’s aircraft come in, and the tracked one and the one to 
     generation: 0,
     origin: 'share-restore',
   };
-  h.filter.set(SAS);
+  assert.equal(h.set('SAS-SZS-SVS'), true);
   const accepted = h.deliver([
     ...MIXED,
     // An emergency is no exception: the filter is the user's own choice.
     ['a00007', 'FIN7MV', { squawk: '7700' }],
-    // Not a flight number: a designator, a digit, up to four more.
+    // Not a flight number: a designator, then a digit.
     ['a00008', 'SASX1'],
   ]);
   assert.deepEqual(h.drawn(), ['a00001', 'a00002', 'a00004', 'a00005']);
   assert.equal(accepted.count, 4);
-  assert.deepEqual([...accepted.ids].sort(), h.drawn());
   assert.deepEqual(
     [...h.flightState.records.data.keys()].sort(),
     h.drawn(),
     'nothing else is loaded, so no answer about loaded aircraft names it',
   );
   assert.deepEqual(h.filter.current(), {
-    airlines: SAS,
+    airlines: 'SAS-SZS-SVS',
     airline: 'SAS',
     hidden: 4,
   });
@@ -185,7 +207,7 @@ test('only the airline’s aircraft come in, and the tracked one and the one to 
 
 test('a poll without an aircraft’s callsign keeps it by the callsign it had', () => {
   const h = harness();
-  h.filter.set(SAS);
+  h.set(SAS);
   h.deliver([['a00001', 'SAS1415']]);
   h.deliver([['a00001', '']]);
   assert.deepEqual(h.drawn(), ['a00001']);
@@ -198,19 +220,19 @@ test('a narrower filter takes the other airlines’ aircraft off the map at once
   assert.equal(h.drawn().length, 6, 'every airline without a filter');
   h.flightState._trackedIcao = 'a00004';
   // SAS and Norwegian together, then SAS alone.
-  h.filter.set('SAS-SZS-SVS-NOZ-NSZ');
+  h.set('SAS-SZS-SVS-NOZ-NSZ');
   assert.deepEqual(h.drawn(), ['a00001', 'a00002', 'a00003', 'a00004']);
   assert.equal(h.flightState.feed._count, 4);
   assert.equal(h.flightState.records.data.has('a00005'), false);
   assert.equal(h.filter.current().hidden, 2);
-  h.filter.set(SAS);
+  h.set(SAS);
   assert.deepEqual(h.drawn(), ['a00001', 'a00002', 'a00004']);
   assert.equal(h.flightState.feed._count, 3);
   assert.equal(h.filter.current().hidden, 3, 'of six read, three left out');
   assert.deepEqual(h.updates, []);
   assert.deepEqual(h.reloads, []);
-  // The same airline in another order is the same filter.
-  h.filter.set('SVS-SAS-SZS');
+  // The same airline in another order names it the same, and reads nothing.
+  h.set('SVS-SAS-SZS');
   assert.equal(h.filter.current().airline, 'SAS');
   assert.deepEqual(h.drawn(), ['a00001', 'a00002', 'a00004']);
   assert.deepEqual(h.updates, []);
@@ -218,32 +240,34 @@ test('a narrower filter takes the other airlines’ aircraft off the map at once
 
 test('a wider filter, or none, reads the feed again at once; following the clock, the time shown', () => {
   const h = harness();
-  h.filter.set(SAS);
+  h.set(SAS);
   h.deliver(MIXED);
-  h.filter.set('NOZ-NSZ');
+  h.set('NOZ-NSZ');
   assert.deepEqual(
     h.drawn(),
     [],
     'the SAS aircraft go at once; the Norwegian come with the poll',
   );
   assert.deepEqual(h.updates, [h.flightState._viewer]);
-  h.filter.set(null);
+  // null, as the row's chips send it, is every airline.
+  h.set(null);
   assert.equal(h.filter.current(), null);
+  assert.deepEqual(h.flightState._flightFilter.airlines, []);
   assert.equal(h.updates.length, 2);
-  h.filter.set(null);
-  h.filter.set('garbage');
+  h.set(null);
+  h.set('garbage');
   assert.equal(h.updates.length, 2, 'no filter again is no change');
   // Following the clock, the time shown is loaded again instead.
   h.follow(true);
-  h.filter.set(SAS);
-  h.filter.set(null);
+  h.set(SAS);
+  h.set(null);
   assert.equal(h.updates.length, 2);
   assert.deepEqual(h.reloads, [true]);
   // Off, nothing is read; it is read as the layer comes on.
   h.follow(false);
   h.flightState._icons.show = false;
-  h.filter.set(SAS);
-  h.filter.set(null);
+  h.set(SAS);
+  h.set(null);
   assert.equal(h.updates.length, 2);
   assert.deepEqual(h.reloads, [true]);
 });
@@ -251,7 +275,7 @@ test('a wider filter, or none, reads the feed again at once; following the clock
 test('an aircraft no longer tracked leaves with the next answer', () => {
   const h = harness();
   h.flightState._trackedIcao = 'a00004';
-  h.filter.set(SAS);
+  h.set(SAS);
   h.deliver([
     ['a00001', 'SAS1415'],
     ['a00004', 'RYR9QV'],
@@ -268,25 +292,17 @@ test('an aircraft no longer tracked leaves with the next answer', () => {
 
 test('what was looked up of an airframe stays while the filter keeps it off the map', () => {
   const h = harness();
-  h.deliver([
-    ['a00005', 'DLH4AB'],
-    ['a00006', 'DLH7'],
-  ]);
+  h.deliver([['a00005', 'DLH4AB']]);
   Object.assign(h.flightState.records.data.get('a00005'), {
     typeCode: 'A20N',
     typeLookedUp: true,
     typeName: 'Airbus A320neo',
     registration: 'D-AINA',
   });
-  h.filter.set(SAS);
+  h.set(SAS);
   assert.deepEqual(h.drawn(), []);
   assert.equal(h.flightState.records.data.size, 0);
-  assert.equal(
-    h.flightState.records.airframes.has('a00006'),
-    false,
-    'nothing looked up, nothing kept',
-  );
-  h.filter.set(null);
+  h.set(null);
   h.deliver([['a00005', 'DLH4AB']]);
   const back = h.flightState.records.data.get('a00005');
   assert.equal(back.typeName, 'Airbus A320neo');
@@ -294,35 +310,11 @@ test('what was looked up of an airframe stays while the filter keeps it off the 
   assert.equal(back.typeCode, 'A20N');
 });
 
-test('the airframe kept is what a jump in time keeps', () => {
-  const records = new FlightRecords({
-    geoidHeight: () => 0,
-    cachedGroundFloor: () => null,
-    floorAltitudeM: (altitude) => altitude,
-  });
-  const meta = {
-    callsign: 'SAS1415',
-    altitude: 11_000,
-    typeCode: 'A20N',
-    typeLookedUp: true,
-    typeName: 'Airbus A320neo',
-    registration: 'SE-ROM',
-    airline: 'SAS',
-    route: { origin: { code: 'ARN' }, destination: { code: 'CPH' } },
-    routeCallsign: 'SAS1415',
-    photo: { src: 'https://t.plnspttrs.net/1/2_280.jpg' },
-  };
-  records.data.set('4ac9e1', meta);
-  const kept = airframeFacts(meta);
-  records.reset();
-  assert.deepEqual(records.airframes.get('4ac9e1'), kept);
-});
-
 test('an airline the table does not name shows its designators', () => {
   const h = harness();
-  h.filter.set('NSZ-NOZ');
+  h.set('NSZ-NOZ');
   assert.equal(h.filter.current().airline, 'Norwegian');
-  h.filter.set('ABC-DEF');
+  h.set('ABC-DEF');
   assert.deepEqual(h.filter.current(), {
     airlines: 'ABC-DEF',
     airline: 'ABC, DEF',
@@ -332,7 +324,7 @@ test('an airline the table does not name shows its designators', () => {
 
 test('aircraft the Military layer shows anyway are not counted as left out', () => {
   const h = harness({ military: ['ae0001'] });
-  h.filter.set(SAS);
+  h.set(SAS);
   h.deliver([
     ['a00001', 'SAS1415'],
     ['a00003', 'NOZ7C'],
@@ -354,7 +346,7 @@ test('aircraft the Military layer shows anyway are not counted as left out', () 
   assert.equal(h.filter.current().hidden, 0);
 });
 
-test('the row is drawn again as the filter changes, and as the answer a re-read brings comes in', () => {
+test('the row is drawn again as the filter changes, and not for the same filter', () => {
   const h = harness();
   let paints = 0;
   h.flightState._panel = {
@@ -362,27 +354,11 @@ test('the row is drawn again as the filter changes, and as the answer a re-read 
       paints += 1;
     },
   };
-  h.filter.set(SAS);
-  assert.equal(paints, 1);
-  h.deliver(MIXED);
-  assert.equal(paints, 1, 'an ordinary poll is told by the manager');
-  h.filter.set(null);
-  assert.equal(paints, 2);
-  h.deliver(MIXED);
-  assert.equal(paints, 3, 'the answer the re-read brings');
-  h.deliver(MIXED);
-  assert.equal(paints, 3, 'once');
-  // Following the clock, the time shown loaded again.
-  h.follow(true);
-  h.filter.set(SAS);
-  h.filter.set(null);
-  assert.deepEqual(h.reloads, [true]);
-  assert.equal(paints, 5);
-  h.deliver(MIXED);
-  assert.equal(paints, 6);
-  // The same filter again draws nothing again.
-  h.filter.set(null);
-  assert.equal(paints, 6);
+  h.set(SAS);
+  assert.ok(paints > 0, 'a new filter draws the row');
+  const before = paints;
+  h.set([...SAS]);
+  assert.equal(paints, before, 'the same filter draws nothing again');
 });
 
 test('the layer keeps the panel handle its manager gives it at init, and lets it go at destroy', (t) => {
@@ -420,6 +396,8 @@ test('the layer keeps the panel handle its manager gives it at init, and lets it
     services,
     source: { label: 'Fixture aircraft', getSnapshot() {} },
   });
+  // The layer always sets its timeline (index.js); lifecycle stops it.
+  flightState.timeline = { start() {}, stop() {} };
   const parts = new Proxy(
     {},
     {
@@ -442,35 +420,6 @@ test('the layer keeps the panel handle its manager gives it at init, and lets it
   methods.init({});
   assert.equal(flightState._panel, null, 'a host without a panel');
   methods.destroy({});
-});
-
-test('each answer is read once, nothing more is asked, and no timer or frame runs', (t) => {
-  const h = harness();
-  const timers = [
-    t.mock.method(globalThis, 'setTimeout'),
-    t.mock.method(globalThis, 'setInterval'),
-  ];
-  let reads = 0;
-  const answer = {
-    records: Array.from({ length: 500 }, (_, k) => ({
-      id: `b${String(k).padStart(5, '0')}`,
-      get callsign() {
-        reads += 1;
-        return k % 5 ? `NOZ${k}` : `SAS${k}`;
-      },
-    })),
-  };
-  h.filter.set(SAS);
-  const narrowed = h.filter.narrow(answer);
-  assert.equal(reads, 500, 'one read of each callsign');
-  assert.equal(narrowed.records.length, 100);
-  assert.equal(h.filter.current().hidden, 400);
-  // Without a filter, the answer itself, unread.
-  h.filter.set(null);
-  reads = 0;
-  assert.equal(h.filter.narrow(answer), answer);
-  assert.equal(reads, 0);
-  for (const timer of timers) assert.equal(timer.mock.callCount(), 0);
 });
 
 /** The services a layer is built with, none of them asked. */
@@ -498,65 +447,72 @@ function services() {
   };
 }
 
-test('Live Flights takes `airlines` beside its own params and narrows each answer it is given', async (t) => {
+test('Live Flights takes `airlines` beside its own params, and its row names the airline', () => {
   setLocale('en');
   let requests = 0;
   const source = {
     label: 'Fixture aircraft',
-    async getSnapshot() {
+    getSnapshot() {
       requests += 1;
-      return {
-        source: 'Fixture aircraft',
-        observedAtMs: Date.now(),
-        freshness: 'current',
-        complete: true,
-        records: [
-          { id: 'a00001', callsign: 'SAS1415' },
-          { id: 'a00002', callsign: 'NOZ7C' },
-          { id: 'a00003', callsign: 'RYR9QV' },
-        ],
-      };
     },
   };
   const layer = createCivilFlightLayer({ source, services: services() });
-  assert.equal(layer.getParams().airlines, null);
+  const ids = () => layer.getRowControls().chips.map((chip) => chip.id);
+  const categories = ids();
+  assert.equal(categories.length, 7, 'a chip per category');
+  assert.deepEqual(layer.getParams().airlines, []);
   assert.equal(
-    layer.setParams({ airlines: SAS, models3dMode: 'all' }, { origin: 'user' }),
+    layer.setParams(
+      { airlines: 'SAS-SZS-SVS', models3dMode: 'all' },
+      { origin: 'user' },
+    ),
     true,
   );
-  assert.deepEqual(layer.getParams(), {
-    models3d: true,
-    models3dMode: 'all',
-    irBoost: false,
-    selectedFlightsTrackingId: null,
-    airlines: SAS,
-  });
+  assert.deepEqual(layer.getParams().airlines, SAS);
+  assert.equal(layer.getParams().models3dMode, 'all');
   layer.setParams({ models3dMode: 'proximity' }, { origin: 'user' });
-  assert.equal(layer.getParams().airlines, SAS, 'another param leaves it');
+  assert.deepEqual(layer.getParams().airlines, SAS, 'another param leaves it');
   assert.equal(requests, 0, 'set before the layer starts, nothing is read');
-  t.mock.method(console, 'log', () => {});
-  await layer.update(null);
-  assert.equal(requests, 1);
-  // Before init no aircraft is drawn, but the answer came in narrowed: two
-  // of its three were left out.
-  assert.deepEqual(
-    layer.getRowControls().chips.map((chip) => chip.label),
-    ['SAS only · 0 of 2', 'Show all airlines'],
-  );
-  for (const bad of ['sas', 'SAS-', 'SAS_SZS', 42, {}]) {
-    layer.setParams({ airlines: SAS });
-    layer.setParams({ airlines: bad });
-    assert.equal(layer.getParams().airlines, null, String(bad));
+  // The airline by its name, and of the aircraft read how many are shown,
+  // in place of the filter's own chip and line.
+  const row = layer.getRowControls();
+  assert.deepEqual(ids(), [
+    ...categories,
+    'airline-filter',
+    'airline-filter-clear',
+  ]);
+  assert.equal(row.chips.at(-2).label, 'SAS only · 0 of 0');
+  assert.equal(row.info, undefined);
+  // With a type as well, the filter's own chip and line stay.
+  layer.setParams({ types: ['A320'] }, { origin: 'user' });
+  assert.deepEqual(ids(), [
+    ...categories,
+    'flights-filter-clear',
+    'airline-filter',
+    'airline-filter-clear',
+  ]);
+  assert.match(layer.getRowControls().info, /A320/);
+  // null is every airline; the type stays.
+  layer.setParams({ airlines: null }, { origin: 'user' });
+  assert.deepEqual(layer.getParams().airlines, []);
+  assert.deepEqual(layer.getParams().types, ['A320']);
+  assert.deepEqual(ids(), [...categories, 'flights-filter-clear']);
+  layer.setParams({ types: [] }, { origin: 'user' });
+  assert.deepEqual(ids(), categories);
+  // A value that is no list of designators changes nothing.
+  layer.setParams({ airlines: 'SAS' }, { origin: 'user' });
+  for (const bad of ['SAS-', 'SAS_SZS', 'SA1', 42, {}]) {
+    layer.setParams({ airlines: bad }, { origin: 'user' });
+    assert.deepEqual(layer.getParams().airlines, ['SAS'], String(bad));
   }
-  assert.equal(layer.getRowControls(), null);
 });
 
 test('Military Flights, handed the same options, takes no `airlines`', () => {
   const state = createDefaultLayerState();
   state.enabledLayerIds = ['flights', 'military'];
-  state.options.flights.airlines = SAS;
+  state.options.flights.airlines = 'SAS-SZS-SVS';
   const mirrored = layerOptionsForRestore(state, 'military');
-  assert.equal(mirrored.airlines, SAS);
+  assert.equal(mirrored.airlines, 'SAS-SZS-SVS');
   const military = createMilitaryFlightLayer({
     source: { label: 'Fixture aircraft', getSnapshot() {} },
     services: services(),

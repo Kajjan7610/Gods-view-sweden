@@ -1,6 +1,7 @@
 <script setup>
 /**
- * A Material Symbols glyph; the name must be in index.html's `icon_names`.
+ * A Material Symbols glyph; the name must be in the `icon_names` subset in
+ * public/fonts/sources.txt.
  * `size` is its font size in pixels; null leaves the size to the stylesheet.
  */
 defineProps({

@@ -4,21 +4,21 @@ import { promises as fsp, readdirSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { gunzipSync } from 'node:zlib';
 import {
   celestrakProxy,
   rocketLaunchesProxy,
-  launchLibraryRequestHeaders,
-  LL2_CACHE_TTL_MS,
 } from 'gods-eye-view/server/providers/space';
 import {
   celestrakGpUrl,
   celestrakTleUrl,
   launchLibraryRecentUrl,
 } from 'gods-eye-view/sources/space';
-import * as compatibility from '../../server/providers/local.js';
 import { sharedCelestrakUpstream } from '../../server/providers/space/celestrakUpstream.js';
 import { CELESTRAK_GP_FIELDS } from '../../server/providers/space/celestrak.js';
+import { launchLibraryAppBody } from '../../server/providers/space/launch-library.js';
 import { createLaunchSource } from 'gods-eye-view/layers/launches/source';
+import { normalizeRocketLaunches } from '../layers/launches/model.js';
 import { GP_REQUIRED_FIELDS } from '../sources/gp.js';
 import { gpCsv } from '../testSupport/gpFixtures.mjs';
 
@@ -131,14 +131,6 @@ test('portable requests keep fixed origins, encode group data and preserve the 3
   assert.equal(end.toISOString(), '2026-03-01T12:34:56.000Z');
 });
 
-test('compatibility exports retain the same LL2 header helper and TTL', () => {
-  assert.equal(
-    compatibility.launchLibraryRequestHeaders,
-    launchLibraryRequestHeaders,
-  );
-  assert.equal(compatibility.LL2_CACHE_TTL_MS, LL2_CACHE_TTL_MS);
-});
-
 test('exported CelesTrak plugin coalesces refreshes, retains stale GP data, and reads disk in a new instance', async (t) => {
   isolateDisk(t);
   let now = Date.now();
@@ -249,6 +241,18 @@ test('every GP group is asked for as CSV, cached under its own file, and an answ
       'OBJECT_NAME,OBJECT_ID,NORAD_CAT_ID,OBJECT_TYPE,OPS_STATUS_CODE,OWNER\nISS (ZARYA),1998-067A,25544,PAY,+,ISS\n',
       false,
     ],
+    // OMM JSON, which the proxy does not ask for, and CelesTrak's JSON error.
+    [
+      JSON.stringify([
+        {
+          OBJECT_NAME: 'ISS (ZARYA)',
+          NORAD_CAT_ID: 25544,
+          EPOCH: '2024-01-01T12:00:00.000000',
+        },
+      ]),
+      false,
+    ],
+    [JSON.stringify({ error: 'throttled' }), false],
   ]) {
     // Past the 6 h cache, the URL's 2 h and any 15-minute pause.
     now += 7 * 3600_000;
@@ -258,7 +262,7 @@ test('every GP group is asked for as CSV, cached under its own file, and an answ
     assert.equal(res.body, usable ? body : big, body.slice(0, 30));
     assert.equal(res.headers['x-tle-cache'], usable ? 'MISS' : 'STALE-ERROR');
   }
-  assert.equal(formats.length, groups.length + 5);
+  assert.equal(formats.length, groups.length + 7);
   assert.ok(formats.every((format) => format === 'CSV'));
 });
 
@@ -846,6 +850,7 @@ test('the satellite count reads the core groups’ GP rows, each object once', a
   const both = await plugin.api.readLayerCount();
   assert.equal(both.count, 4, '25544 and 42 counted once');
   assert.ok(Number.isFinite(both.at));
+  assert.equal(both.complete, false, 'nine core groups hold no copy yet');
 });
 
 test('a cold satellite count reads the cached GP files and asks CelesTrak nothing', async (t) => {
@@ -865,6 +870,146 @@ test('a cold satellite count reads the cached GP files and asks CelesTrak nothin
   assert.deepEqual(await plugin.api.readLayerCount(), {
     count: 2,
     at: savedAt,
+    complete: false,
   });
   assert.equal(upstream.mock.callCount(), 0);
+});
+
+// Swedish fork: the layer count's warm-up (server/providers/common/
+// layerCounts.js) asks through the same transport as the routes, one call
+// at a time, and only for a core group the proxy holds no copy of.
+test('the count warm-up asks only for core groups without a copy, one call at a time', async (t) => {
+  isolateDisk(t);
+  t.mock.method(console, 'warn', () => {});
+  const now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  // A week-old copy still counts, so stations is not asked for again.
+  t.mock.method(fsp, 'readFile', async (file) => {
+    if (String(file).endsWith('celestrak-gp-csv-stations.json'))
+      return JSON.stringify({
+        at: now - 7 * 24 * 60 * MINUTE,
+        body: gpCsv(gpObject(25544)),
+      });
+    throw Error('no cache');
+  });
+  const sent = [];
+  let open = 0;
+  let most = 0;
+  t.mock.method(globalThis, 'fetch', async (url) => {
+    sent.push(new URL(url).searchParams.get('GROUP'));
+    most = Math.max(most, ++open);
+    await new Promise(setImmediate);
+    open--;
+    return new Response(gpCsv(gpObject(40000 + sent.length)));
+  });
+  const { readLayerCount, warmLayerCount } = celestrakProxy().api;
+  assert.equal((await readLayerCount()).complete, false);
+  await warmLayerCount();
+  assert.deepEqual(
+    [...sent].sort(),
+    [
+      'galileo',
+      'geo',
+      'glo-ops',
+      'gps-ops',
+      'planet',
+      'resource',
+      'sar',
+      'science',
+      'visual',
+      'weather',
+    ],
+    'neither stations nor active or starlink',
+  );
+  assert.equal(most, 1, 'one call at a time');
+  const count = await readLayerCount();
+  assert.equal(count.count, 11);
+  assert.equal(count.complete, true);
+  await warmLayerCount();
+  assert.equal(sent.length, 10, 'a copy, however old, is not asked for again');
+});
+
+test('while CelesTrak pauses every call, the count warm-up declines and sends nothing', async (t) => {
+  isolateDisk(t);
+  t.mock.method(console, 'warn', () => {});
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    calls++;
+    return new Response('', { status: 503 });
+  });
+  const plugin = celestrakProxy();
+  const request = install(plugin);
+  // A 503 pauses every call for 15 minutes.
+  assert.equal((await request('/api/celestrak', '/stations')).status, 502);
+  assert.equal(plugin.api.warmLayerCount(), null, 'declined, tried later');
+  assert.equal(calls, 1);
+  now += 15 * MINUTE + 1000;
+  t.mock.method(globalThis, 'fetch', async () => {
+    calls++;
+    return new Response(GP);
+  });
+  await plugin.api.warmLayerCount();
+  // Stations was asked for less than 2 h ago: its URL waits its own 2 h.
+  assert.equal(calls, 11);
+  const count = await plugin.api.readLayerCount();
+  assert.equal(count.count, 1);
+  assert.equal(count.complete, false);
+});
+
+test('CelesTrak gzips GP data for clients that accept it and caches the gzip per body', async (t) => {
+  isolateDisk(t);
+  // Enough rows for gzip to pay: a body under 1 KiB goes as it is.
+  const body = gpCsv(
+    ...Array.from({ length: 50 }, (_, index) => gpObject(100000 + index)),
+  );
+  let calls = 0;
+  t.mock.method(globalThis, 'fetch', async () => {
+    calls++;
+    return new Response(body);
+  });
+  const request = install(celestrakProxy());
+  const gzip = { 'accept-encoding': 'gzip, br' };
+  const first = await request('/api/celestrak', '/stations', 'GET', gzip);
+  assert.equal(first.status, 200);
+  assert.equal(first.headers['Content-Encoding'], 'gzip');
+  assert.equal(first.headers.Vary, 'Accept-Encoding');
+  assert.ok(first.body.byteLength < body.length);
+  assert.equal(gunzipSync(first.body).toString(), body);
+  const again = await request('/api/celestrak', '/stations', 'GET', gzip);
+  assert.equal(again.headers['x-tle-cache'], 'HIT');
+  assert.equal(again.body, first.body, 'one gzip per cached body');
+  const plain = await request('/api/celestrak', '/stations');
+  assert.equal(plain.headers['Content-Encoding'], undefined);
+  assert.equal(plain.body, body);
+  assert.equal(calls, 1);
+});
+
+// Swedish fork: the Launch Library answer keeps only the fields the app reads
+// (server/providers/space/launch-library.js); the launch card names a launch
+// date known only to the month, so its precision is one of them.
+test('the trimmed Launch Library answer keeps how precise a launch date is', () => {
+  const [launch] = launchLibraryAppBody({
+    results: [
+      {
+        id: 'coarse-fixture',
+        name: 'Fixture | Coarse',
+        net: '2026-11-01T00:00:00Z',
+        net_precision: {
+          id: 7,
+          name: 'Month',
+          abbrev: 'MON',
+          description: 'The T-0 is accurate to the month.',
+        },
+        pad: { name: 'Fixture pad', latitude: 28.5, longitude: -80.6 },
+      },
+    ],
+  }).results;
+  assert.deepEqual(launch.net_precision, { name: 'Month' });
+  const [record] = normalizeRocketLaunches(
+    { results: [launch] },
+    new Date('2026-11-20T00:00:00Z'),
+  );
+  assert.equal(record.launchPrecision, 'month');
 });

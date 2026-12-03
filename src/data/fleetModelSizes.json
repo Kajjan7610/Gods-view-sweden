@@ -1,0 +1,282 @@
+{
+  "lengths": {
+    "bulk_carrier": 193.8,
+    "car_carrier": 201,
+    "container_ship": 309.9,
+    "cruise_ship": 318,
+    "dredger": 103,
+    "fast_ferry": 42.4,
+    "feeder": 154.95,
+    "ferry": 135.25,
+    "fishing_boat": 13.2,
+    "general_cargo": 92.7,
+    "generic_vessel": 41.6,
+    "inland_cargo": 111.32,
+    "inland_tanker": 111.32,
+    "lng_carrier": 297.25,
+    "motor_yacht": 19.12,
+    "patrol": 66,
+    "pilot_boat": 19.04,
+    "product_tanker": 115.26,
+    "river_cruise": 136.62,
+    "sailboat": 14.3,
+    "speedboat": 9.41,
+    "superyacht": 66,
+    "tanker": 255,
+    "tour_boat": 27,
+    "trawler": 23.1,
+    "tug": 30.2
+  },
+  "transit": {
+    "modes": {
+      "bus": ["city_bus", 12],
+      "articulated_bus": ["articulated_bus", 18],
+      "double_decker": ["double_decker", 11],
+      "trolleybus": ["trolleybus", 12],
+      "coach": ["coach", 13],
+      "tram": ["tram", 30],
+      "light_rail": ["light_rail", 28.2],
+      "cable_tram": ["cable_tram", 8.4],
+      "subway": ["metro", 115],
+      "metro": ["metro", 115],
+      "monorail": ["monorail", 55.5],
+      "rail": ["commuter_emu", 98.1],
+      "commuter": ["commuter_emu", 98.1],
+      "regional": ["regional_dmu", 49.5],
+      "intercity": ["intercity", 182.8],
+      "high_speed": ["high_speed", 206.2],
+      "ferry": ["fast_ferry", 40],
+      "aerial_lift": ["gondola", 2.1],
+      "gondola": ["gondola", 2.1],
+      "funicular": ["funicular", 14]
+    },
+    "route_types": {
+      "0": ["tram", 30],
+      "1": ["metro", 115],
+      "2": ["commuter_emu", 98.1],
+      "3": ["city_bus", 12],
+      "4": ["fast_ferry", 40],
+      "5": ["cable_tram", 8.4],
+      "6": ["gondola", 2.1],
+      "7": ["funicular", 14],
+      "11": ["trolleybus", 12],
+      "12": ["monorail", 55.5],
+      "100": ["intercity", 182.8],
+      "101": ["high_speed", 206.2],
+      "102": ["intercity", 182.8],
+      "103": ["intercity", 182.8],
+      "104": ["intercity", 182.8],
+      "105": ["intercity", 182.8],
+      "106": ["regional_dmu", 49.5],
+      "107": ["regional_dmu", 49.5],
+      "108": ["metro", 115],
+      "109": ["commuter_emu", 98.1],
+      "110": ["regional_dmu", 49.5],
+      "111": ["intercity", 182.8],
+      "112": ["intercity", 182.8],
+      "113": ["intercity", 182.8],
+      "114": ["intercity", 182.8],
+      "115": ["intercity", 182.8],
+      "116": ["regional_dmu", 49.5],
+      "117": ["intercity", 182.8],
+      "200": ["coach", 13],
+      "201": ["coach", 13],
+      "202": ["coach", 13],
+      "203": ["coach", 13],
+      "204": ["coach", 13],
+      "205": ["coach", 13],
+      "206": ["coach", 13],
+      "207": ["coach", 13],
+      "208": ["coach", 13],
+      "209": ["coach", 13],
+      "400": ["metro", 115],
+      "401": ["metro", 115],
+      "402": ["metro", 115],
+      "403": ["metro", 115],
+      "404": ["metro", 115],
+      "405": ["monorail", 55.5],
+      "700": ["city_bus", 12],
+      "701": ["coach", 13],
+      "702": ["coach", 13],
+      "703": ["city_bus", 12],
+      "704": ["city_bus", 12],
+      "705": ["city_bus", 12],
+      "706": ["coach", 13],
+      "707": ["city_bus", 12],
+      "708": ["city_bus", 12],
+      "709": ["city_bus", 12],
+      "710": ["double_decker", 11],
+      "711": ["city_bus", 12],
+      "712": ["city_bus", 12],
+      "713": ["city_bus", 12],
+      "714": ["coach", 13],
+      "715": ["van", 5.5],
+      "716": ["city_bus", 12],
+      "800": ["trolleybus", 12],
+      "900": ["tram", 30],
+      "901": ["tram", 30],
+      "902": ["tram", 30],
+      "903": ["light_rail", 28.2],
+      "904": ["tram", 30],
+      "905": ["tram", 30],
+      "906": ["tram", 30],
+      "1000": ["fast_ferry", 40],
+      "1200": ["fast_ferry", 40],
+      "1300": ["gondola", 2.1],
+      "1301": ["gondola", 2.1],
+      "1302": ["gondola", 2.1],
+      "1306": ["gondola", 2.1],
+      "1307": ["gondola", 2.1],
+      "1400": ["funicular", 14],
+      "1500": ["car", 4.6],
+      "1501": ["van", 5.5],
+      "1502": ["car", 4.6],
+      "1503": ["car", 4.6],
+      "1504": ["car", 4.6],
+      "1505": ["car", 4.6],
+      "1506": ["car", 4.6],
+      "1507": ["car", 4.6]
+    },
+    "rail": {
+      "transit": {
+        "rail": ["commuter_emu", 98.1],
+        "metro": ["metro", 115],
+        "tram": ["tram", 30]
+      },
+      "local": {
+        "rail": ["commuter_emu", 98.1],
+        "metro": ["metro", 115],
+        "tram": ["tram", 30]
+      },
+      "regional": {
+        "rail": ["regional_dmu", 49.5],
+        "metro": ["metro", 115],
+        "tram": ["light_rail", 28.2]
+      },
+      "national": {
+        "rail": ["intercity", 182.8],
+        "metro": ["metro", 115],
+        "tram": ["light_rail", 28.2]
+      },
+      "international": {
+        "rail": ["high_speed", 206.2],
+        "metro": ["metro", 115],
+        "tram": ["light_rail", 28.2]
+      }
+    },
+    "default": ["city_bus", 12]
+  },
+  "vessels": [
+    {
+      "types": [70, 79],
+      "typical_len": 300,
+      "rules": [
+        {
+          "min_len": 70,
+          "max_len": 140,
+          "max_bl": 0.12,
+          "model": "inland_cargo"
+        },
+        {
+          "name_re": "\\b(LEADER|HIGHWAY|ACE|GLOVIS|HOEGH|SPIRIT OF)\\b",
+          "min_len": 150,
+          "model": "car_carrier"
+        },
+        { "min_len": 250, "model": "container_ship" },
+        { "min_len": 160, "max_bl": 0.145, "model": "container_ship" },
+        { "min_len": 160, "model": "bulk_carrier" },
+        { "min_len": 120, "model": "feeder" },
+        { "model": "general_cargo" }
+      ]
+    },
+    {
+      "types": [80, 89],
+      "typical_len": 250,
+      "rules": [
+        {
+          "name_re": "\\bLNG\\b|\\bGAS\\b",
+          "min_len": 150,
+          "model": "lng_carrier"
+        },
+        {
+          "min_len": 70,
+          "max_len": 140,
+          "max_bl": 0.12,
+          "model": "inland_tanker"
+        },
+        { "min_len": 180, "model": "tanker" },
+        { "model": "product_tanker" }
+      ]
+    },
+    {
+      "types": [60, 69],
+      "typical_len": 140,
+      "rules": [
+        {
+          "min_len": 70,
+          "max_len": 140,
+          "max_bl": 0.12,
+          "model": "river_cruise"
+        },
+        { "min_len": 200, "model": "cruise_ship" },
+        { "min_len": 40, "model": "ferry" },
+        { "min_len": 15, "model": "tour_boat" },
+        { "model": "speedboat" }
+      ]
+    },
+    {
+      "types": [37, 37],
+      "typical_len": 19,
+      "rules": [
+        { "min_len": 35, "model": "superyacht" },
+        { "min_len": 12, "model": "motor_yacht" },
+        { "model": "speedboat" }
+      ]
+    },
+    { "types": [36, 36], "rules": [{ "model": "sailboat" }] },
+    {
+      "types": [30, 30],
+      "typical_len": 24,
+      "rules": [
+        { "min_len": 15, "model": "trawler" },
+        { "model": "fishing_boat" }
+      ]
+    },
+    { "types": [31, 32], "rules": [{ "model": "tug" }] },
+    { "types": [52, 52], "rules": [{ "model": "tug" }] },
+    { "types": [50, 51], "rules": [{ "model": "pilot_boat" }] },
+    { "types": [53, 54], "rules": [{ "model": "pilot_boat" }] },
+    { "types": [35, 35], "rules": [{ "model": "patrol" }] },
+    {
+      "types": [55, 55],
+      "typical_len": 40,
+      "rules": [{ "min_len": 25, "model": "patrol" }, { "model": "pilot_boat" }]
+    },
+    {
+      "types": [40, 49],
+      "typical_len": 40,
+      "rules": [
+        { "min_len": 20, "model": "fast_ferry" },
+        { "model": "speedboat" }
+      ]
+    },
+    {
+      "types": [33, 33],
+      "typical_len": 100,
+      "rules": [{ "min_len": 50, "model": "dredger" }, { "model": "tug" }]
+    },
+    {
+      "types": [0, 99],
+      "rules": [
+        {
+          "min_len": 70,
+          "max_len": 140,
+          "max_bl": 0.12,
+          "model": "inland_cargo"
+        },
+        { "model": "generic_vessel" }
+      ]
+    }
+  ],
+  "default_vessel": "generic_vessel"
+}

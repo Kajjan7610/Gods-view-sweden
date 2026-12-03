@@ -4,6 +4,12 @@ import { MapSourceController } from './controller.js';
 // The controller switches stacks through the Cesium map engine.
 import { cesiumMapEngine } from '../render/cesium/mapEngine.js';
 import { createDefaultMapSources } from './defaultSources.js';
+import {
+  ESRI_ATTRIBUTION_HTML,
+  ESRI_IMAGERY_CARD_CREDIT,
+  ESRI_IMAGERY_CREDIT,
+  ESRI_TILES,
+} from './attribution.js';
 import { bindRenderer } from '../render/rendererOf.js';
 
 function event() {
@@ -313,10 +319,11 @@ test('one Esri tile failure stays put, two fall back, and stale errors cannot re
   await env.controller.setStack('esri-imagery');
   assert.deepEqual(
     [...env.credits],
-    // Swedish fork: Esri's data sources are named on the map too.
+    // Swedish fork: Esri's data sources are named on the map too, with the
+    // no-break space before "·" kept.
     [
       {
-        text: 'Powered by Esri · Source: Esri, Maxar, Earthstar Geographics, and the GIS User Community',
+        text: 'Powered by Esri\u00a0· Source: Esri, Vantor, Earthstar Geographics, and the GIS User Community',
         href: 'https://www.esri.com',
         linkText: 'Powered by Esri',
         inline: true,
@@ -343,6 +350,41 @@ test('one Esri tile failure stays put, two fall back, and stale errors cannot re
   await settle();
   assert.equal(env.controller.getActiveId(), 'photoreal');
   env.controller.destroy();
+});
+
+// Swedish fork: the map's own Esri credit names the imagery layer's sources,
+// and a no-break space keeps its "·" from starting a line.
+test('the map credits Esri with the imagery credit’s sources, its "·" kept on the line before', () => {
+  const sources = ESRI_IMAGERY_CREDIT.split('Source: ')[1];
+  assert.ok(sources.startsWith('Esri, Vantor, '), sources);
+  assert.ok(
+    ESRI_ATTRIBUTION_HTML.endsWith(
+      `Powered by Esri</a>\u00a0· Source: ${sources}`,
+    ),
+    ESRI_ATTRIBUTION_HTML,
+  );
+});
+
+// Swedish fork: the card maps ask Esri only with the ArcGIS key, as the map
+// does; without it the registry names no card imagery at all.
+test('the map sources hand the card maps keyed Esri tiles with the key and none without', () => {
+  const env = publicFixture();
+  assert.deepEqual(env.controller.getCardImagery(), {
+    tiles: `${ESRI_TILES}?token=test-key`,
+    credit: ESRI_IMAGERY_CARD_CREDIT,
+    creditFull: ESRI_IMAGERY_CREDIT,
+  });
+  assert.match(
+    env.controller.getCardImagery().tiles,
+    /^https:\/\/ibasemaps-api\.arcgis\.com\//,
+  );
+  env.controller.destroy();
+  for (const arcgisApiKey of [undefined, '', '  '])
+    assert.equal(
+      createDefaultMapSources({ arcgisApiKey }).cardImagery,
+      null,
+      JSON.stringify(arcgisApiKey),
+    );
 });
 
 test('tooltips and rejected selection share the registry reason, including retired map IDs', async () => {

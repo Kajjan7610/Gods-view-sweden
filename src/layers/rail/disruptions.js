@@ -140,6 +140,10 @@ function disruptionCopy(place, records, now, t) {
  * @returns {object}
  */
 export function createRailDisruptions({ state, services, source }) {
+  // The card is painted through the shared world overlay host, as the
+  // layer's own selected-train card is (lifecycle.js).
+  const { setOverlayEntries, setOverlaySourceVisible, clearOverlaySource } =
+    services.overlays;
   const setId = `rail-disruptions-${(instances += 1)}`;
   let dots = null;
   let shown = true;
@@ -196,7 +200,7 @@ export function createRailDisruptions({ state, services, source }) {
     const place = selectedId ? placeById.get(selectedId) : null;
     if (!place || !shown || !state._enabled) {
       selectedId = null;
-      state._overlayHost.setEntries(
+      setOverlayEntries(
         RAIL_DISRUPTIONS_OVERLAY_SOURCE_ID,
         [],
         CARD_HOST_OPTIONS,
@@ -208,7 +212,7 @@ export function createRailDisruptions({ state, services, source }) {
       place.disruptions.map((id) => records.get(id)).filter(Boolean),
       Date.now(),
     );
-    state._overlayHost.setEntries(
+    setOverlayEntries(
       RAIL_DISRUPTIONS_OVERLAY_SOURCE_ID,
       [
         {
@@ -320,12 +324,12 @@ export function createRailDisruptions({ state, services, source }) {
     lastError = null;
     dots?.clear();
     applyShow();
-    state._overlayHost.setEntries(
+    setOverlayEntries(
       RAIL_DISRUPTIONS_OVERLAY_SOURCE_ID,
       [],
       CARD_HOST_OPTIONS,
     );
-    state._overlayHost.setVisible(RAIL_DISRUPTIONS_OVERLAY_SOURCE_ID, false);
+    setOverlaySourceVisible(RAIL_DISRUPTIONS_OVERLAY_SOURCE_ID, false);
   }
 
   /** Show or hide the dots (the chip). */
@@ -377,7 +381,7 @@ export function createRailDisruptions({ state, services, source }) {
     },
     selectedId: () => selectedId,
     enable() {
-      state._overlayHost.setVisible(RAIL_DISRUPTIONS_OVERLAY_SOURCE_ID, true);
+      setOverlaySourceVisible(RAIL_DISRUPTIONS_OVERLAY_SOURCE_ID, true);
       applyShow();
     },
     /** Called when the catalog or the feeds in use change. */
@@ -420,7 +424,7 @@ export function createRailDisruptions({ state, services, source }) {
     }),
     destroy() {
       disable();
-      state._overlayHost.clearSource(RAIL_DISRUPTIONS_OVERLAY_SOURCE_ID);
+      clearOverlaySource(RAIL_DISRUPTIONS_OVERLAY_SOURCE_ID);
       dots?.dispose();
       dots = null;
     },

@@ -16,6 +16,7 @@ import { militaryInstallationsProxy } from './military-installations.js';
 import { regionalBriefProxy } from './regional/briefing.js';
 import { geocodeProxy, NOMINATIM_CACHE_DIR } from './regional/place.js';
 import { weatherEffectsProxy } from './regional/weather-effects.js';
+import { sharedOpenMeteoGate } from './regional/weather.js';
 import { cctvProxy } from './cctv.js';
 import { defaultSourceRoot } from './common/source-root.js';
 import { gevStateDir } from './common/sharedState.js';
@@ -94,15 +95,20 @@ import { guardProviderPlugin } from './common/guardMiddleware.js';
 /**
  * Construct the local provider plugins in their established order.
  * `realtime` configures OpenAI; `gemini` explicitly opts into Gemini Live.
- * `nominatimStorageDir` binds an owned absolute directory before construction;
- * omission retains the durable per-source cache and policy state.
+ * `nominatimStorageDir` is the absolute geocode cache directory; it defaults
+ * to NOMINATIM_CACHE_DIR. `layerCountWarmup: true` lets `/api/layer-counts`
+ * fill an empty cache in the background. Swedish fork: off unless asked
+ * for, so the counts come from cached data only: the fill would spend
+ * OpenSky's credits, read CelesTrak's core groups and build the whole
+ * camera catalog for layers nobody has turned on.
  * `stateDir` is the machine's state folder (Swedish fork,
  * common/sharedState.js: GEV_STATE_DIR, else per platform), where the
  * budgets and pauses of sources that count per address or per key are kept
  * for every dev server on the machine: Swedavia's and Trafiklab's day's
- * counts, `adsbLolBudgetFile` (the adsb.lol callers' shared daily budget and
- * lockout) and `celestrakPolicyFile` (CelesTrak's pause, error count and
- * 404s). With neither the folder nor a file given, the checkout's own files
+ * counts, Open-Meteo's day's and hour's counts, `adsbLolBudgetFile` (the
+ * adsb.lol callers' shared daily budget and lockout) and
+ * `celestrakPolicyFile` (CelesTrak's pause, error count and 404s). With
+ * neither the folder nor a file given, the checkout's own files
  * of before (`.gev-cache/`) are taken over when the machine's have no slot
  * for them yet.
  */
@@ -110,6 +116,7 @@ function localProviderPlugins({
   realtime,
   gemini,
   nominatimStorageDir = NOMINATIM_CACHE_DIR,
+  layerCountWarmup = false,
   stateDir: givenStateDir,
   adsbLolBudgetFile: givenAdsbLolFile,
   celestrakPolicyFile: givenCelestrakFile,
@@ -125,12 +132,6 @@ function localProviderPlugins({
     givenStateDir === undefined && given === undefined
       ? path.join(defaultSourceRoot, '.gev-cache', name)
       : null;
-  if (
-    typeof nominatimStorageDir !== 'string' ||
-    !nominatimStorageDir.trim() ||
-    !path.isAbsolute(nominatimStorageDir)
-  )
-    throw new TypeError('nominatimStorageDir must be an absolute directory');
   if (typeof stateDir !== 'string' || !path.isAbsolute(stateDir))
     throw new TypeError('stateDir must be an absolute directory');
   if (
@@ -157,9 +158,14 @@ function localProviderPlugins({
   const roads = trafikverketRoadsProxy();
   // Respiratory viruses in wastewater, for the city dossier.
   const wastewater = wastewaterProxy();
+  // Swedish fork: Open-Meteo's free allowance is per address, so the
+  // regional weather and briefing count their calls with every dev server on
+  // the machine (regional/weather.js). Nothing is read before the first call.
+  sharedOpenMeteoGate().persistUsage(stateDir);
   const countReaders = {};
   function withCount(layerId, provider) {
-    countReaders[layerId] = provider.api.readLayerCount;
+    const { readLayerCount: read, warmLayerCount: warm } = provider.api;
+    countReaders[layerId] = { read, warm: layerCountWarmup ? warm : undefined };
     return provider;
   }
   // Swedish fork: every plugin's middleware is guarded here, once, so a
@@ -267,47 +273,3 @@ function localProviderPlugins({
 }
 
 export { localProviderPlugins };
-
-export {
-  CCTV_FRAME_FETCH_TIMEOUT_MS,
-  fetchCctvImageFromUpstream,
-} from './cctv.js';
-export {
-  createRadioProxyMiddleware,
-  isPublicRadioAddress,
-  normalizeRadioBrowserStation,
-  publicRadioStation,
-  publicRadioHttpsUrl,
-} from './radio.js';
-export { LL2_CACHE_TTL_MS, launchLibraryRequestHeaders } from './space.js';
-export { googlePlacesContextProxy } from './places.js';
-export { googleServerApiKey } from './places.js';
-export { keylessGooglePlacesResponse } from './places.js';
-export { keylessGoogleGeocodeResponse } from './places.js';
-export { validateGeocodeAddress } from './places.js';
-export { geocodeBounds } from './places.js';
-export { adsbLolFallbackAnchor } from './aircraft/opensky.js';
-export { readResponseTextCapped } from './common/http.js';
-export { readResponseJsonCapped } from './common/http.js';
-export { coalesceProxyRequest } from './common/http.js';
-export { requiredFiniteQueryNumber } from './common/query.js';
-export { isOverpassBoundaryQuery } from './overpass/query.js';
-export { simplifyOverpassPayloadBody } from './overpass/geometry.js';
-export { readOverpassDisk } from './overpass/cache.js';
-export { resolveOverpassPreflight } from './overpass/cache.js';
-export { overpassPayloadIsData } from './overpass/transport.js';
-export { fetchOverpassPayload } from './overpass/transport.js';
-export { openAiRealtimeProxy } from './openai.js';
-export { MILITARY_INSTALLATION_ELEMENT_CAP } from './military-installations/constants.js';
-export { quantizeMilitaryInstallationBox } from './military-installations/query.js';
-export { militaryInstallationCacheKey } from './military-installations/query.js';
-export { resolveMilitaryInstallationTier } from './military-installations/cache.js';
-export { migrateMilitaryInstallationEntry } from './military-installations/cache.js';
-export { militaryInstallationDiskFresh } from './military-installations/cache.js';
-export { militaryInstallationDiskPath } from './military-installations/cache.js';
-export { readMilitaryInstallationDisk } from './military-installations/cache.js';
-export { writeMilitaryInstallationDisk } from './military-installations/cache.js';
-export { validMilitaryInstallationBox } from './military-installations/query.js';
-export { militaryInstallationFailureReason } from './military-installations/query.js';
-export { validRegionalPoint } from './regional/query.js';
-export { regionalBriefHasAnySource } from './regional/briefing.js';

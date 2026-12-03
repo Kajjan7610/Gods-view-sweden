@@ -15,7 +15,7 @@ import {
   sampleRouteShapePosition,
 } from './transitRouteShapes.js';
 import { fromDegrees } from '../geo/ellipsoid.js';
-import { displacementPlausible } from '../layers/transit/movement.js';
+import { displacementPlausible } from './transitMovement.js';
 
 const M_PER_DEG = 111_320;
 /** Metres between two lat/lon points, flat-earth. */

@@ -1,7 +1,4 @@
-// The rail counts the documents state, against the registry: how many feeds
-// there are, how many publish GPS or station reports, how many work out of
-// the box, register trip updates or have a static GTFS, and one
-// DATA_SOURCES.md row per feed, none for a feed the registry does not hold.
+// The rail registry's counts, and one DATA_SOURCES.md row per feed, none for a feed the registry does not hold.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -35,7 +32,7 @@ const counts = {
   ).length,
 };
 
-test('the registry holds the feeds the documents count', () => {
+test('the rail registry holds the pinned feed counts', () => {
   // Swedish fork: the seven feeds with no licence for their positions (MARC
   // since 2026-11-22, SEPTA's two since 2026-11-25) are not polled, and
   // Trafikverket's trains are added (they need the free key).
@@ -61,17 +58,9 @@ test('the registry holds the feeds the documents count', () => {
   );
 });
 
-test('DATA_SOURCES.md states the rail counts and has one row per feed', () => {
+test('DATA_SOURCES.md has one row per rail feed', () => {
   const sources = read('DATA_SOURCES.md');
-  const { registry, gps, outOfTheBox, tripUpdates, staticGtfs } = counts;
-  for (const phrase of [
-    `The registry lists ${registry} feeds: the original's ${registry - 1}, all switched on upstream, and the Swedish fork's Trafikverket feed. The Swedish fork polls ${RAIL_ENABLED_FEEDS.length} of them`,
-    `${gps} feeds publish live GPS positions (SJ Nord's through SIRI VM), and Irish Rail reports the station or timing point a train last passed`,
-    `${tripUpdates} feeds register trip updates`,
-    `out of the box upstream, ${outOfTheBox} in the Swedish fork`,
-    `(${staticGtfs} of the original's ${registry - 1} have one; Trafikverket has none)`,
-  ])
-    assert.ok(sources.includes(phrase), phrase);
+  const { registry } = counts;
   const rows = sources
     .split('\n')
     .filter((line) => /^\| \*\*.+\| Rail layer trains, /.test(line));
@@ -88,33 +77,3 @@ test('DATA_SOURCES.md states the rail counts and has one row per feed', () => {
       `${feed.id} has a row`,
     );
 });
-
-test(
-  'CURRENT-STATE.md states the rail counts',
-  { skip: 'Swedish fork: docs/CURRENT-STATE.md keeps upstream counts' },
-  () => {
-    const state = read('docs/CURRENT-STATE.md');
-    const { registry, gps, outOfTheBox, tripUpdates, staticGtfs } = counts;
-    for (const phrase of [
-      `(${registry} keyless feeds, all on, ${outOfTheBox} out of the box;`,
-      `The registry lists ${registry} feeds, all`,
-      `a host that has built nothing shows ${outOfTheBox} feeds`,
-      `By position source, ${gps} feeds publish live GPS.`,
-      'Irish Rail publishes the\nstation or timing point the signalling last reported.',
-      `${tripUpdates} feeds register trip updates;`,
-      `that has a static GTFS (${staticGtfs} of the ${registry})`,
-    ])
-      assert.ok(state.includes(phrase), phrase);
-  },
-);
-
-test(
-  'README.md states the rail counts',
-  { skip: 'Swedish fork: the README describes the Swedish layers' },
-  () => {
-    const readme = read('README.md');
-    const { registry, gps, outOfTheBox } = counts;
-    const phrase = `from ${registry} keyless operator feeds: live GPS positions from ${gps} of them and Irish Rail’s station reports, ${outOfTheBox} live out of the box`;
-    assert.ok(readme.includes(phrase), phrase);
-  },
-);

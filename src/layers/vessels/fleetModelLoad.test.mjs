@@ -157,7 +157,9 @@ function shipBelow(t, { height, ship = true, trueSize = false, fields = {} }) {
   // The icon set, the models, the pass before each frame.
   layer.init(viewer);
   const reconcile = () =>
-    layer.testing._reconcileVesselsForTest(viewer, [{ ...SHIP, ...fields }]);
+    layer.testing.parts.snapshots.reconcileVessels(viewer, [
+      { ...SHIP, ...fields },
+    ]);
   if (ship) reconcile();
   t.after(() => {
     layer.destroy(viewer);
@@ -168,8 +170,8 @@ function shipBelow(t, { height, ship = true, trueSize = false, fields = {} }) {
     resetFleetModelSet();
   });
   const visual = () =>
-    layer.testing._vesselVisualForTest(
-      layer.testing._vesselRecordForTest('265000001'),
+    layer.testing.parts.rendering.getVisual(
+      layer.testing.vesselState.state.records.byId.get('265000001') ?? null,
     );
   const frame = () => {
     clock += 100;
@@ -303,9 +305,11 @@ test('Vessels turned off before the set is asked for leaves nothing to fetch it'
 // Swedish fork: with true-size handoffs a ship takes its model by its size on
 // screen, so the set is asked for as far out as its hull could be pre-warmed
 // (a 200 m ship: about 25 km in a 1300 px view), not from upstream's 22 km
-// floor for model candidates: a ship of no known length waits for the keep
-// distance, as before.
-test('with true-size handoffs a long ship asks for the set from afar, one of no length does not', (t) => {
+// floor for model candidates. A ship that reports no length is as long as
+// its type's typical length, from the committed size table
+// (fleetModelSizes), before any model is fetched; a small boat waits for the
+// keep distance, as before.
+test('with true-size handoffs a long ship asks for the set from afar', (t) => {
   const long = shipBelow(t, {
     height: 10_000,
     trueSize: true,
@@ -315,8 +319,23 @@ test('with true-size handoffs a long ship asks for the set from afar, one of no 
   assert.equal(long.fetched('catalog.json'), 1, 'a 200 m ship 10 km away');
 });
 
-test('with true-size handoffs a ship of no known length waits for the keep distance', (t) => {
-  const plain = shipBelow(t, { height: 10_000, trueSize: true });
-  plain.run(2);
-  assert.deepEqual(plain.requests, [], 'no length, 10 km away: nothing');
+test('with true-size handoffs a cargo ship of no reported length asks from afar too', (t) => {
+  // Cargo (type 70) is drawn at its typical 300 m.
+  const cargo = shipBelow(t, { height: 10_000, trueSize: true });
+  cargo.run(1);
+  assert.equal(cargo.fetched('catalog.json'), 1, 'a cargo ship 10 km away');
+});
+
+test('with true-size handoffs a small boat waits for the keep distance', (t) => {
+  // A sailing boat (type 36) of no reported length: its 14 m model.
+  const boat = shipBelow(t, {
+    height: 10_000,
+    trueSize: true,
+    fields: { type: 36 },
+  });
+  boat.run(2);
+  assert.deepEqual(boat.requests, [], 'a sailing boat 10 km away: nothing');
+  boat.eye.height = 3_000;
+  boat.run(1);
+  assert.equal(boat.fetched('catalog.json'), 1, 'within the keep distance');
 });

@@ -2,7 +2,7 @@ import { msg, t } from '../../i18n/index.js';
 import { ACTIVATION_ENTER_ALTITUDE_M, STATUS_POLL_MS } from './policy.js';
 import { GBFS_CITY_REGISTRY } from './registry.js';
 
-export function createControls({ state: layerState, services, parts, source }) {
+export function createControls({ state: layerState, parts }) {
   const methods = {
     id: 'bikeshare',
 
@@ -23,6 +23,11 @@ export function createControls({ state: layerState, services, parts, source }) {
       return parts.queries.collectDetectableStations(options);
     },
 
+    /** Coverage markers fly into a city. Only station dots open a station card. */
+    recordIdForPick(pickId) {
+      return layerState._stationRenderMap.has(pickId) ? pickId : null;
+    },
+
     /**
      * Snapshot loaded bikeshare stations as plain JSON-safe records for the analyst
      * query engine. On demand only (once per spoken query); [] while the
@@ -34,7 +39,7 @@ export function createControls({ state: layerState, services, parts, source }) {
       if (!layerState._enabled) return [];
       const num = (v) => (Number.isFinite(v) ? v : null);
       const result = [];
-      for (const record of layerState._stationRenderMap.values()) {
+      for (const [id, record] of layerState._stationRenderMap) {
         if (result.length >= maxCount) break;
         const info = layerState._stationInfoCache
           .get(record.cityId)
@@ -42,8 +47,9 @@ export function createControls({ state: layerState, services, parts, source }) {
         if (!Number.isFinite(info?.lat) || !Number.isFinite(info?.lon))
           continue;
         result.push({
-          id: record.stationName || `Dock ${record.stationId}`,
-          name: record.stationName || null,
+          id,
+          name:
+            record.stationName || t('Station {id}', { id: record.stationId }),
           city: record.cityId || null,
           lat: info.lat,
           lon: info.lon,
@@ -64,7 +70,7 @@ export function createControls({ state: layerState, services, parts, source }) {
       // A city in range without points is loading even before its fetch
       // starts: the row repaints on entry, ahead of beginLoading().
       const loading =
-        layerState._loading ||
+        layerState._loadingOps > 0 ||
         [...layerState._activeCityIds].some(
           (cityId) =>
             !layerState._cityRuntime.has(cityId) &&

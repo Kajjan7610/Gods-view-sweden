@@ -7,6 +7,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { setLocale, t } from '../i18n/index.js';
 import { celestrakPausedError } from '../layers/satellites/ingestion.js';
+import { inLocale } from '../testSupport/inLocale.mjs';
 import {
   translateFeedError,
   translateStatusLine,
@@ -16,15 +17,6 @@ import {
 // Swedish fork: a CelesTrak pause ends at a local time; read it as a Swedish
 // user would.
 process.env.TZ = 'Europe/Stockholm';
-
-function inLocale(locale, run) {
-  setLocale(locale);
-  try {
-    return run();
-  } finally {
-    setLocale('en');
-  }
-}
 
 const STATUS_LINES = [
   'feed 1090 unreachable',

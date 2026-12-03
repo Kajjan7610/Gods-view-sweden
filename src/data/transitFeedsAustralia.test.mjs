@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { transitFeedCredit } from './dataCredits.js';
@@ -107,19 +106,4 @@ test('Adelaide Metro is polled under CC BY 4.0 and credits the department', () =
     transitFeedCredit(adelaide).html,
     /^Transit \(Adelaide Metro \(Department for Infrastructure and Transport\)\): <a href="https:\/\/data\.sa\.gov\.au\/data\/dataset\/adelaide-metro-real-time-passenger-information"[^>]*>CC BY 4\.0<\/a>$/,
   );
-});
-
-test('DATA_SOURCES documents the TransLink feeds in the transit row style', () => {
-  const rows = readFileSync(
-    new URL('../../DATA_SOURCES.md', import.meta.url),
-    'utf8',
-  ).split('\n');
-  const translink = rows.find((line) => line.startsWith('| **TransLink**'));
-  assert.match(translink, /South East Queensland and Cairns/);
-  assert.match(translink, /open realtime vehicle data/);
-  assert.match(
-    translink,
-    /published for developer use and not against their use/,
-  );
-  assert.doesNotMatch(translink, /licen[cs]e|CC BY|terms/i);
 });

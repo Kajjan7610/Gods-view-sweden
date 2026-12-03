@@ -16,7 +16,8 @@ import {
   layerSourceText,
 } from './layerNames.js';
 export { localizeLayerName } from './layerNames.js';
-import { createWeatherPanel } from './weatherPanel.js';
+import { WEATHER_LIST_LAYERS } from './contextLists.js';
+import { WEATHER_PANEL_LAYER_IDS, createWeatherPanel } from './weatherPanel.js';
 import {
   hasSwedishData,
   presentProvenanceDetails,
@@ -42,6 +43,20 @@ import {
 function lifecycleStateLabel(lifecycleState) {
   return t(lifecycleState === 'enabling' ? msg('ENABLING') : msg('DISABLING'));
 }
+
+// Swedish fork: the Swedish weather layers join the Weather group, each run
+// after the upstream layer it belongs beside (SMHI's, river flow and the
+// aurora after Weather Radar, the lightning strikes after Lightning).
+const SWEDISH_WEATHER_AFTER = Object.freeze({
+  'weather-radar': [
+    'smhi-warnings',
+    'smhi-weather',
+    'sea-weather',
+    'river-flow',
+    'aurora',
+  ],
+  'weather-lightning': ['lightning-strikes'],
+});
 
 // Presentation order is independent of catalog registration and startup order.
 const PANEL_GROUPS = [
@@ -120,20 +135,10 @@ const PANEL_GROUPS = [
   },
   {
     label: msg('Weather'),
-    ids: [
-      'air-quality',
-      'wind',
-      'weather-radar',
-      'smhi-warnings',
-      'smhi-weather',
-      'sea-weather',
-      'river-flow',
-      'aurora',
-      'weather-satellite',
-      'weather-lightning',
-      'lightning-strikes',
-      'weather-cyclones',
-    ],
+    ids: WEATHER_PANEL_LAYER_IDS.flatMap((id) => [
+      id,
+      ...(SWEDISH_WEATHER_AFTER[id] ?? []),
+    ]),
   },
   // Directions renders in the Utilities panel, beside Draw and Import, and
   // needs no heading there.
@@ -365,15 +370,6 @@ export function presentLayerToggle(layer) {
   };
 }
 
-/** The layers the Weather rail readout shows. */
-const WEATHER_PANEL_IDS = Object.freeze([
-  'wind',
-  'weather-radar',
-  'weather-satellite',
-  'weather-lightning',
-  'weather-cyclones',
-  'air-quality',
-]);
 const RECENT_IMAGERY_ID = 'recent-imagery';
 /** Marks the scene time as moved among the dirty layer ids. */
 const TIME = Symbol('time');
@@ -392,6 +388,8 @@ export class LayerPanel {
     hasRowControls,
     weatherClock,
     finder,
+    isAutoLayer = () => false,
+    pinLayer = () => {},
   }) {
     this._ownFinder = finder ?? createLayerFinder();
     this.finder = this._ownFinder;
@@ -402,6 +400,9 @@ export class LayerPanel {
     this.setLayerParams = setLayerParams;
     this._rowControlsFor = getRowControls;
     this.hasRowControls = hasRowControls;
+    this._isAutoLayer =
+      typeof isAutoLayer === 'function' ? isAutoLayer : () => false;
+    this._pinLayer = typeof pinLayer === 'function' ? pinLayer : () => {};
     this._generation = 0;
     this._removers = [];
     this._destroyed = false;
@@ -613,7 +614,11 @@ export class LayerPanel {
     this._dirtyAll = false;
     this._dirty.clear();
     this._paint({ whileShown: true, only });
-    if (!only || WEATHER_PANEL_IDS.some((id) => only.has(id)) || only.has(TIME))
+    if (
+      !only ||
+      WEATHER_LIST_LAYERS.some((id) => only.has(id)) ||
+      only.has(TIME)
+    )
       this._refreshWeatherPanel();
     if (!only || only.has('news')) this._refreshNewsPanel();
     if (!only || only.has(RECENT_IMAGERY_ID))
@@ -640,7 +645,7 @@ export class LayerPanel {
         dirty = true;
       }
     // The Weather readout's frame time and ages are read from the time.
-    if (WEATHER_PANEL_IDS.some((id) => this.isEnabled(id))) dirty = true;
+    if (WEATHER_LIST_LAYERS.some((id) => this.isEnabled(id))) dirty = true;
     if (dirty) this.invalidate(TIME);
   }
   _isDisplayed(element) {
@@ -853,6 +858,7 @@ export class LayerPanel {
         items,
         filtered,
         onToggle: (layerId) => this._toggle(layerId, generation),
+        onPin: (layerId) => this._pin(layerId, generation),
         onChip: (layerId, chipId) =>
           this._selectChip(layerId, chipId, generation),
         onListItem: (layerId, itemId) =>
@@ -903,6 +909,17 @@ export class LayerPanel {
       toggle.ariaDisabled = true;
       toggle.ariaBusy = true;
     }
+    const name = panelLabel(layer);
+    const active = layer.enabled || layer.lifecycleState === 'enabling';
+    const auto =
+      active && this._isAutoLayer(layer.id)
+        ? {
+            text: t('AUTO', { context: 'smart layers' }),
+            title: t('{name}: on automatically. Click to keep it on.', {
+              name,
+            }),
+          }
+        : null;
     return {
       key: layer.id,
       id: layer.id,
@@ -910,7 +927,8 @@ export class LayerPanel {
       englishName: englishPanelLabel(layer),
       libraryEntry: layer.libraryEntryId || null,
       icon: layer.icon,
-      name: panelLabel(layer),
+      name,
+      auto,
       count: row.count ? presentLayerCount(layer.stats) : null,
       toggle,
       meta: this._buildMetaText(layer),
@@ -922,8 +940,8 @@ export class LayerPanel {
   }
 
   /**
-   * A layer's row chips, one-of-many switch, slider, start/end pickers, color legend, info line
-   * and ordered list. The block
+   * A layer's row chips, one-of-many switch, slider, start/end pickers, color legend, info line,
+   * ordered list and a lent panel (Radio's local receiver card). The block
    * is hidden while the layer is off (or while a dependency owner has
    * surrendered it), so a quiet row stays quiet. Chips and list items are
    * keyed, so the refresh a chip's own click triggers keeps keyboard focus.
@@ -957,9 +975,12 @@ export class LayerPanel {
           : `${item.label} ${formatCount(item.count)}`,
     }));
     const infoText = controls?.info ? String(controls.info) : '';
+    const alert = controls?.alert;
     const segmented = controls?.segmented || null;
     const slider = controls?.slider || null;
     const range = controls?.range || null;
+    // An element of the page lent to the row while it shows (RowPanel.vue).
+    const panel = typeof controls?.panel === 'string' ? controls.panel : null;
     // The info line, once shown, stays in place and hides when empty.
     if (infoText) row.info = true;
     return {
@@ -967,19 +988,32 @@ export class LayerPanel {
         chips.length === 0 &&
         legend.length === 0 &&
         !infoText &&
+        !alert &&
         !segmented &&
         !slider &&
-        !range,
+        !range &&
+        !panel,
       chips,
+      panel,
       segmented,
       slider,
       range,
       legend,
+      alert,
       info: row.info
         ? { text: infoText, title: controls?.infoTitle || '' }
         : null,
       list: controls?.list || null,
     };
+  }
+
+  async _pin(id, generation) {
+    if (this._destroyed || this._generation !== generation) return;
+    try {
+      await this._pinLayer(id);
+    } catch (error) {
+      console.warn(`[Data] ${id} pin error:`, error);
+    }
   }
 
   async _toggle(id, generation) {
@@ -1025,7 +1059,7 @@ export class LayerPanel {
   }
 
   // A row slider (e.g. the Active Fires minimum-FRP filter) maps its position
-  // to params through the live descriptor on every tick.
+  // to params through the current descriptor.
   _moveSlider(id, sliderId, value, generation = this._generation) {
     if (this._destroyed || this._generation !== generation) return;
     const slider = this._rowControlsFor(id)?.slider;
@@ -1066,11 +1100,12 @@ export class LayerPanel {
     this._weatherPanel?.update(
       this.getAll()
         .filter(
-          (layer) => layer.enabled && WEATHER_PANEL_IDS.includes(layer.id),
+          (layer) => layer.enabled && WEATHER_LIST_LAYERS.includes(layer.id),
         )
         .map((layer) => ({
           id: layer.id,
           icon: layer.icon,
+          auto: Boolean(this._isAutoLayer?.(layer.id)),
           ...this._rowControlsFor(layer.id),
         })),
     );

@@ -3,6 +3,9 @@
 // "RAIL STOPPED") was built in English whatever the language; a vehicle
 // without a route or fleet number went by its database key
 // ("90310059900001…"); and the card's first line said "Stockholm, Sweden".
+// Upstream's calm labels (2026-12) since leave the field empty but for a
+// stale fix, and a vehicle with neither route nor fleet number unlabelled:
+// the one word left is the reader's (policy.js transitDetectionMetric).
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { createQueries } from './queries.js';
@@ -11,7 +14,6 @@ import {
   buildTransitSelectionCopy,
   transitDetectionClass,
   transitDetectionId,
-  transitDetectionMetric,
   transitModeAbbr,
 } from './policy.js';
 import {
@@ -100,28 +102,16 @@ test('Swedish map labels carry no English mode or motion word', () => {
       );
     assert.deepEqual(
       contacts.map((contact) => contact.metric),
-      [
-        'BUSS VÄNTAR PÅ DATA',
-        'SPÅRVAGN PÅ VÄG',
-        'T-BANA STÅR STILL',
-        'TÅG INAKTUELL',
-        'FÄRJA PÅ VÄG',
-      ],
+      ['', '', '', 'INAKTUELL', ''],
     );
     assert.equal(contacts[0].klass, 'BUSS SL');
   } finally {
     setLocale('en');
   }
-  // In English the field reads as it always has.
+  // In English the stale fix is the original's word.
   assert.deepEqual(
     detections(fleet()).map((contact) => contact.metric),
-    [
-      'BUS WAITING',
-      'TRAM EN ROUTE',
-      'METRO STOPPED',
-      'RAIL NO FIX',
-      'FERRY EN ROUTE',
-    ],
+    ['', '', '', 'STALE', ''],
   );
 });
 
@@ -134,10 +124,7 @@ test('the translated words start from the shared English table', () => {
   const ttc = getTransitFeed('ttc-toronto');
   setLocale('sv');
   try {
-    assert.equal(
-      transitDetectionMetric({ mode: 'tram' }, 'tram', 0, ttc, t),
-      'STREETCAR VÄNTAR PÅ DATA',
-    );
+    assert.equal(transitDetectionClass('tram', ttc, t), 'STREETCAR TTC');
     assert.equal(transitDetectionClass('bus', ttc, t), 'BUSS TTC');
   } finally {
     setLocale('en');
@@ -147,17 +134,18 @@ test('the translated words start from the shared English table', () => {
 test('a bare long number never names a vehicle on the map or its card', () => {
   const key = '9031005990000123';
   const unjoined = '9011001000400000';
-  // No route a rider knows and no fleet number: the operator.
-  assert.equal(transitDetectionId({ id: key, routeId: unjoined }, SL), 'SL');
-  assert.equal(transitDetectionId({ id: key }, SL), 'SL');
+  // No route a rider knows and no fleet number: no label (the card names
+  // the operator, below).
+  assert.equal(transitDetectionId({ id: key, routeId: unjoined }, SL), '');
+  assert.equal(transitDetectionId({ id: key }, SL), '');
   // The fleet number before an unjoined route key.
   assert.equal(
     transitDetectionId({ id: key, label: '4057', routeId: unjoined }, SL),
     '4057',
   );
-  // A joined route and a short id are names, as before.
+  // A joined route is a name, as before; an id alone labels nothing.
   assert.equal(transitDetectionId({ id: key, routeId: 'bus:177' }, SL), '177');
-  assert.equal(transitDetectionId({ id: '4400' }, null), '4400');
+  assert.equal(transitDetectionId({ id: '4400' }, null), '');
   const title = (record, translate) =>
     buildTransitSelectionCopy(
       SL,
@@ -224,13 +212,7 @@ test('Chinese and Japanese labels keep the Latin words their box is sized for', 
     try {
       assert.deepEqual(
         detections(fleet()).map((contact) => contact.metric),
-        [
-          'BUS WAITING',
-          'TRAM EN ROUTE',
-          'METRO STOPPED',
-          'RAIL NO FIX',
-          'FERRY EN ROUTE',
-        ],
+        ['', '', '', 'STALE', ''],
         locale,
       );
     } finally {
@@ -245,10 +227,10 @@ test('the label words are looked up once per language, however many vehicles', (
     lookups.push(text);
     return t(text, values);
   };
-  /** A refreshed detection list for `count` buses, waiting and moving. */
+  /** A refreshed detection list for `count` buses, moving and stale. */
   const refreshFor = (count) => {
     const buses = Array.from({ length: count }, (_, i) =>
-      vehicle(String(i), 'bus', i % 2 ? 'WAITING' : 'EN ROUTE', {
+      vehicle(String(i), 'bus', i % 2 ? 'NO FIX' : 'EN ROUTE', {
         routeId: `bus:${i}`,
       }),
     );
@@ -266,13 +248,13 @@ test('the label words are looked up once per language, however many vehicles', (
   setLocale('sv');
   try {
     const few = refreshFor(4);
-    assert.equal(few, 3, 'BUS, WAITING and EN ROUTE, once each');
+    assert.equal(few, 2, 'BUS and STALE, once each');
     assert.equal(refreshFor(2_600), few, 'not one more for 2,600 buses');
   } finally {
     setLocale('en');
   }
   // A new language looks the words up again, once.
-  assert.equal(refreshFor(40), 3);
+  assert.equal(refreshFor(40), 2);
 });
 
 test('a raw number is no fleet number for Context either', () => {

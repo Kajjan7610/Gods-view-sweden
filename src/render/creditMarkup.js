@@ -53,6 +53,14 @@ const ENTITIES = {
   mdash: '—',
 };
 
+/**
+ * Runs of white space, read as one plain space. Swedish fork: a no-break
+ * space written as the character (or a number reference) is kept, so a
+ * credit can hold two words on one line (Esri's "·", maps/attribution.js);
+ * `&nbsp;`, which scraped markup pads with, still reads as a plain space.
+ */
+const SPACES = /[^\S\u00a0]+/g;
+
 /** Character references decoded; unknown named ones are left as written. */
 function decode(text) {
   return text.replace(/&(#x[0-9a-f]+|#[0-9]+|[a-z]+);/gi, (whole, ref) => {
@@ -80,7 +88,7 @@ function linkWords(markup) {
     markup,
   )?.[1];
   if (!inside) return '';
-  return decode(inside.replace(ANY_TAG, '')).replace(/\s+/g, ' ').trim();
+  return decode(inside.replace(ANY_TAG, '')).replace(SPACES, ' ').trim();
 }
 
 /**
@@ -116,7 +124,7 @@ export function creditFromMarkup(html) {
       .replace(/<(script|style)\b[\s\S]*?<\/\1\s*>/gi, '')
       .replace(ANY_TAG, ''),
   )
-    .replace(/\s+/g, ' ')
+    .replace(SPACES, ' ')
     .trim();
   if (!text && image)
     text = attribute(image, 'title') ?? attribute(image, 'alt') ?? '';

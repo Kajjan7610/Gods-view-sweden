@@ -9,7 +9,8 @@ import {
   initRouteShapeFrame,
   routeShapeBetween,
 } from '../../data/transitRouteShapes.js';
-import { displacementPlausible, fixDistanceM } from './movement.js';
+import { approxDistanceM } from '../../data/approxDistance.js';
+import { displacementPlausible } from '../../data/transitMovement.js';
 
 /**
  * Swedish fork: the Trafiklab feeds' buses, trams, metro and commuter trains
@@ -426,7 +427,7 @@ export function createRouteShapes({
     const shapeId = context?.trip
       ? entry.routeShapeTrips?.get(context.trip)
       : undefined;
-    const straightM = fixDistanceM(a, b);
+    const straightM = approxDistanceM(a, b);
     const moving = straightM >= ROUTE_SHAPE_MIN_TRAVEL_M;
     const shape = shapeId ? lookup(entry, shapeId, pass.want && moving) : null;
     const old = entry.routeShapeSegments?.get(a.t);

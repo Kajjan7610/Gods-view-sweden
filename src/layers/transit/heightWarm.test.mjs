@@ -6,7 +6,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHeight } from './height.js';
-import { FLOOR_WARM_PER_POLL, HEIGHT_SAMPLE_MAX_ALTITUDE_M } from './policy.js';
+import { createTrack, insertFix } from '../../data/contactPlayback.js';
+import { FLOOR_WARM_PER_POLL } from './policy.js';
+import { HEIGHT_SAMPLE_MAX_ALTITUDE_M } from '../../data/transitPolicy.js';
 import { createGroundFloor } from '../../services/groundFloor.js';
 import {
   createTerrainHeights,
@@ -40,6 +42,7 @@ function floorPass({ vehicles, cellsEach, ground, selected = null }) {
       // Over the 3D tiles: the globe is hidden, every cell needs the server.
       cameraHeightM: () => HEIGHT_SAMPLE_MAX_ALTITUDE_M / 10,
       globeSurface: () => 'none',
+      surfaceVersion: () => 0,
       sampleMeshFloors() {},
       requestVisibility() {},
     },
@@ -58,7 +61,15 @@ function floorPass({ vehicles, cellsEach, ground, selected = null }) {
       lat: latOf(v),
       lon: 18 + c * 0.002,
     }));
-    const entry = { key: `trafiklab-sl:${v}`, path, fixes: [path.at(-1)] };
+    // Its newest report is where its path ends (height.js reads the track).
+    const track = createTrack();
+    insertFix(track, { t: 1, lat: path.at(-1).lat, lon: path.at(-1).lon });
+    const entry = {
+      key: `trafiklab-sl:${v}`,
+      path,
+      fixes: [path.at(-1)],
+      track,
+    };
     state._vehicles.set(entry.key, entry);
     state._visible.add(entry);
   }

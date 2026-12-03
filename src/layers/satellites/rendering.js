@@ -41,6 +41,17 @@ const POINT_SCALE_BY_DISTANCE = Object.freeze({
 });
 
 /**
+ * Ambient satellite dots dissolve out smoothly across 1,600 km → 800 km as the
+ * camera descends into G3 Regional so they never snap off on retirement.
+ */
+const POINT_FADE_BY_DISTANCE = Object.freeze({
+  near: 800_000,
+  nearValue: 0.0,
+  far: 1_600_000,
+  farValue: 1.0,
+});
+
+/**
  * The tracked satellite's dot: 14 px in the satellite's own colour with a
  * white outline, drawn over everything. Tracking never recolours it.
  */
@@ -296,11 +307,6 @@ export function createRendering({
     sets?.rings.upsert([path.item]);
   }
 
-  /** Whether a ring is shown; false when there is none. */
-  function _orbitPathShown(noradId) {
-    return layerState._orbitPaths.get(noradId)?.item.show === true;
-  }
-
   /**
    * Draw a ring at `factor` times the alpha it was built with for `source`
    * (`'cockpit'` dim or `'station'` close-up fade); both channels compose
@@ -459,11 +465,6 @@ export function createRendering({
     return { pos: trackedDot.item.pos, atMs: trackedDot.atMs };
   }
 
-  /** Whether a satellite's dot is shown; false when it has none. */
-  function _pointShown(noradId) {
-    return layerState._points.get(noradId)?.show === true;
-  }
-
   /** Show or hide the tracked satellite's dot (the Cockpit rides it). */
   function _setTrackedDotShown(show) {
     if (!trackedDot || trackedDot.item.show === show) return;
@@ -609,6 +610,7 @@ export function createRendering({
       _stationAlphaFactor: 1,
       _spriteAlphaFactor: 1,
       scaleByDistance: POINT_SCALE_BY_DISTANCE,
+      fadeByDistance: POINT_FADE_BY_DISTANCE,
       disableDepthTest: 0,
       show,
       meta: { noradId },
@@ -1123,10 +1125,10 @@ export function createRendering({
 
     // While the Cockpit rides the tracked satellite, keep its marks hidden.
     if (layerState._cockpitSubjectNorad !== null)
-      parts.cockpit?._syncCockpitSubjectVisuals();
+      parts.cockpit._syncCockpitSubjectVisuals();
 
     // NASA's live video beside the card while the ISS is selected.
-    parts.stationPanel?._syncStationPanel();
+    parts.stationPanel._syncStationPanel();
 
     _updatePointFocus(now);
 
@@ -1349,14 +1351,12 @@ export function createRendering({
     _setPointsShown,
     _setOrbitPathsShown,
     _setOrbitPathShown,
-    _orbitPathShown,
     _setOrbitPathAlpha,
     _setPointShown,
     _setPointAlpha,
     _pointSpriteAlpha,
     _pointFocusAlpha,
     _setPointStyle,
-    _pointShown,
     _setTrackedDotShown,
     _trackedDrawnPosition,
     _setTrackedDotRing,
@@ -1384,12 +1384,10 @@ export function createRendering({
     _showOrbitPath,
     _updateOrbitPathRotations,
     _hideOrbitPath,
-    _propagateAll,
     _reckonPoints,
     _preRenderTick,
     _startPace,
     _stopPace,
-    _paceForTest: () => ({ ...pace.state(), pxPerSec: pacePxPerSec }),
     _updatePointFocus,
     applySatellitePointFocusDeemphasis,
     _flushPoints,

@@ -7,12 +7,17 @@
 // cells go first, then those of vehicles in view, nearest the camera first;
 // the budget counts the probes actually taken; a cell is tried once a poll,
 // and one that gave no reading rests a few polls (height.js, policy.js).
+// The sampler takes its probes one a frame (services/meshFloorSampler.js):
+// it records each cell it probes in the pass's own `attempted`, which is the
+// budget spent, and tells the pass of each probe that kept no reading
+// (`onMissed`), which rests that cell.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHeight } from './height.js';
+import { createTrack, insertFix } from '../../data/contactPlayback.js';
 import { MESH_SAMPLER_MAX_CAMERA_HEIGHT_M } from '../../services/meshFloorSampler.js';
+import { HEIGHT_SAMPLE_MAX_ALTITUDE_M } from '../../data/transitPolicy.js';
 import {
-  HEIGHT_SAMPLE_MAX_ALTITUDE_M,
   MESH_OFFER_PER_PASS,
   MESH_PROBES_PER_POLL,
   MESH_SAMPLE_MAX_CAMERA_M,
@@ -32,8 +37,10 @@ const latOf = (cell) => Number(cell.split(',')[0]);
  * A sampler as the real one behaves towards the layer: it walks the cells in
  * order, passes by a cell in `attempted`, one whose spot is already read or
  * one out of `reach`, and probes the rest up to `max`; it adds each cell it
- * looks at to `walked` and each it probes to `attempted`, and keeps a
- * reading where `reads(cell)` says the surface can be read.
+ * looks at to `walked` and each it probes to `attempted`, keeps a
+ * reading where `reads(cell)` says the surface can be read, and tells
+ * `onMissed` of a probe that kept none. All at once, as with no frames to
+ * spread over.
  */
 function realisticSampler(reads = () => true, reach = () => true) {
   const readings = new Set();
@@ -41,7 +48,7 @@ function realisticSampler(reads = () => true, reach = () => true) {
   return {
     readings,
     probes,
-    probe(cells, max, attempted, walked) {
+    probe(cells, max, attempted, walked, onMissed) {
       let taken = 0;
       for (const cell of cells) {
         if (taken >= max) break;
@@ -52,8 +59,8 @@ function realisticSampler(reads = () => true, reach = () => true) {
         taken += 1;
         probes.set(cell.cell, (probes.get(cell.cell) ?? 0) + 1);
         if (reads(cell)) readings.add(cell.cell);
+        else onMissed?.(cell);
       }
-      return taken;
     },
     cachedMeshFloor: (lat, lon) => (readings.has(keyOf(lat, lon)) ? 50 : null),
   };
@@ -63,8 +70,8 @@ function realisticSampler(reads = () => true, reach = () => true) {
  * A fleet with every cell warm (the terrain model answered), each vehicle
  * offering `cellsEach` cells; vehicle 0 is the farthest from the camera, the
  * last one the nearest, so the fleet's own order is the wrong one.
- * `probe(cells, max, attempted)` stands in for the sampler and returns the
- * probes it took. `shown(v)` says which vehicles are in view.
+ * `probe(cells, max, attempted, walked, onMissed)` stands in for the
+ * sampler. `shown(v)` says which vehicles are in view.
  */
 function meshPass(
   t,
@@ -114,10 +121,13 @@ function meshPass(
       cameraHeightM: () => cameraM,
       globeSurface: () => globe,
       surfaceSettled: settled,
+      surfaceVersion: () => 0,
+      terrainSettled: () => true,
+      terrainLoads: () => 0,
       viewerSubpoint: () => ({ viewerLat: CAMERA.lat, viewerLon: CAMERA.lon }),
-      sampleMeshFloors(cells, { max, attempted, walked } = {}) {
+      sampleMeshFloors(cells, { max, attempted, walked, onMissed } = {}) {
         offers.push({ cells: cells.map((c) => c.cell), max });
-        return probe(cells, max, attempted, walked);
+        probe(cells, max, attempted, walked, onMissed);
       },
       requestVisibility() {},
     },
@@ -138,7 +148,10 @@ function meshPass(
       lat: CAMERA.lat + away,
       lon: CAMERA.lon + c * 0.002,
     }));
-    const entry = { key: `trafiklab-sl:${v}`, path, fixes: [path.at(-1)] };
+    // Its newest report is where its path ends (height.js reads the track).
+    const track = createTrack();
+    insertFix(track, { t: 1, lat: path.at(-1).lat, lon: path.at(-1).lon });
+    const entry = { key: `trafiklab-sl:${v}`, path, fixes: [path.at(-1)], track };
     state._vehicles.set(entry.key, entry);
     if (shown(v)) state._visible.add(entry);
   }
@@ -226,11 +239,19 @@ test('a cell already read costs no place: the budget reaches the unread ones', (
 
 test('a partial take leaves only the rest of the budget', (t) => {
   // More cells than one pass offers, so a pass cannot have walked them all.
+  // Each call probes the first cells not yet probed this poll.
   let takes = [10, 0, 5];
   const pass = meshPass(t, {
     vehicles: 600,
     cellsEach: 1,
-    probe: () => takes.shift() ?? 0,
+    probe: (cells, max, attempted) => {
+      let take = Math.min(max, takes.shift() ?? 0);
+      for (const cell of cells)
+        if (take > 0 && !attempted.has(cell.cell)) {
+          attempted.add(cell.cell);
+          take -= 1;
+        }
+    },
   });
   pass.height.anchorFloors();
   t.mock.timers.tick(1000);
@@ -242,10 +263,24 @@ test('a partial take leaves only the rest of the budget', (t) => {
   );
 });
 
-test('a count that is no number spends the budget', (t) => {
-  const pass = meshPass(t, { vehicles: 10, cellsEach: 1, probe: () => undefined });
-  pass.poll();
-  assert.equal(pass.offers.length, 1, 'no second call in the same poll');
+test('probes the sampler takes frames after the call still spend the poll’s budget', (t) => {
+  // The sampler takes one probe at once and the rest a frame each: here
+  // nine more land before the reread, and its call has the rest.
+  let pending = null;
+  const pass = meshPass(t, {
+    vehicles: 600,
+    cellsEach: 1,
+    probe: (cells, max, attempted) => {
+      const unprobed = cells.filter((cell) => !attempted.has(cell.cell));
+      attempted.add(unprobed[0].cell);
+      pending = { cells: unprobed.slice(1, max), attempted };
+    },
+  });
+  pass.height.anchorFloors();
+  assert.equal(pass.offers.at(-1).max, MESH_PROBES_PER_POLL);
+  for (const cell of pending.cells.slice(0, 9)) pending.attempted.add(cell.cell);
+  t.mock.timers.tick(1000);
+  assert.equal(pass.offers.at(-1).max, MESH_PROBES_PER_POLL - 10);
 });
 
 test('a cell is tried once a poll, and one that gives no reading rests', (t) => {
@@ -304,7 +339,10 @@ test('a camera above the sampler’s reach builds no mesh queue', (t) => {
 
 test('a pass that could not probe leaves the budget to the next one', (t) => {
   let settled = false;
-  const probe = (cells, max) => Math.min(max, cells.length);
+  // Takes as many as it may, as a sampler with cells enough to probe does.
+  const probe = (cells, max, attempted) => {
+    for (const cell of cells.slice(0, max)) attempted.add(cell.cell);
+  };
   const pass = meshPass(t, {
     vehicles: 100,
     cellsEach: 1,

@@ -8,8 +8,9 @@
  * again. It is the standalone app's host rows (the `hostRows` option of
  * createApplicationControls, src/app/controls.js), handed over by
  * src/standalone/controls.js; the filter is the Live Flights layer's
- * `airlines` parameter (the airline's ICAO designators joined by "-", or null
- * for all), set as a user's click sets it.
+ * `airlines` parameter (src/layers/flights/categories.js: the airline's ICAO
+ * designators, set joined by "-", or [] for every airline), set as a user's
+ * click sets it.
  *
  * The search box asks with every line as it is typed, so a line that names no
  * airline (airlineInLine) is answered [] at once, without reading any layer.
@@ -33,6 +34,20 @@ const FLIGHTS = 'flights';
  * wants them all (its ALL_RECORDS).
  */
 const ALL_RECORDS = 100_000;
+
+/**
+ * The filter an `airlines` parameter holds, its designators joined by "-",
+ * or null for every airline: the layer gives a list, a link or a host the
+ * joined string.
+ */
+function filterOf(value) {
+  const codes = Array.isArray(value)
+    ? value
+    : typeof value === 'string' && value
+      ? value.split('-')
+      : [];
+  return codes.length ? codes.join('-') : null;
+}
 
 /** Whether a filter (designators joined by "-") is exactly these designators. */
 const isFilterOf = (filter, designators) =>
@@ -66,7 +81,7 @@ const hasAnswered = (layer) => Number.isFinite(layer.getStats?.()?.lastUpdate);
  * (`getParams`). Otherwise one row, `airlines` being the filter it sets:
  * - the layer off, showing another airline only, or on without its first
  *   answer yet: "Show SAS flights on the map";
- * - the layer showing this airline only: "Show all airlines again" (null);
+ * - the layer showing this airline only: "Show all airlines again" ([]);
  * - the layer on and showing every airline: "Show all 12 SAS flights here",
  *   the count from one read of its loaded records (`getAnalystRecords`), or,
  *   with none of them among what it has loaded, "No SAS flights loaded
@@ -109,10 +124,7 @@ export function createAirlineRows({ flights } = {}) {
           position: byName ? 'first' : 'after-place',
         };
         const on = isLayerOn(FLIGHTS) === true;
-        const current =
-          typeof params.airlines === 'string' && params.airlines
-            ? params.airlines
-            : null;
+        const current = filterOf(params.airlines);
         if (on && isFilterOf(current, designators))
           return [
             {
@@ -120,7 +132,7 @@ export function createAirlineRows({ flights } = {}) {
               id: 'airlines:all',
               icon: 'close',
               label: t('Show all airlines again'),
-              airlines: null,
+              airlines: [],
             },
           ];
         const show = {
@@ -168,15 +180,17 @@ export function createAirlineRows({ flights } = {}) {
     async run(row, { isLayerOn, setLayer, setLayerParams, signal } = {}) {
       try {
         const airlines = row?.airlines;
+        // Every airline again ([]), or one airline's designators.
+        const all = Array.isArray(airlines) && airlines.length === 0;
         if (
           row?.disabled === true ||
-          (airlines !== null && (typeof airlines !== 'string' || !airlines)) ||
+          (!all && (typeof airlines !== 'string' || !airlines)) ||
           typeof setLayerParams !== 'function' ||
           signal?.aborted
         )
           return false;
         // A filter needs the layer on; showing every airline does not.
-        const switchOn = airlines !== null && isLayerOn?.(FLIGHTS) !== true;
+        const switchOn = !all && isLayerOn?.(FLIGHTS) !== true;
         if (switchOn && typeof setLayer !== 'function') return false;
         // The filter first, so the first answer after switching on is
         // narrowed already. It stays if the layer then would not come on.

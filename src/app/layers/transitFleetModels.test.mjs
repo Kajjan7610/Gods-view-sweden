@@ -138,8 +138,8 @@ function harness(t, { height, trueSize = false }) {
     else globalThis.document = realDocument;
     resetFleetModelSet();
   });
-  const state = layer._transitStateForTest();
-  const { rendering } = layer._transitPartsForTest();
+  const state = layer.testing._transitStateForTest();
+  const { rendering } = layer.testing._transitPartsForTest();
   const models = () => draw.find('fleet-models:');
   return {
     layer,

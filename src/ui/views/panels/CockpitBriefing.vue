@@ -7,7 +7,8 @@ import { useCockpitStore } from '../../stores/cockpit.js';
 import { useLiveStore } from '../../stores/live.js';
 import CockpitLivePage from './CockpitLivePage.vue';
 import CockpitRoute from './CockpitRoute.vue';
-// Swedish fork: the flown aircraft's Swedavia rows, under the flight plan.
+// Swedish fork: the flown aircraft's Swedavia rows, at the top of the
+// briefing window (under the flight plan while that stays here).
 import CockpitFlightLeg from './CockpitFlightLeg.vue';
 import CockpitSignalList from './CockpitSignalList.vue';
 import UiButton from '../../kit/UiButton.vue';
@@ -19,7 +20,7 @@ import UiIcon from '../../kit/UiIcon.vue';
 // listeners. The route card, the signal rows and the LIVE page render
 // themselves; the LIVE page and its tab are there only while the subject has
 // a stream (the live store's view), which the controller is told of.
-const { presence, brief } = storeToRefs(useCockpitStore());
+const { presence, brief, route } = storeToRefs(useCockpitStore());
 const { view: live } = storeToRefs(useLiveStore());
 const initial = createBriefState();
 const b = computed(() => brief.value ?? initial);
@@ -46,7 +47,9 @@ function leaveSignals() {
 
 <template>
   <aside id="cockpit-signal-stream" class="cockpit-signal-window" :aria-label="t('Cockpit briefing carousel')" :hidden="!presence?.active" v-bind="streamState" ref="stream">
-    <CockpitRoute />
+    <Teleport to="#cockpit-contact-route" :disabled="!presence?.context || route?.kind !== 'aircraft'" defer>
+      <CockpitRoute />
+    </Teleport>
     <CockpitFlightLeg />
     <header class="cockpit-card-header cockpit-signal-header">
       <div class="cockpit-brief-heading">

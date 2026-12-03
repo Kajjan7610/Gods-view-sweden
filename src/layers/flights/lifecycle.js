@@ -1,6 +1,8 @@
 import { findCamera, findFrame } from '../../render/rendererOf.js';
 import { loadFleetModelSet } from '../../data/fleetModels.js';
+import { subscribeSpotlight } from '../../data/spotlight.js';
 import { forgetPlacedAircraft } from './placed.js';
+import { flightThinTuning } from './thinTuning.js';
 
 export function createLifecycle({
   flightState,
@@ -32,8 +34,8 @@ export function createLifecycle({
      * Creates the icon set and its primitive, resets all state, and installs the
      * click-to-track handler on the scene canvas.
      * @param {object} viewer - The viewer.
-     * @param {{panel?: {invalidate: () => void}|null}} [options] Swedish fork:
-     *   the handle that asks the Layers panel to draw the row again.
+     * @param {{panel?: {invalidate: () => void}|null}} [options] The handle
+     *   that asks the Layers panel to draw the row again.
      */
     init(viewer, { panel = null } = {}) {
       if (flightState._viewer)
@@ -42,11 +44,11 @@ export function createLifecycle({
         throw new TypeError('A snapshot source is required');
       if (flightState.lifetime.signal.aborted)
         flightState.lifetime = new AbortController();
-      // Swedish fork: the airline filter's row is drawn again through it.
-      flightState._panel = panel;
       clearFocusTarget('flights');
       flightState._focusEvidenceIds.clear();
       flightState._viewer = viewer;
+      // Asks the layer panel to paint the row again (the category counts).
+      flightState._panel = panel;
       parts.icons._createIcons(viewer);
       // The models' draw sets. Every fleet model loads once, for every layer
       // that draws them (fleetModels.js); until the set has loaded aircraft
@@ -104,7 +106,7 @@ export function createLifecycle({
       parts.tracking._installClickHandler(viewer);
 
       // React to Military-layer toggles IMMEDIATELY (suppress/restore sweep)
-      // instead of waiting out the 30 s poll (M2).
+      // instead of waiting out the 30 s poll.
       if (!flightState._milActiveChangeUnsub) {
         flightState._milActiveChangeUnsub = onMilitaryLayerActiveChange(
           parts.tracking._onMilitaryActiveChange,
@@ -162,9 +164,28 @@ export function createLifecycle({
         // later, so the model handoff and focus land with the camera.
         flightState._moveEndRemove = camera.on('moveEnd', () => {
           flightState._lastFleetTickMs = 0;
+          flightState._thinningDirty = true;
         });
       }
-      flightState.timeline?.start();
+      if (!flightState._spotlightUnsub) {
+        flightState._spotlightUnsub = subscribeSpotlight(() => {
+          flightState._thinningDirty = true;
+          flightState._lastFleetTickMs = 0;
+          services.render?.governorRequestRender?.('flights-spotlight-thin');
+        });
+      }
+      if (!flightState._thinTuningUnsub && parts.thinning) {
+        flightState._thinTuningUnsub = flightThinTuning.attachProvider(
+          () => parts.thinning.stats(),
+          () => {
+            flightState._thinningDirty = true;
+            flightState._lastFleetTickMs = 0;
+            services.render?.governorRequestRender?.('flights-thin-tuning');
+          },
+        );
+      }
+      flightState._thinningDirty = true;
+      flightState.timeline.start();
     },
 
     /**
@@ -173,8 +194,8 @@ export function createLifecycle({
      * @param {object} viewer
      */
     disable(viewer) {
-      flightState.timeline?.stop();
-      parts.controller._abortActiveUpdates();
+      flightState.timeline.stop();
+      parts.ingestion.abortAll();
       parts.tracking._cancelPendingTrackingRestore();
       if (flightState._icons) flightState._icons.show = false;
       parts.rendering._stopPace();
@@ -204,6 +225,16 @@ export function createLifecycle({
         flightState._moveEndRemove();
         flightState._moveEndRemove = null;
       }
+      if (flightState._spotlightUnsub) {
+        flightState._spotlightUnsub();
+        flightState._spotlightUnsub = null;
+      }
+      if (flightState._thinTuningUnsub) {
+        flightState._thinTuningUnsub();
+        flightState._thinTuningUnsub = null;
+      }
+      parts.thinning?.reset();
+      flightState._thinningDirty = true;
     },
 
     /**
@@ -212,12 +243,11 @@ export function createLifecycle({
      * @param {object} viewer
      */
     destroy(viewer) {
-      flightState.timeline?.stop();
+      flightState.timeline.stop();
       flightState.lifetime.abort();
-      flightState._enrichActive = 0;
-      flightState._enrichLastDispatchMs = 0;
-      parts.controller._abortActiveUpdates();
-      parts.rendering._stopPace(); // direct-destroy path (perf wave 2 fix)
+      flightState._enrich.reset();
+      parts.ingestion.abortAll();
+      parts.rendering._stopPace(); // direct-destroy path
       parts.tracking._clearTracking();
       parts.tracking._destroyTrail();
       parts.tracking._cancelPendingTrackingRestore();
@@ -252,6 +282,17 @@ export function createLifecycle({
         flightState._moveEndRemove();
         flightState._moveEndRemove = null;
       }
+      if (flightState._spotlightUnsub) {
+        flightState._spotlightUnsub();
+        flightState._spotlightUnsub = null;
+      }
+      if (flightState._thinTuningUnsub) {
+        flightState._thinTuningUnsub();
+        flightState._thinTuningUnsub = null;
+      }
+      parts.thinning?.reset();
+      flightState._thinningHashes.clear();
+      flightState._thinningDirty = true;
       parts.rendering._releaseModels();
       parts.icons._disposeIcons();
       parts.tracking._disposeTrackedIcon();
@@ -270,14 +311,9 @@ export function createLifecycle({
       flightState._displayCourse.clear();
       flightState._groundSnap.clear();
       flightState._displayFloorState.clear();
-      flightState._enrichQueue.length = 0;
-      flightState._enrichSeen.clear();
-      flightState._enrichRetryAfter.clear();
-      if (flightState._enrichDripTimer) {
-        clearTimeout(flightState._enrichDripTimer);
-        flightState._enrichDripTimer = null;
-      }
       flightState.records.missingPolls.clear();
+      parts.categories?.clear();
+      flightState._restoreCandidate = null;
       flightState._focusEvidenceIds.clear();
       flightState.feed._count = 0;
       flightState.feed._lastUpdate = null;
@@ -294,7 +330,7 @@ export function createLifecycle({
       };
       parts.tracking._resetTrackedSelectionState(); // the next lifecycle starts a fresh selection
       flightState._viewer = null;
-      flightState._panel = null; // Swedish fork: see init
+      flightState._panel = null; // Swedish fork: init's panel handle goes too
     },
   };
 

@@ -85,7 +85,7 @@ onBeforeUnmount(() => document.removeEventListener('keydown', onKey));
         <UiButton v-if="view.board.routes" class="airport-board-icon" :aria-label="t('Today’s routes on the map')" :title="t('Today’s routes on the map')" @click="store.act('showRoutes')">
           <UiIcon name="public" :size="null" />
         </UiButton>
-        <UiButton class="airport-board-icon" :aria-label="t('Refresh')" @click="store.act('refresh')">
+        <UiButton class="airport-board-icon" :aria-label="t('Refresh now')" @click="store.act('refresh')">
           <UiIcon name="refresh" :class="{ spinning: view.board.loading }" :size="null" />
         </UiButton>
         <UiCloseButton class="airport-board-icon" glyph="icon" :label="t('Close')" @click="store.act('close')" />

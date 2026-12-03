@@ -192,7 +192,9 @@ test('the Inspector weather service separates exact points across a zone border 
     assert.equal(response.weather.timeZone, expected);
     assert.equal(response.coordinates.longitude, lon);
   }
-  assert.deepEqual(longitudes, [-114.735, -114.746, -114.746]);
+  // Swedish fork: the repeated point is answered from its cell's kept answer
+  // (server/providers/regional/weather.js), not asked again.
+  assert.deepEqual(longitudes, [-114.735, -114.746]);
 });
 
 test('exact weather reads are not cached and do not evict coarse weather', async (t) => {
@@ -731,7 +733,8 @@ test('Realtime sessions carry supplied tools, and the standalone voice adds the 
   assert.ok(names.includes('get_weather'));
   assert.ok(names.includes('military_awareness'));
   assert.ok(!names.includes('show_in_gods_eye_view'));
-  assert.ok(!names.includes('aircraft_in_area'));
+  assert.ok(names.includes('aircraft_in_area'));
+  assert.ok(!names.includes('find_aircraft'));
   assert.ok(!names.includes('get_weather_map'));
   // The action of the same name answers satellite passes.
   assert.equal(
@@ -800,6 +803,29 @@ test('key setup writes only the supplied application root, retains request guard
     assert.equal(statSync(path.join(first, '.env')).mode & 0o777, 0o600);
   assert.equal(saved.body.includes('sk-fixture-only-not-a-real-key'), false);
   assert.equal(existsSync(path.join(untouched, '.env')), false);
+});
+
+test('an oversized key-setup POST gets 413 before the connection closes and changes nothing', async (t) => {
+  env(t, 'OPENAI_API_KEY', undefined);
+  const sourceRoot = root(t);
+  const server = createServer(
+    install(keySetupEndpoint({ sourceRoot })).get('/api/setup/keys'),
+  );
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => new Promise((resolve) => server.close(resolve)));
+  const base = `http://127.0.0.1:${server.address().port}`;
+
+  const response = await fetch(`${base}/api/setup/keys`, {
+    method: 'POST',
+    headers: { origin: base, 'content-type': 'application/json' },
+    body: JSON.stringify({ OPENAI_API_KEY: `sk-${'x'.repeat(9000)}` }),
+  });
+  assert.equal(response.status, 413);
+  assert.deepEqual(await response.json(), {
+    error: 'Request too large',
+    code: 'too-large',
+  });
+  assert.equal(existsSync(path.join(sourceRoot, '.env')), false);
 });
 
 test('Realtime sessions leave out the Unicode property patterns OpenAI refuses (#1618)', async (t) => {

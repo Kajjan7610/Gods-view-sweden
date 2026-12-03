@@ -1111,7 +1111,7 @@ test('transit: a Swedish bus is headed by its fleet number, not its key', async 
     }),
   });
   // One SL bus in the layer, as a poll leaves it.
-  const state = layer._transitStateForTest();
+  const state = layer.testing._transitStateForTest();
   state._enabled = true;
   const key = 'trafiklab-sl:9031005990000123';
   state._vehicles.set(key, {
@@ -1136,7 +1136,7 @@ test('transit: a Swedish bus is headed by its fleet number, not its key', async 
   assert.doesNotMatch(title, RAW_ID);
 });
 
-test('transit: an unnamed Swedish bus is headed by its mode in Context and its operator on the map, never its region or key', async (t) => {
+test('transit: an unnamed Swedish bus is headed by its mode in Context and goes unlabelled on the map, never by its region or key', async (t) => {
   const lifetime = new AbortController();
   t.after(() => lifetime.abort());
   const layer = createApplicationTransit({
@@ -1151,7 +1151,7 @@ test('transit: an unnamed Swedish bus is headed by its mode in Context and its o
   // An SL bus with no fleet number whose trip the route table did not join:
   // its id, its label (the feed repeats the id there) and its route are
   // bare database numbers.
-  const state = layer._transitStateForTest();
+  const state = layer.testing._transitStateForTest();
   state._enabled = true;
   const key = 'trafiklab-sl:9031005990000456';
   const entry = {
@@ -1183,11 +1183,13 @@ test('transit: an unnamed Swedish bus is headed by its mode in Context and its o
   const title = headingOf(managerOf(layer), key);
   assert.equal(title, 'Bus');
   assert.doesNotMatch(title, RAW_ID);
-  // The map label: the operator too, not a long digit string.
+  // The map label: none, as upstream's calm labels leave a vehicle with no
+  // route a rider knows and no fleet number (policy.js transitDetectionId);
+  // never a long digit string.
   state._markersShown = true;
   state._visible.add(entry);
   const [contact] = layer.getDetectableObjects();
-  assert.equal(contact.id, 'SL');
+  assert.equal(contact.id, '');
   assert.doesNotMatch(contact.id, /\d{9,}/);
 });
 

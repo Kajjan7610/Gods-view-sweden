@@ -137,7 +137,8 @@ export function createCatalog({ state: layerState, services, parts, source }) {
             satrec,
             group: 'dense',
             launchYear: entry.launchYear,
-            // The CelesTrak row (cockpitSubject.js reads it).
+            // The CelesTrak row: its COSPAR id (records.js, cockpitSubject.js)
+            // and TLE lines (cockpitSubject.js) are read from it when asked.
             gp: entry,
             // The dense feed is CelesTrak's Starlink group.
             satelliteClass: 'starlink',
@@ -224,7 +225,7 @@ export function createCatalog({ state: layerState, services, parts, source }) {
         ...layerState._params.classes,
         starlink: false,
       };
-    parts.controls._applyClassVisibility?.();
+    parts.controls._applyClassVisibility();
     layerState._denseStatus = 'failed';
     layerState._denseError = reason;
     parts.controls._notifyRowControls();

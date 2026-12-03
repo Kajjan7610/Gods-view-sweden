@@ -1,7 +1,8 @@
 // Swedish fork: the search box's airline rows (airlineRows.js) over a fake
-// Live Flights layer that honours the airline filter's contract (its
-// `airlines` parameter is the airline's designators joined by "-", or null)
-// and the shell's layer actions: which row a line gets in each state of the
+// Live Flights layer that honours the airline filter's contract
+// (categories.js: its `airlines` parameter is a list of ICAO designators, []
+// for every airline, set as a list or joined by "-") and the shell's layer
+// actions: which row a line gets in each state of the
 // layer, what Enter may run, what running a row does, and what is read.
 // Offline: nothing here asks any service.
 import test from 'node:test';
@@ -9,6 +10,7 @@ import assert from 'node:assert/strict';
 import { createAirlineRows } from './airlineRows.js';
 import { createOmnibar } from '../ui/omnibarRows.js';
 import { formatNumber, setLocale } from '../i18n/index.js';
+import { normalizeFlightFilter } from '../layers/flights/categories.js';
 
 /** A loaded aircraft as the Flights layer's `getAnalystRecords` lists it. */
 const aircraft = (icao24, callsign) => ({
@@ -29,14 +31,16 @@ const LOADED = [
   aircraft('4ac9e5', null),
 ];
 
-/** The filter as the layer keeps it: valid designators joined by "-", or null. */
-const normalized = (value) => {
-  if (typeof value !== 'string') return null;
-  const parts = [...new Set(value.split('-'))];
-  return parts.length <= 8 && parts.every((part) => /^[A-Z]{3}$/.test(part))
-    ? parts.join('-')
-    : null;
-};
+/**
+ * The filter as the layer keeps it (categories.js): a list of designators,
+ * [] for every airline; a value it does not take keeps the one it has.
+ */
+const taken = (value, current = []) =>
+  normalizeFlightFilter({ airlines: value }, { airlines: current, types: [] })
+    .airlines;
+
+/** SAS's designators, as the layer keeps them. */
+const SAS = ['SAS', 'SZS', 'SVS'];
 
 /** When the fake layer's answer was observed (its stats' `lastUpdate`). */
 const ANSWERED_AT = Date.UTC(2026, 10, 29, 12);
@@ -51,14 +55,18 @@ const ANSWERED_AT = Date.UTC(2026, 10, 29, 12);
 function flightsLayer({
   records = LOADED,
   on = true,
-  airlines = null,
+  airlines = [],
   answered = true,
 } = {}) {
-  const state = { on, airlines, answered };
+  const state = { on, airlines: taken(airlines), answered };
   const reads = { module: 0, records: [], layerOn: 0 };
   const done = [];
   const module = {
-    getParams: () => ({ models3d: true, airlines: state.airlines }),
+    getParams: () => ({
+      models3d: true,
+      airlines: [...state.airlines],
+      types: [],
+    }),
     // Lists nothing while off, as the layer does.
     getAnalystRecords(maxCount) {
       reads.records.push(maxCount);
@@ -82,7 +90,7 @@ function flightsLayer({
     setLayerParams(id, params) {
       done.push(['setLayerParams', id, params]);
       if (id === 'flights' && Object.hasOwn(params, 'airlines'))
-        state.airlines = normalized(params.airlines);
+        state.airlines = taken(params.airlines, state.airlines);
       return true;
     },
   };
@@ -156,7 +164,7 @@ test('with Live Flights off: one row that shows the airline on the map', () => {
   assert.equal(row.icon, 'flight');
   assert.equal(row.airlines, 'NOZ-NSZ');
   // Off, a filter already set is no reason to say otherwise.
-  layer.state.airlines = 'SAS-SZS-SVS';
+  layer.state.airlines = SAS;
   assert.equal(layer.rows('SAS')[0].label, 'Show SAS flights on the map');
   assert.deepEqual(
     layer.reads.records,
@@ -263,7 +271,7 @@ test('with Live Flights on but nothing come in yet: the row that shows the airli
   // answered, so the airline is offered on the map.
   const [statless] = createAirlineRows({
     flights: () => ({
-      getParams: () => ({ airlines: null }),
+      getParams: () => ({ airlines: [] }),
       getAnalystRecords: () => [],
     }),
   }).rows('Emirates', { isLayerOn: () => true });
@@ -303,7 +311,7 @@ test('with this airline’s filter set: a row that shows every airline again', (
         label: 'Show all airlines again',
         enter: true,
         position: 'first',
-        airlines: null,
+        airlines: [],
       },
     ]);
     assert.equal(layer.rows('SK')[0].enter, false);
@@ -324,7 +332,7 @@ test('with another airline’s filter set: a row that shows this one instead', (
     },
   ]);
   // Part of SAS's designators only is another filter too.
-  layer.state.airlines = 'SAS';
+  layer.state.airlines = ['SAS'];
   assert.equal(layer.rows('SAS')[0].airlines, 'SAS-SZS-SVS');
   assert.deepEqual(layer.reads.records, []);
 });
@@ -354,7 +362,7 @@ test('a missing layer, one without the filter, one that throws, or no layer stat
   );
   assert.deepEqual(
     rowsOf(() => ({
-      getParams: () => ({ airlines: null }),
+      getParams: () => ({ airlines: [] }),
       getAnalystRecords() {
         throw new Error('broken');
       },
@@ -376,7 +384,7 @@ test('running a row sets the filter, then switches Live Flights on if need be', 
     ['setLayer', 'flights', true],
   ]);
   assert.equal(layer.state.on, true);
-  assert.equal(layer.state.airlines, 'SAS-SZS-SVS');
+  assert.deepEqual(layer.state.airlines, SAS);
   // Now this airline's filter is set: its row shows every airline again.
   const [clear] = layer.rows('SAS');
   assert.equal(clear.label, 'Show all airlines again');
@@ -384,19 +392,19 @@ test('running a row sets the filter, then switches Live Flights on if need be', 
   assert.deepEqual(layer.done.at(-1), [
     'setLayerParams',
     'flights',
-    { airlines: null },
+    { airlines: [] },
   ]);
-  assert.equal(layer.state.airlines, null);
+  assert.deepEqual(layer.state.airlines, []);
   // On and showing every airline: the count, and the filter it sets.
   assert.equal(
     layer.rows('Norwegian')[0].label,
     'Show 1 Norwegian flight here',
   );
   assert.equal(await layer.run(layer.rows('Norwegian')[0]), true);
-  assert.equal(layer.state.airlines, 'NOZ-NSZ');
+  assert.deepEqual(layer.state.airlines, ['NOZ', 'NSZ']);
   // Another airline's filter set: this one's takes its place.
   assert.equal(await layer.run(layer.rows('SK')[0]), true);
-  assert.equal(layer.state.airlines, 'SAS-SZS-SVS');
+  assert.deepEqual(layer.state.airlines, SAS);
   assert.equal(
     layer.done.filter(([name]) => name === 'setLayer').length,
     1,
@@ -406,9 +414,9 @@ test('running a row sets the filter, then switches Live Flights on if need be', 
 
 test('showing every airline again leaves a layer that is off as it is', async () => {
   const layer = flightsLayer({ on: false, airlines: 'SAS-SZS-SVS' });
-  assert.equal(await layer.run({ id: 'airlines:all', airlines: null }), true);
+  assert.equal(await layer.run({ id: 'airlines:all', airlines: [] }), true);
   assert.deepEqual(layer.done, [
-    ['setLayerParams', 'flights', { airlines: null }],
+    ['setLayerParams', 'flights', { airlines: [] }],
   ]);
   assert.equal(layer.state.on, false);
 });
@@ -423,6 +431,7 @@ test('a row that cannot run sets nothing; a filter taken stays when the layer th
     null,
     {},
     { airlines: '' },
+    { airlines: null },
     { airlines: 42 },
     { airlines: ['SAS'] },
   ])
@@ -449,7 +458,7 @@ test('a row that cannot run sets nothing; a filter taken stays when the layer th
   assert.deepEqual(refused.done, [
     ['setLayerParams', 'flights', { airlines: 'SAS-SZS-SVS' }],
   ]);
-  assert.equal(refused.state.airlines, 'SAS-SZS-SVS');
+  assert.deepEqual(refused.state.airlines, SAS);
   assert.equal(refused.state.on, false);
   // The layer refuses the parameter: it is not switched on for it.
   const refusing = flightsLayer({ on: false });
@@ -489,7 +498,7 @@ test('a run superseded before it starts changes nothing; once started, its filte
     ['setLayerParams', 'flights', { airlines: 'SAS-SZS-SVS' }],
     ['setLayer', 'flights', true],
   ]);
-  assert.equal(layer.state.airlines, 'SAS-SZS-SVS');
+  assert.deepEqual(layer.state.airlines, SAS);
   assert.equal(layer.state.on, true);
 });
 
