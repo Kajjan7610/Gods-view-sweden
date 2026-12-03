@@ -93,26 +93,63 @@ export function heroViews({ photo, route, model, cockpit, position }) {
 const LEAD = ['photo', 'model'];
 
 /**
+ * Swedish fork: the view a card opens on while its model may not lead: its
+ * photo, else its close-up map, else the first view other than the model.
+ */
+const LEAD_WITHOUT_MODEL = ['photo', 'map'];
+
+/**
  * The view showing: the one picked or reached, while the item has it;
- * otherwise the photo, else the model, else the first view.
+ * otherwise the photo, else the model, else the first view. Swedish fork:
+ * with `modelLeads` false (no fleet set loaded or loading: it is fetched
+ * only once a model could be drawn, or once a card's 3D view is chosen) a
+ * card with a model view never opens on it, which would fetch the set: the
+ * photo, else the map, else the first other view, else none. A card without
+ * one opens as before.
  * @param {string[]} views {@link heroViews}
  * @param {string|null} chosen The view picked or reached, or null.
+ * @param {{modelLeads?: boolean}} [options]
  * @returns {string|null}
  */
-export function shownHeroView(views, chosen = null) {
+export function shownHeroView(
+  views,
+  chosen = null,
+  { modelLeads = true } = {},
+) {
   if (chosen && views.includes(chosen)) return chosen;
+  if (!modelLeads && views.includes('model'))
+    return (
+      LEAD_WITHOUT_MODEL.find((view) => views.includes(view)) ??
+      views.find((view) => view !== 'model') ??
+      null
+    );
   return LEAD.find((view) => views.includes(view)) ?? views[0] ?? null;
 }
 
 /**
- * The view after `current` in the switch's order, round to the first after
+ * The views that take turns: every view, but (Swedish fork) the model only
+ * while it may lead ({@link shownHeroView}): a turn to it then would fetch
+ * the fleet set. Fewer than two and the card has nothing to turn to.
+ * @param {string[]} views {@link heroViews}
+ * @param {{modelLeads?: boolean}} [options]
+ * @returns {string[]}
+ */
+export function heroTurnViews(views, { modelLeads = true } = {}) {
+  return modelLeads ? views : views.filter((view) => view !== 'model');
+}
+
+/**
+ * The view after `current` among the views that take turns
+ * ({@link heroTurnViews}), in the switch's order, round to the first after
  * the last. A view the item no longer has is followed by the first.
  * @param {string[]} views {@link heroViews}
  * @param {string|null} current
+ * @param {{modelLeads?: boolean}} [options]
  * @returns {string|null}
  */
-export function nextHeroView(views, current) {
-  if (!views.length) return null;
-  const at = views.indexOf(current);
-  return views[(at + 1) % views.length];
+export function nextHeroView(views, current, { modelLeads = true } = {}) {
+  const turns = heroTurnViews(views, { modelLeads });
+  if (!turns.length) return null;
+  const at = turns.indexOf(current);
+  return turns[(at + 1) % turns.length];
 }

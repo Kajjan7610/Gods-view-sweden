@@ -27,6 +27,7 @@ import {
   HERO_READY_WAIT_MS,
   heroKindOf,
   heroModelReady,
+  heroTurnViews,
   heroViews,
   nextHeroView,
   shownHeroView,
@@ -101,7 +102,22 @@ const views = computed(() =>
       })
     : [],
 );
-const activeFlightPreview = computed(() => shownHeroView(views.value, chosen.value));
+// Swedish fork: the fleet set is fetched only once a model could be drawn
+// on the globe (the layers' askModelSet) or a card's 3D view is chosen. A
+// card opened before then keeps "3D" in its switch but neither opens on it
+// nor turns to it (entityHeroViews.js), until it is picked. Read as the item
+// changes, so a set that loads meanwhile does not turn the view.
+const modelLeads = ref(true);
+watch(
+  () => card.value?.key,
+  () => {
+    modelLeads.value = Boolean(fleetModelSet() || fleetModelSetLoading());
+  },
+  { immediate: true },
+);
+const activeFlightPreview = computed(() =>
+  shownHeroView(views.value, chosen.value, { modelLeads: modelLeads.value }),
+);
 // The views shown so far for this item; only these are mounted.
 const made = reactive(new Set());
 
@@ -279,9 +295,25 @@ const onMotionChange = (event) => {
   if (event.matches) stopPreview();
 };
 const turns = computed(() => views.value.length > 1);
+// Swedish fork: whether the model may take turns: picked on this card, or
+// its set loaded or loading (a layer asked for it), so a turn to it fetches
+// nothing. Read on each turn, and as the card refreshes (the set is no
+// reactive state: a layer may load it while the card shows).
+const modelTurns = () =>
+  modelLeads.value || Boolean(fleetModelSet() || fleetModelSetLoading());
+const turnable = computed(() => {
+  void card.value;
+  return heroTurnViews(views.value, { modelLeads: modelTurns() }).length > 1;
+});
+// Play while views can take turns, or a model shows (Play turns it round).
+const playable = computed(
+  () => turnable.value || activeFlightPreview.value === 'model',
+);
 const currentDrawn = computed(() => drawn.has(activeFlightPreview.value));
 function choosePreview(which) {
   holdNext = activeFlightPreview.value !== which;
+  // Swedish fork: picked, the model takes its turns from now on.
+  if (which === 'model') modelLeads.value = true;
   chosen.value = which;
   playing.value = heroKind.value === 'flight' && !reducedMotion.value;
 }
@@ -358,17 +390,19 @@ watch(
 let turnTimer = 0;
 function nextTurn() {
   turnTimer = 0;
-  const next = nextHeroView(views.value, activeFlightPreview.value);
+  const next = nextHeroView(views.value, activeFlightPreview.value, {
+    modelLeads: modelTurns(),
+  });
   if (!next || next === activeFlightPreview.value) return;
   holdNext = true;
   chosen.value = next;
 }
 watch(
-  [autoSwitching, turns, activeFlightPreview, currentDrawn, previewVisible, focusHeld, () => card.value?.key],
+  [autoSwitching, turnable, activeFlightPreview, currentDrawn, previewVisible, focusHeld, () => card.value?.key],
   () => {
     clearTimeout(turnTimer);
     turnTimer = 0;
-    if (!autoSwitching.value || !turns.value || !previewVisible.value || focusHeld.value) return;
+    if (!autoSwitching.value || !turnable.value || !previewVisible.value || focusHeld.value) return;
     turnTimer = setTimeout(nextTurn, currentDrawn.value ? HERO_AUTOPLAY_MS : HERO_READY_WAIT_MS);
   },
   { immediate: true },
@@ -393,6 +427,8 @@ onBeforeUnmount(() => {
   </div>
   <div v-else-if="heroKind !== 'none' || $slots.placeholder" ref="heroElement" class="entity-hero" :data-hero="heroKind" tabindex="-1" @focusin="onFocusIn" @focusout="onFocusOut">
     <template v-if="heroKind === 'flight' || heroKind === 'model'">
+      <!-- Swedish fork: a model that may not open the card and no other view: the placeholder, behind the switch, until 3D is picked. -->
+      <slot v-if="!activeFlightPreview" name="placeholder" />
       <a
         v-if="photoAvailable && made.has('photo')"
         :key="photo.src"
@@ -419,7 +455,7 @@ onBeforeUnmount(() => {
         <UiButton v-if="tr3b" class="entity-hero__ufo" :pressed="!!tr3b.converted" pressed-class="is-on" :label="t('Reclassify the followed aircraft as TR-3B')" :title="tr3b.converted ? t('Restore real aircraft') : t('Reclassify as TR-3B')" @click="toggleTr3b">🛸</UiButton>
       </div>
       <!-- Play/Pause sits on its own in the opposite corner, apart from the views. -->
-      <div v-if="turns || heroKind === 'model'" class="entity-card__preview-switch entity-hero__play">
+      <div v-if="playable" class="entity-card__preview-switch entity-hero__play">
         <UiButton class="entity-card__preview-play" :disabled="reducedMotion" :label="autoSwitching ? t('Pause preview') : t('Play preview')" @click="togglePreviewSwitching"><UiIcon :name="autoSwitching ? 'pause' : 'play_arrow'" :size="null" /></UiButton>
       </div>
     </template>

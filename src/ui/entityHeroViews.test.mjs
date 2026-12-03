@@ -9,6 +9,7 @@ import {
   HERO_READY_WAIT_MS,
   heroKindOf,
   heroModelReady,
+  heroTurnViews,
   heroViews,
   nextHeroView,
   shownHeroView,
@@ -207,6 +208,57 @@ test('a view the item no longer has gives way to the first', () => {
     'map',
   );
   assert.equal(shownHeroView(heroViews({})), null);
+});
+
+// Swedish fork: before the fleet set is loaded or loading (it is fetched only
+// once a model could be drawn, or once a card's 3D view is chosen) the model
+// view stays in the switch but never opens a card, nor takes a turn: either
+// would fetch the whole set.
+test('while its model may not lead, a card opens on its photo, else its map, and the turns pass the model by', () => {
+  const lazy = { modelLeads: false };
+  const vessel = heroViews({ model: true, position: true });
+  assert.equal(shownHeroView(vessel, null, lazy), 'map');
+  assert.equal(
+    shownHeroView(vessel, 'model', lazy),
+    'model',
+    'picked, it shows',
+  );
+  const photographed = heroViews({ photo: true, model: true, position: true });
+  assert.equal(shownHeroView(photographed, null, lazy), 'photo');
+  const flight = heroViews({
+    route: true,
+    model: true,
+    cockpit: true,
+    position: true,
+  });
+  assert.equal(
+    shownHeroView(flight, null, lazy),
+    'map',
+    'the map before the route',
+  );
+  assert.equal(
+    shownHeroView(heroViews({ route: true, model: true }), null, lazy),
+    'route',
+    'else the first other view',
+  );
+  assert.equal(
+    shownHeroView(heroViews({ model: true }), null, lazy),
+    null,
+    'a model alone waits to be picked',
+  );
+  assert.deepEqual(
+    heroTurnViews(vessel, lazy),
+    ['map'],
+    'nothing to turn to: the card offers no Play',
+  );
+  assert.equal(
+    nextHeroView(vessel, 'map'),
+    'model',
+    'once the set is loaded or loading, the model takes its turn',
+  );
+  assert.equal(nextHeroView(photographed, 'photo', lazy), 'map');
+  assert.equal(nextHeroView(photographed, 'map', lazy), 'photo');
+  assert.equal(nextHeroView(['model'], 'model', lazy), null);
 });
 
 test('the views take turns in the switch order, round to the first', () => {

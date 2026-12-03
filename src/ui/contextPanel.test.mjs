@@ -80,7 +80,11 @@ import {
   contextSearchOpen,
   contextSearchText,
 } from './contextSearch.js';
-import { loadFleetModelSet, resetFleetModelSet } from '../data/fleetModels.js';
+import {
+  fleetModelSetLoading,
+  loadFleetModelSet,
+  resetFleetModelSet,
+} from '../data/fleetModels.js';
 import fs from 'node:fs';
 import { HERO_AUTOPLAY_MS } from './entityHeroViews.js';
 import { useBhoteKoshiPanelStore } from './stores/bhoteKoshiPanel.js';
@@ -4650,7 +4654,91 @@ test('a vessel drawn with a model shows it on top, the map beside it; with no mo
   );
 });
 
+// Swedish fork: the fleet set (every model file) is fetched only once a model
+// could be drawn on the globe or a card's 3D view is chosen, so a card opened
+// before then offers "3D" but opens on its map, and fetches nothing.
+test('a vessel card opened before the fleet set is loaded opens on its map and fetches nothing; choosing 3D loads the set', async (t) => {
+  resetFleetModelSet();
+  t.after(resetFleetModelSet);
+  t.mock.method(console, 'info', () => {});
+  const asked = [];
+  const { $, cards } = fixture(
+    t,
+    [
+      {
+        id: 'ais-live-vessels',
+        name: 'Live Vessels',
+        enabled: true,
+        records: [
+          {
+            id: 'boat01',
+            mmsi: '366000001',
+            name: 'BOAT',
+            shipType: 'Cargo',
+            lat: 30.28,
+            lon: -97.74,
+          },
+        ],
+      },
+    ],
+    {
+      previews: {
+        ...STUB_PREVIEWS,
+        model: (_host, spec, { onReady }) => {
+          asked.push(spec);
+          onReady();
+          return { setActive() {}, update() {}, destroy() {} };
+        },
+      },
+    },
+  );
+  // The fleet's files, each asked for listed; anything else as the fixture
+  // answers it.
+  const requests = [];
+  const fleet = fleetFiles();
+  const others = globalThis.fetch;
+  globalThis.fetch = async (url) => {
+    if (!String(url).includes('/models/fleet/')) return others(url);
+    requests.push(String(url));
+    return fleet(String(url));
+  };
+  cards.select({ layerId: 'ais-live-vessels', id: 'boat01' }, { fly: false });
+  await nextTick();
+  await turn();
+  await nextTick();
+  assert.equal(
+    $('.entity-hero').dataset.hero,
+    'model',
+    'it has its model views',
+  );
+  const pressed = $('.entity-card__preview-switch button[aria-pressed="true"]');
+  assert.equal(pressed?.title, 'Map', 'it opens on its map');
+  assert.ok($('button[title="3D model"]'), '3D stays in its switch');
+  assert.equal($('.entity-hero .aircraft-hero'), null, 'no model view is made');
+  await turn();
+  assert.deepEqual(requests, [], 'no fleet file is fetched');
+  $('button[title="3D model"]').click();
+  await nextTick();
+  assert.ok($('.entity-hero .aircraft-hero'), 'chosen, its model view shows');
+  await fleetModelSetLoading();
+  await turn();
+  await nextTick();
+  assert.equal(
+    requests.filter((url) => url.endsWith('/models/fleet/catalog.json')).length,
+    1,
+    'and the set is fetched, once',
+  );
+  assert.equal(asked.length, 1, 'its model is drawn');
+});
+
 test('an aircraft without a photo, route or model shows a close-up map, never its icon', async (t) => {
+  // No model to draw: a set whose model files did not load. (Swedish fork:
+  // with no set at all its card would offer "3D", the set being fetched only
+  // once a model could be drawn or that view is chosen.)
+  t.mock.method(console, 'info', () => {});
+  resetFleetModelSet();
+  t.after(resetFleetModelSet);
+  await loadFleetModelSet({ fetchImpl: fleetFiles({ models: false }) });
   const { $, cards } = fixture(t, [flightsOn([flight('test01', 30.3, -97.7)])]);
   cards.select({ layerId: 'flights', id: 'test01' }, { follow: false });
   await nextTick();
@@ -5490,11 +5578,6 @@ test('a docked camera stays live with Cameras off, and so does its pin; other pi
   $('.entity-card__action--dock').click();
   cards.select({ layerId: 'flights', id: 'test01' }, { follow: false });
   await nextTick();
-  // Swedish fork: the flight's card first offers its model view, which asks
-  // for the fleet set (it is fetched only once a model could be drawn); here
-  // every fetch fails, so the view gives way to the map, and the dock's still
-  // lands, a turn later.
-  await turn();
   $('.docked-view img').dispatchEvent(new Event('load'));
   await turn();
   // Cameras off in Data Layers: the dock keeps its one feed.

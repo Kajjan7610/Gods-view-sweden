@@ -1,5 +1,5 @@
 import { countryName } from '../data/wikidataCities.js';
-import { ESRI_TILES, esriCardImagery } from '../maps/attribution.js';
+import { esriCardImagery } from '../maps/attribution.js';
 import { getLocale } from '../i18n/index.js';
 import { tilePosition } from '../stories/thumbs.js';
 
@@ -137,11 +137,12 @@ export function cardImageryLook(next) {
  * @param {number} lon
  * @param {number} zoom
  * @param {string} [template] The tile address. Every `{z}`, `{y}` and `{x}` is filled.
- *   Esri World Imagery unless given (Swedish fork: without its key, so a
- *   map that draws the tiles passes its imagery's own `tiles`).
+ *   Swedish fork: none unless given (each `src` is then empty, for a caller
+ *   that only places the tiles), so no caller asks Esri without its key: a
+ *   map that draws the tiles passes its imagery's own `tiles`.
  * @returns {Array<{key: string, src: string, left: number, top: number}>}
  */
-export function tileBlock(lat, lon, zoom, template = ESRI_TILES) {
+export function tileBlock(lat, lon, zoom, template = '') {
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return [];
   const n = 2 ** zoom;
   const { x, y } = tilePosition(lon, lat, zoom);

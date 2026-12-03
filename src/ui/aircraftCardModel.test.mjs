@@ -139,19 +139,31 @@ function fleetFilesOnly(t) {
 }
 
 // Swedish fork: the fleet set loads the first time a model could be drawn, so
-// a card can open before any layer has asked for it: the card asks itself, as
-// its model view shows, and its model shows once the set is in.
-test('a card opened before the fleet set is loaded asks for it, then shows its model', async (t) => {
+// a card can open before any layer has asked for it. The card offers its 3D
+// view but opens on another, asks for the set only once 3D is chosen, and
+// shows its model once the set is in.
+test('a card opened before the fleet set is loaded asks for nothing until its 3D view is chosen, then shows its model', async (t) => {
   const { fetch, catalog } = fleetFilesOnly(t);
   const { asked, open } = contextWithFlights(t, fetch);
   await nextTick();
-  assert.equal(catalog(), 0, 'nothing is fetched before a card opens');
   assert.ok(open());
+  await nextTick();
+  await nextTick();
+  assert.equal(
+    document.querySelector('.aircraft-hero'),
+    null,
+    'it does not open on its model',
+  );
+  await new Promise((resolve) => setImmediate(resolve));
+  assert.equal(catalog(), 0, 'nothing is fetched as the card opens');
+  document
+    .querySelector('.entity-card__preview-switch button[title="3D model"]')
+    .click();
   await nextTick();
   await nextTick();
   assert.ok(
     document.querySelector('.aircraft-hero'),
-    'the model view waits for the set rather than giving up',
+    'chosen, the model view waits for the set rather than giving up',
   );
   assert.equal(catalog(), 1, 'the card asks for the set');
   assert.equal(asked.length, 0, 'no model to draw yet');

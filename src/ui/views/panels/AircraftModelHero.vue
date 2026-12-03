@@ -7,13 +7,15 @@ import PreviewHud from './PreviewHud.vue';
 
 // The selected item's own model (an aircraft, a vessel, a train), turning
 // slowly at the top of its card: the same fleet model the globe draws for
-// it, from the fleet set's bytes. Swedish fork: the set loads the first time
-// a model could be drawn, so this tile, shown before then, asks for it (once
-// for every layer and card); the card makes this tile only when its model
-// view is chosen, so one showing its photo or route asks for nothing. The
-// renderer draws it in a small scene of its own (the `cardPreviews` hook);
-// this tile lays the callouts and HUD over it. As it turns it changes look:
-// a whole rotation as it is, then a short wireframe scan, then round again.
+// it, from the fleet set's bytes. Swedish fork: the set is fetched only once
+// a model could be drawn on the globe (the layers' askModelSet) or a card's
+// 3D view is chosen. A card opened before then neither opens nor turns on
+// this view (EntityPreview.vue, entityHeroViews.js shownHeroView), so the
+// card makes this tile only once 3D is picked, and the tile then asks for
+// the set (once for every layer and card). The renderer draws it in a small
+// scene of its own (the `cardPreviews` hook); this tile lays the callouts
+// and HUD over it. As it turns it changes look: a whole rotation as it is,
+// then a short wireframe scan, then round again.
 //
 // While an aircraft's model turns, one callout at a time sits in the frame's
 // top-left corner, HUD-style, telling something worked out about the flight
