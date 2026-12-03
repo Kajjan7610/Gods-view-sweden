@@ -502,6 +502,77 @@ git merge origin/main
 
 ## Logg över justeringar
 
+### 2026-12-03 (rättelser efter synken)
+- Smart Layers, originalets nya funktion som själv slår på lager efter
+  zoomnivån, är avslagen tills man slår på den. Annars tändes flyg,
+  vägtrafik, kollektivtrafik och tåg så fort välkomstrutan stängdes, mot
+  löftet om en ren karta, och källornas kvoter gick åt för varje ny besökare.
+- Ett buss-, tåg- eller fartygskort öppnar på bild eller karta. 3D-modellerna
+  (2,3 MB) hämtas först när man väljer 3D eller när ett fordon kommer nära
+  nog att ritas som modell, inte när kortet öppnas.
+- Ett typfilter på Liveflyg (till exempel bara A320) syns alltid på
+  lagerraden, också när planen kommer från adsb.lol, och "Bara SAS" visas
+  inte när ett typfilter begränsar mer än så.
+
+### 2026-12-03 (synk med originalet: 87 nya ändringar)
+- Originalet är inläst fram till 2026-12-03 (#1603–#2124): Kontext är den
+  enda panelen i högerkanten och samlar listor, kort och "I närheten";
+  flygen delas i kategorier (trafikflyg, regionalflyg, affärsjet, småflyg,
+  helikoptrar, markfordon, övrigt) med eget filter för flygbolag och
+  flygplanstyper; fartyg, kollektivtrafik och flygplan ritas i sin riktiga
+  storlek; markhöjden läses ur terrängen spritt över flera bildrutor;
+  kortkartor; HackRF One som radiomottagare; flygplatskort ur OurAirports
+  (public domain, i paketet, inga anrop); bränder som ytor (USA); lugnare
+  etiketter från rymden ner till gatan; och många prestandarättelser.
+- STAD och KRAFT har egna knappar bredvid Kontext i högerkanten; en panel är
+  öppen åt gången. På mobil ligger de som hopfällda delar i Kontext.
+- Flygbolagsfiltret från sökrutan använder nu originalets filter. Gamla
+  delningslänkar med `f.a.SAS-SZS-SVS` öppnas med samma filter. Filtret
+  sparas nu mellan besöken, som i originalet, och syns som en knapp på
+  lagerraden.
+- 3D-modellerna laddas fortfarande först när de behövs. Fordonens riktiga
+  storlek kommer ur en liten tabell (`src/data/fleetModelSizes.json`, 7,6 kB,
+  byggd med `scripts/build-fleet-model-sizes.mjs`), så ingen modell hämtas
+  bara för att få veta storleken.
+- Satelliter: CelesTrak läses fortfarande som GP-data i CSV. Originalet gick
+  över till JSON, men CelesTraks användarregler (uppdaterade 2026-11-16) ber
+  uttryckligen om CSV, som är ungefär en tredjedel så stort; båda formaten
+  bär sexsiffriga katalognummer. Alla anrop går som förut ett i taget genom
+  forkens skydd för reglerna.
+- Kortkartor: satellitbild från Esri bara med ArcGIS-nyckel och genom samma
+  nyckelskydd som 2D-kartan; utan nyckel ritas OpenFreeMaps karta med
+  OpenStreetMaps kreditering. Esris nyckellösa ortnamn (World Boundaries and
+  Places) används inte. Esris kredit säger nu Vantor (Maxars nya namn).
+- Världsräknarna i Kontext hämtar inget själva (originalets bakgrundshämtning
+  är avstängd): den skulle ha förbrukat OpenSky-krediter, frågat CelesTrak om
+  grupper ingen tittar på och byggt hela kamerakatalogen.
+- Open-Meteo frågas nu från fler kort. Alla anrop delar ett tak för hela
+  datorn, 8 000 om dygnet och 4 000 i timmen (Open-Meteos gräns är 10 000 och
+  5 000). Väder för en exakt punkt sparas inte, som i originalet.
+- Foton på flygplan (Planespotters) och fartyg (Open Vessel Photos) visas nu
+  överst på kortet i Kontext; som förut bara när fotografen eller licensen
+  anges.
+- Röst- och MCP-verktygens platssökning genom Photon går genom forkens
+  integritetsskydd: rader som ser ut som e-post, personnummer eller
+  telefonnummer skickas aldrig.
+- Ikonerna kommer fortfarande från forkens egen typsnittsfil (nio nya tecken
+  har lagts till); inga anrop till Googles typsnittsservrar.
+- Forkens eget satellitark behålls: sex av originalets nya satellitbilder
+  anger varken källmodell eller licens.
+- Kollektivtrafikens etiketter följer originalets lugnare stil: inget id
+  eller operatörsnamn som etikett, bara "INAKTUELL" när positionen är gammal.
+- Långa rader på valda kartkort radbryts i stället för att kapas med "…",
+  också på dator, så att polisens och SMHI:s notiser inte tappar ord.
+- Nya språknycklar: "Disruptions" (Störningar i Kontext), "Refresh now"
+  (flygplatstavlans knapp), COCKPIT och BRIDGE (kartans knapp för förarplats
+  och brygga).
+- Licenser kontrollerade 2026-12-03: Esri World Boundaries and Places (används
+  inte), Esri World Imagery i kortkartor (bara med nyckel), OpenFreeMap (ODbL,
+  kreditering synlig), Open-Meteo (CC BY 4.0, icke-kommersiellt, länk vid
+  värdena), Planespotters och Open Vessel Photos (som förut), OurAirports
+  (public domain), sprite-ark (MIT, utom forkens ISS från NASA), HackRF
+  (egen mottagarkod, inget skickas), Material Symbols (Apache 2.0).
+
 ### 2026-12-02 (layout och mindre belastning på källorna)
 Färre anrop till källorna, mindre arbete i bakgrunden, och kort och paneler
 som får plats på mobilen:
