@@ -30,6 +30,13 @@ const RENAME_WAIT_MS = 5;
 /** A change waits this long at most for another server's to end. */
 const LOCK_WAIT_MS = 100;
 /**
+ * Between two tries for a lock. Spun, not slept: on Windows a 1 ms sleep
+ * lasts about a timer tick (often 9–16 ms), and a server that tries that
+ * seldom loses the lock to one that takes it again at once, and then goes
+ * ahead without it.
+ */
+const LOCK_POLL_MS = 0.2;
+/**
  * A lock this old was left by a server that stopped mid-change; one dated
  * this far ahead came from a clock not to be believed.
  */
@@ -43,6 +50,11 @@ const LOCK_BUSY = new Set(['EEXIST', 'EBUSY']);
  * there (on Windows a lock being let go answers EPERM).
  */
 const DENIED = new Set(['EPERM', 'EACCES', 'EROFS']);
+/**
+ * On Windows a lock being let go also answers EPERM with no file in sight,
+ * for a moment: only a refusal that lasts this long means the folder.
+ */
+const DENIED_CONFIRM_MS = 10;
 /** A folder that refused a write is tried again by a look after this long. */
 const DENIED_RETRY_MS = 60_000;
 
@@ -102,9 +114,18 @@ export function readLegacyState(filePath) {
 /** Which file is at a path, and which version of it: a rename swaps files. */
 const stampOf = (stats) => `${stats.ino}:${stats.size}:${stats.mtimeNs}`;
 
-/** Wait without giving up the thread: only for a lock or a rename. */
+/** Wait without giving up the thread: only for a rename. */
 const pause = (ms) =>
   Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms);
+
+/**
+ * Wait less than a timer tick, by spinning: only while a lock is busy or
+ * being let go.
+ */
+const spin = (ms) => {
+  const until = performance.now() + ms;
+  while (performance.now() < until);
+};
 
 function renameOver(from, to, tries) {
   for (let tried = 1; ; tried += 1) {
@@ -245,9 +266,13 @@ export function sharedStateFile(
     if (memo.locking) return change();
     // Whose lock it is: only the server that took it lets it go.
     const token = `${process.pid}-${randomBytes(4).toString('hex')}`;
-    const started = Date.now();
+    // Timed on the monotonic clock: a wall clock that is set back or stood
+    // still (a test's mock) would keep the wait going.
+    const started = performance.now();
     let held = false;
-    while (!held && Date.now() - started <= LOCK_WAIT_MS) {
+    /** Since when the folder has refused with no lock in sight. */
+    let refusedSince = null;
+    while (!held && performance.now() - started <= LOCK_WAIT_MS) {
       let lock;
       try {
         const fd = fs.openSync(lockPath, 'wx');
@@ -274,10 +299,22 @@ export function sharedStateFile(
           lock = null;
         }
         if (DENIED.has(error?.code) && !lock) {
+          refusedSince ??= performance.now();
+          // A folder known to refuse is not given the benefit of the doubt
+          // again until it is tried anew; a write that succeeds clears it.
+          if (
+            Date.now() >= (memo.deniedUntil ?? 0) &&
+            performance.now() - refusedSince < DENIED_CONFIRM_MS
+          ) {
+            // Most likely a lock being let go: try again at once.
+            spin(LOCK_POLL_MS);
+            continue;
+          }
           // The folder refuses writes: no lock to wait for.
           memo.deniedUntil = Date.now() + DENIED_RETRY_MS;
           break;
         }
+        refusedSince = null;
         if (!LOCK_BUSY.has(error?.code) && !DENIED.has(error?.code)) break;
       }
       if (lock && Math.abs(Date.now() - lock.mtimeMs) > LOCK_STALE_MS) {
@@ -288,7 +325,7 @@ export function sharedStateFile(
         }
         continue;
       }
-      pause(1);
+      spin(LOCK_POLL_MS);
     }
     memo.locking = true;
     try {

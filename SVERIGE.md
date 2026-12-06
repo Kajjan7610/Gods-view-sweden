@@ -502,6 +502,21 @@ git merge origin/main
 
 ## Logg över justeringar
 
+### 2026-12-06 (källornas dagsbudget håller nu i praktiken när två servrar räknar samtidigt)
+- Flera dev-servrar på samma dator delar budgetar per källa (adsb.lol,
+  CelesTrak, Swedavia, Trafiklab, Open-Meteo) genom en låsfil. På Windows
+  väntade en server på låset genom att sova 1 ms, vilket blir 9–16 ms. Den
+  hann då för sällan pröva och gick efter 100 ms vidare utan lås, så två
+  servrar kunde tillsammans skicka ett anrop över taket (301 av 300 i testet
+  med två processer; 12 av 30 provomgångar på den nya datorn). Servern prövar
+  nu låset igen var 0,2 ms medan det är upptaget: 0 av 30 omgångar. Väntar
+  en server ändå längre än 100 ms, till exempel när datorn är fullt belastad,
+  räknar den fortfarande utan lås hellre än att stoppa anropet.
+- När ett lås just släpps svarar Windows "åtkomst nekad" för en kort stund.
+  Det togs för att mappen inte gick att skriva i, och räkningen gjordes då
+  utan lås. Nu gäller det först när nekandet varar 10 ms; en mapp som redan
+  vägrat prövas inte så igen förrän efter en minut.
+
 ### 2026-12-03 (rättelser efter synken)
 - Smart Layers, originalets nya funktion som själv slår på lager efter
   zoomnivån, är avslagen tills man slår på den. Annars tändes flyg,

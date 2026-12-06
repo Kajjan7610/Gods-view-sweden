@@ -257,6 +257,48 @@ test('a lock dated ahead of the clock is taken over, and a lock is let go only b
   assert.equal(readFileSync(lockPath, 'utf8'), 'another-server');
 });
 
+test('a lock being let go (EPERM with no lock in sight, as on Windows) is tried for again; only a lasting refusal means the folder', (t) => {
+  const file = path.join(tempDir(t), 'budget.json');
+  const lockPath = `${file}.lock`;
+  const realOpen = fsModule.openSync;
+  let refusals = 2;
+  let lockOpens = 0;
+  t.mock.method(fsModule, 'openSync', function (target, flags, ...rest) {
+    if (String(target) === lockPath && flags === 'wx') lockOpens += 1;
+    if (String(target) === lockPath && flags === 'wx' && refusals > 0) {
+      refusals -= 1;
+      throw Object.assign(new Error('pending delete'), { code: 'EPERM' });
+    }
+    return realOpen.call(this, target, flags, ...rest);
+  });
+  const memo = {};
+  const shared = sharedStateFile(file, { memo });
+  let heldDuring = false;
+  shared.locked(() => (heldDuring = existsSync(lockPath)));
+  assert.equal(refusals, 0);
+  assert.equal(heldDuring, true, 'the change ran under the lock');
+  assert.ok(!memo.deniedUntil, 'the folder is not let be');
+  assert.equal(existsSync(lockPath), false, 'and the lock was let go');
+  // A folder that keeps refusing is let be, after a short while only.
+  refusals = Infinity;
+  const started = performance.now();
+  let ran = false;
+  shared.locked(() => (ran = true));
+  assert.equal(ran, true, 'the change goes ahead without a lock');
+  assert.ok(memo.deniedUntil > Date.now(), 'the folder is let be');
+  assert.ok(performance.now() - started < 90, 'not waited for the whole lock wait');
+  // While it is let be, a change tries the lock once and goes ahead.
+  lockOpens = 0;
+  shared.locked(() => {});
+  assert.equal(lockOpens, 1);
+  // A wall clock that stands still (a test's mock), a minute on so the folder
+  // is tried anew, does not stop the wait from ending.
+  t.mock.timers.enable({ apis: ['Date'], now: Date.now() + 61_000 });
+  let ranFrozen = false;
+  shared.locked(() => (ranFrozen = true));
+  assert.equal(ranFrozen, true);
+});
+
 test('daily counts: a write made again after one that failed reads the file again under the lock', (t) => {
   const statePath = path.join(tempDir(t), 'budget.json');
   const make = () =>
