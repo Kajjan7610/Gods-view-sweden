@@ -502,6 +502,17 @@ git merge origin/main
 
 ## Logg över justeringar
 
+### 2026-12-07 (Windows säkerhet tar inte längre bort filen med flygplanens länder)
+- Microsoft Defender tog på Windows bort `src/data/aircraftCountry.js` som
+  ett misstänkt skript (`Trojan:Script/ObfusScript.A!ml`, ett falsklarm).
+  Utan filen startade inte appen och testerna föll. Prov visade att larmet
+  bara kommer när tabellen med ICAO-adressblock och funktionen som ritar
+  flaggor ligger i samma fil. Var och en för sig går igenom.
+- Flaggfunktionen ligger nu i en egen fil, `src/ui/flagEmoji.js`, och
+  objektkortet hämtar den därifrån (flaggan på en satellits rad Ägare).
+  Flaggorna och flygplanens länder fungerar som förut. Felet är
+  rapporterat till originalet (bilawalsidhu/gods-eye-view, issue #2217).
+
 ### 2026-12-06 (källornas dagsbudget håller nu i praktiken när två servrar räknar samtidigt)
 - Flera dev-servrar på samma dator delar budgetar per källa (adsb.lol,
   CelesTrak, Swedavia, Trafiklab, Open-Meteo) genom en låsfil. På Windows

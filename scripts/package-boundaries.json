@@ -423,6 +423,7 @@
       "src/ui/views/panels/DrawMarkList.vue",
       "src/ui/views/panels/DrawSwatches.vue",
       "src/ui/views/panels/EntityCard.vue",
+      "src/ui/flagEmoji.js",
       "src/ui/views/panels/EntityMark.vue",
       "src/ui/views/panels/EntityPreview.vue",
       "src/ui/views/panels/FeedDot.vue",

@@ -22,7 +22,7 @@ import ReadingHero from './ReadingHero.vue';
 import { PANEL_LABEL_KEYS, shownLayerName } from '../../layerNames.js';
 import { countryName, nearestCity } from '../../../data/wikidataCities.js';
 import { reportingProviderCredit } from '../../../layers/wildlifeSightings/photoText.js';
-import { flagEmoji } from '../../../data/aircraftCountry.js';
+import { flagEmoji } from '../../flagEmoji.js';
 import { ownerMark, preloadOwnerFlags, shownOwnerMark } from '../../ownerFlag.js';
 import { compassName } from '../../spotConditions.js';
 import ItemCharts from './ItemCharts.vue';
