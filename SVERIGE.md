@@ -491,6 +491,26 @@ npm run dev
 
 Öppna http://localhost:4173. Kräver Node 24 (24.14.0 eller senare) eller Node 26.
 
+Kontroller, utan nät, nycklar eller webbläsare:
+
+```
+node scripts/sweden-verify.mjs --quick   # efter varje ändring, oftast under en minut
+node scripts/sweden-verify.mjs           # innan commit och push, cirka tio minuter
+```
+
+Hela körningen gör det CI gör: kataloger på alla språk, svenska källor,
+lagertoken, databiblioteket, importriktningar, formatering, paketgränser,
+alla enhetstester och produktionsbygget. `--quick` gör de fem första, sedan
+formatering av de ändrade filerna och de enhetstester som ligger bredvid,
+importerar eller byter till språket i en ändrad fil. Ändras delade filer
+eller många språkkataloger kan det ta ett par minuter. Båda stannar vid
+första fel. "Ändrat" räknas från där grenen lämnade `sweden/main`;
+lagertoken och databiblioteket jämförs med dess senaste läge (byt med
+`--base-ref <ref>` eller `GEV_VERIFY_BASE_REF`). Utanför ligger
+`npm run doctor` (kontrollerar datorns installation, inte koden),
+webbläsarkontrollerna `qa:*`, `npm run test:track`, `test:perf` och
+CI:s Windows-installation; de körs för hand när ändringen berör dem.
+
 ## Hålla jämna steg med originalet
 
 ```
@@ -501,6 +521,23 @@ git merge origin/main
 (`origin` = bilawalsidhu/gods-eye-view, `sweden` = det här repot.)
 
 ## Logg över justeringar
+
+### 2026-12-07 (ett kommando kör alla rutinkontroller)
+- `node scripts/sweden-verify.mjs` kör i tur och ordning det CI kör utan
+  nät, nycklar eller webbläsare: kataloger, svenska källor, lagertoken och
+  databiblioteket mot `sweden/main`, importriktningar, formatering,
+  paketgränser, enhetstester och bygget. Det stannar vid första fel och
+  skriver en sammanfattning med tider.
+- `--quick` är för varje ändring under arbetet: de snabba kontrollerna,
+  formatering av de ändrade filerna (alla filer om formatinställningarna
+  ändrats) och enhetstesterna för de ändrade filerna: tester i samma mapp
+  med samma namn, tester som importerar filen och, för en språkkatalog,
+  tester som byter till det språket.
+- Ett test (`src/tooling/swedenVerify.test.mjs`) larmar om jobbet
+  `verify` i ci.yml eller sweden-checks.yml får en kontroll som kommandot
+  inte kör och inte heller uttryckligen hoppar över.
+- Det ligger i en egen fil i stället för som `npm run`-skript, så att
+  `package.json` följer originalet och synkar utan konflikter.
 
 ### 2026-12-07 (Windows säkerhet tar inte längre bort filen med flygplanens länder)
 - Microsoft Defender tog på Windows bort `src/data/aircraftCountry.js` som
